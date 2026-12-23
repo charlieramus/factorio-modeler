@@ -6,7 +6,7 @@ The canvas rebuild (V1, V2), V3 (rate targets, movable links, stats sidebar), V4
 
 **Freebuild is done.** A blueprint can be opened, checked and followed, and a build can be made from nothing or from a plan, changed and copied back into the game. The app says what a build makes, what holds it back, and what is still to place for its plan. **Nothing has been tried in Factorio yet**, neither an export nor a rate.
 
-**No log is planned after V8,** and there is no `docs/roadmap-*.md`. What comes next is for Charlie to decide; publishing is the obvious step.
+**V13 is next:** two mod packs, AAI Industry and Krastorio 2, on the flow chart only (`updatelogs/UPDATELOGV13.md`). There is no `docs/roadmap-*.md`. Publishing does not have to wait for it.
 
 ## Works
 - A first visit: dark theme, right-angle links, items per minute, stats open, and a start panel that says how to begin. charlieramus.com is the main link there and always at the end of the tab row. The menu bar explains itself.
