@@ -1,6 +1,8 @@
 /* The canvas: draws nodes and links, and turns pointer actions into edits. Nodes are DOM elements, links are SVG. */
 import { D, OUT, app, building, change, current, doc, itemName, level, saveSoon, seal, seeView, setLevel, undo } from './store.js';
 import { autobuild, elsewhere, preferred } from './autobuild.js';
+import { buildOver, sectionName } from './across.js';
+import { makers, spread } from './spread.js';
 import { CELL, MID, layout, size } from './layout.js';
 import { BENDS, COLOURS, GRID, NAME, countBy, deep, drop, freshId, grab, group, newSplitter, ports, roundUp, setBends, slots, snap, survey, things, trail, ungroup } from './doc.js';
 import { configure, lockedFor } from './solver.js';
@@ -13,18 +15,24 @@ import { evaluate, isSplitter, limitFor, nodeConfig, recipe, settings } from './
 import { $, fmt, h, parseLimit, per, power, rate } from './format.js';
 import { supplied } from './build.js';
 import { gem, icon } from './icons.js';
+import { openMenu } from './tabs.js';
 import { face as pictureOf, planetName } from './planets.js';
 import { closePicker, openPicker, pickerOpen } from './picker.js';
 
 const SVG = 'http://www.w3.org/2000/svg', SPLITTER = Symbol('splitter'), AUTO = Symbol('auto-build');
 const stage = $('#stage'), work = $('#work'), world = $('#world'), lines = $('#lines'), draft = $('#draft'), band = $('#band');
 const views = new Map(), wires = new Map();
-export const picked = new Set(), lit = new Set(); export let picturedLink = null, picturedBend = null, results = null, seen = { boxes: new Map(), wires: new Map() };
+export const picked = new Set(), lit = new Set(); export let picturedLink = null, picturedBend = null, results = null, seen = { boxes: new Map(), wires: new Map(), docks: { in: [], out: [] } };
 const hears = []; export const onPick = f => hears.push(f); const told = () => hears.forEach(f => f());
 
 /* ---- shape ---- */
 /* A side is a list of cells, each with a key: the item, or for a splitter the slot number. */
 const portAt = (v, side, key) => { const l = side === 'in' ? v.p.ins : v.p.outs, k = Math.max(0, l.findIndex(c => c.key === key)); return [v.x + (side === 'in' ? 0 : v.s.w), v.y + (k + 0.5) * v.s.body / Math.max(1, l.length)]; };
+
+/* The spaceport of the open level: a list of what arrives at its left edge, and of what leaves at its right. It is only a view of the links that cross planets, so nothing about it is saved. */
+const docks = new Map(), DOCK = { w: 236, head: 26, row: 40, off: 170 };
+const dockAt = l => { const v = docks.get(l.dock.side); return [v.x + (l.dock.side === 'in' ? v.s.w : 0), v.y + DOCK.head + (v.rows.findIndex(r => r.key === l.dock.key) + 0.5) * DOCK.row]; };
+const tips = l => [l.from ? portAt(views.get(l.from), 'out', l.fromKey) : l.dock && dockAt(l), l.to ? portAt(views.get(l.to), 'in', l.toKey) : l.dock && dockAt(l)];
 
 /* ---- view ---- */
 /* The sidebar lies over the left of the canvas, `inset` wide. A view is measured from its right edge, so opening it covers nothing. */
@@ -36,13 +44,13 @@ const moveView = o => { Object.assign(seeView(), o); showView(); saveSoon(); };
 const toWorld = (cx, cy) => { const v = seeView(), b = stageBox(); return [(cx - b.left - v.x) / v.k, (cy - b.top - v.y) / v.k]; };
 export function zoom(by, cx = stageBox().left + stageBox().width / 2, cy = stageBox().top + stageBox().height / 2) { const b = stageBox(); moveView(zoomed(seeView(), by, cx - b.left, cy - b.top, OUT.plan)); }
 export function fit(ids) {
-  const vs = [...views].filter(([id]) => !ids || ids.includes(id)).map(v => v[1]); if (!vs.length) return moveView({ x: 0, y: 0, k: 1 }); let a = 1 / 0, b = 1 / 0, c = -1 / 0, d = -1 / 0; for (const v of vs) { a = Math.min(a, v.x); b = Math.min(b, v.y); c = Math.max(c, v.x + v.s.w); d = Math.max(d, v.y + v.s.h); } if (!ids) for (const w of wires.values()) for (const [x, y] of w.bends) { a = Math.min(a, x); b = Math.min(b, y); c = Math.max(c, x); d = Math.max(d, y); }
+  const vs = [...views].filter(([id]) => !ids || ids.includes(id)).map(v => v[1]); if (!vs.length) return moveView({ x: 0, y: 0, k: 1 }); let a = 1 / 0, b = 1 / 0, c = -1 / 0, d = -1 / 0; for (const v of vs) { a = Math.min(a, v.x); b = Math.min(b, v.y); c = Math.max(c, v.x + v.s.w); d = Math.max(d, v.y + v.s.h); } if (!ids) for (const v of docks.values()) { a = Math.min(a, v.x); b = Math.min(b, v.y); c = Math.max(c, v.x + v.s.w); d = Math.max(d, v.y + v.s.h); } if (!ids) for (const w of wires.values()) for (const [x, y] of w.bends) { a = Math.min(a, x); b = Math.min(b, y); c = Math.max(c, x); d = Math.max(d, y); }
   const wide = stageBox().width, W = wide - (picked.size && wide > 700 ? 316 : 0), H = stage.clientHeight - (picked.size && innerWidth <= 640 ? innerHeight * 0.42 + 8 : 0), box = [a, b, c, d]; moveView(fitted(box, W, H, OUT.plan));
 }
 function reveal(id) { const v = views.get(id), s = seeView(), wide = stageBox().width; if (!v) return; const l = v.x * s.k + s.x, t = v.y * s.k + s.y, r = l + v.s.w * s.k, b = t + v.s.h * s.k; const dx = l < 20 ? 20 - l : r > wide - 20 ? wide - 20 - r : 0, dy = t < 20 ? 20 - t : b > stage.clientHeight - 20 ? stage.clientHeight - 20 - b : 0; if (dx || dy) moveView({ x: s.x + dx, y: s.y + dy }); }
 
 /* ---- drawing ---- */
-export const sceneParts = () => ({ views, wires });
+export const sceneParts = () => ({ views, wires, docks });
 const kindOf = id => id[0] === 't' ? 'note' : id[0] === 'g' ? 'outpost' : isSplitter(doc().nodes.find(n => n.id === id) || {}) ? 'splitter' : 'node';
 export const nameOf = id => { const d = doc(); if (id[0] === 't') return d.notes.find(t => t.id === id).area ? 'Area' : 'Note'; if (id[0] === 'g') return d.outposts.find(g => g.id === id).name; const n = d.nodes.find(v => v.id === id); return isSplitter(n) ? 'Splitter' : recipe(D(), n.recipe).n; };
 /* What a node shows of its loadout: each kind of module with its count, beacons, and the machine's quality. Null when there is nothing to show. */
@@ -105,17 +113,17 @@ const place = v => { v.el.style.transform = `translate(${v.x}px,${v.y}px)`; };
 /* A wire to something outside the open outpost ends in the air beside its machine. Its labels sit on its waypoints, or in the middle when it has none. */
 function route(w) {
   const a = views.get(w.w.from), b = views.get(w.w.to); if ((!a && !b) || unbent(w)) return;
-  const shape = [w.w.style || app.lines, a && portAt(a, 'out', w.w.fromKey), b && portAt(b, 'in', w.w.toKey), w.bends, a === b ? a.y + a.s.h : undefined], same = JSON.stringify(shape); if (w.shape === same) return; w.shape = same;
+  const shape = [w.w.style || app.lines, ...tips(w.w).map(p => p || undefined), w.bends, a === b ? a.y + a.s.h : undefined], same = JSON.stringify(shape); if (w.shape === same) return; w.shape = same;
   show(w, trace(...shape));
 }
 function show(w, shape) {
   const { d, mids } = shape; w.drawn = shape; w.line.setAttribute('d', d); w.hit.setAttribute('d', d); w.mids = mids; w.tags.forEach((t, k) => { t.at = w.bends[k] || mids[0]; t.el.style.transform = `translate(${t.at[0]}px,${t.at[1]}px) translate(-50%,-50%)`; });
 }
 /* Right-angle links without waypoints find their own way round the machines, so they are drawn together. While something is dragged, only `some` are. */
-const unbent = w => (w.w.style || app.lines) === 'angle' && !w.bends.length && w.w.from !== w.w.to && views.has(w.w.from) && views.has(w.w.to), MANY = 30; let routed = '';
+const unbent = w => (w.w.style || app.lines) === 'angle' && !w.bends.length && w.w.from !== w.w.to && (views.has(w.w.from) || (!w.w.from && w.w.dock)) && (views.has(w.w.to) || (!w.w.to && w.w.dock)), MANY = 30; let routed = '';
 function routeUnbent(some = null) {
-  const list = [...wires.values()].filter(unbent), boxes = [...views].filter(v => v[1].kind !== 'note').map(([id, v]) => ({ id, l: v.x, t: v.y, r: v.x + v.s.w, b: v.y + v.s.h }));
-  const links = (some || list).map(({ w: l }) => ({ key: l.key, from: l.from, to: l.to, out: l.from + '>' + l.fromKey, in: l.to + '<' + l.toKey, a: portAt(views.get(l.from), 'out', l.fromKey), b: portAt(views.get(l.to), 'in', l.toKey), wide: D().items[l.item].f ? 74 : 112 }));
+  const list = [...wires.values()].filter(unbent), boxes = [...views].filter(v => v[1].kind !== 'note').map(([id, v]) => ({ id, l: v.x, t: v.y, r: v.x + v.s.w, b: v.y + v.s.h })); for (const [side, v] of docks) boxes.push({ id: 'dock ' + side, l: v.x, t: v.y, r: v.x + v.s.w, b: v.y + v.s.h });
+  const links = (some || list).map(({ w: l }) => ({ key: l.key, from: l.from || 'dock in', to: l.to || 'dock out', out: (l.from || l.dock.key) + '>' + l.fromKey, in: (l.to || l.dock.key) + '<' + l.toKey, a: tips(l)[0], b: tips(l)[1], wide: D().items[l.item].f ? 74 : 112 }));
   if (some) { routed = ''; if (links.length > MANY) return links.forEach(l => show(wires.get(l.key), trace('angle', l.a, l.b))); }
   else { const now = JSON.stringify([links, boxes]); if (now === routed) return; routed = now; }
   const moving = new Set(links.map(l => l.key)), found = wayRound(links, boxes, some ? list.filter(w => !moving.has(w.w.key) && w.way).map(w => w.way) : []);
@@ -146,8 +154,8 @@ export function dropBend(k = picturedBend) { const w = pictured(); if (!w || k =
 export const resetPath = () => { const w = pictured(); if (!w) return; setPath(w, []); seal(); pick([], picturedLink); };
 export const setStyle = style => { const w = pictured(); if (w) change(d => { for (const l of d.links) if (w.w.ids.includes(l.id)) { if (style) l.style = style; else delete l.style; } }); seal(); };
 export const pathOf = key => { const w = wires.get(key); return w ? w.bends.length : 0; };
-/* Wires whose visible ends are all among these: their waypoints move along. */
-const inside = has => [...wires.values()].filter(w => (!w.w.from || has(w.w.from)) && (!w.w.to || has(w.w.to))), whole = has => inside(has).filter(w => w.bends.length);
+/* Wires whose visible ends are all among these: their waypoints move along. One to the spaceport has an end that stays. */
+const inside = has => [...wires.values()].filter(w => !w.w.dock && (!w.w.from || has(w.w.from)) && (!w.w.to || has(w.w.to))), whole = has => inside(has).filter(w => w.bends.length);
 /* While all of a link moves its shape stays the same, so the drawing is only pushed along. */
 const shift = (w, x, y) => { w.g.style.transform = x || y ? `translate(${x}px,${y}px)` : ''; w.tags.forEach(t => { t.el.style.transform = `translate(${t.at[0] + x}px,${t.at[1] + y}px) translate(-50%,-50%)`; }); };
 const slide = (d, list) => list.forEach(w => setBends(d, w.w.ids, level(), w.bends));
@@ -180,10 +188,28 @@ export function draw() {
   for (const [key, w] of wires) if (!seen.wires.has(key)) { w.g.remove(); w.tags.forEach(t => t.el.remove()); wires.delete(key); } if (picturedLink && !seen.wires.has(picturedLink)) picturedLink = null; if (!picturedLink || !(picturedBend < seen.wires.get(picturedLink).bends.length)) picturedBend = null;
   for (const [key, l] of seen.wires) { let w = wires.get(key);
     if (!w) { const g = document.createElementNS(SVG, 'g'), line = document.createElementNS(SVG, 'path'), hit = document.createElementNS(SVG, 'path'); line.setAttribute('class', 'line'); hit.setAttribute('class', 'hit'); g.dataset.link = key; g.append(line, hit); lines.append(g); wires.set(key, w = { g, line, hit, tags: [] }); }
-    w.w = l; w.bends = l.bends; labels(w); w.g.classList.toggle('first', l.first); w.g.classList.toggle('stub', !l.from || !l.to); route(w); }
+    w.w = l; w.bends = l.bends; labels(w); w.g.classList.toggle('first', l.first); w.g.classList.toggle('stub', (!l.from || !l.to) && !l.dock); } drawDocks(); for (const w of wires.values()) route(w);
   routeUnbent();
   $('#empty').hidden = here.length > 0 || !!at; say(said, offer); showPicked(); showView();
 }
+/* Beside everything on this level, and level with its middle. */
+function drawDocks() {
+  const vs = [...views.values()], x0 = Math.min(...vs.map(v => v.x)), x1 = Math.max(...vs.map(v => v.x + v.s.w)), mid = (Math.min(...vs.map(v => v.y)) + Math.max(...vs.map(v => v.y + v.s.h))) / 2;
+  for (const side of ['in', 'out']) { const rows = seen.docks[side]; let v = docks.get(side); if (!rows.length) { if (v) v.el.remove(); docks.delete(side); continue; } const s = { w: DOCK.w, h: DOCK.head + DOCK.row * rows.length }, title = side === 'in' ? 'Arrivals' : 'Departures';
+    if (!v) { v = { side, title, el: h('section', { class: 'dock ' + side, 'aria-label': `Spaceport, ${title.toLowerCase()}` }), sig: '' }; docks.set(side, v); $('#nodes').append(v.el); }
+    Object.assign(v, { rows, s, x: snap(side === 'in' ? x0 - DOCK.off - s.w : x1 + DOCK.off), y: snap(mid - s.h / 2) }); place(v); v.el.style.width = s.w + 'px'; v.el.style.height = s.h + 'px';
+    const said = rows.map(r => ({ name: itemName(r.item), at: (side === 'in' ? 'from ' : 'to ') + placeCalled(r.place), rate: rate(r.rate) + per(), cut: r.ids.some(i => results.cut.has(i)) })), sig = JSON.stringify([app.mode, rows.map(r => [r.key, r.planet]), said]); v.said = said; if (v.sig === sig) continue; v.sig = sig; const had = v.el.contains(document.activeElement) && document.activeElement.dataset.key;
+    v.el.replaceChildren(h('h3', {}, title, h('small', {}, 'Spaceport')), ...rows.map((r, k) => h('button', { type: 'button', 'data-key': r.key, class: r.planet + (said[k].cut ? ' cut' : ''), title: `${said[k].name} ${said[k].at}. Click to go there`, 'aria-label': `${said[k].name}, ${said[k].rate} ${said[k].at}, go there`, onclick: () => follow(docks.get(side).rows.find(q => q.key === r.key).far) }, icon(r.item, said[k].name), h('span', {}, said[k].name, h('small', {}, pictureOf(r.planet), said[k].at)), h('b', {}, said[k].rate))));
+    if (had !== undefined && had !== false) [...v.el.querySelectorAll('button')].find(b => b.dataset.key === had)?.focus({ preventScroll: true }); }
+}
+/* What a place is called: a section by its name, the main factory by its planet. */
+export const placeCalled = id => { const d = doc(); return id ? d.outposts.find(g => g.id === id).name : planetName(d.settings.planet); };
+/* Go to these machines, wherever they are, and select them. */
+export function follow(ids) {
+  const at = id => doc().nodes.find(n => n.id === id)?.in, lvl = at(ids[0]); if (lvl === undefined) return; enter(lvl); const mine = ids.filter(i => at(i) === lvl); say(''); pick(mine); fit(mine); told(); focusNode(mine[0]);   // told again, so that the panel keeps out of the way of where they now are
+}
+/* For a link: the ends that lie in another planet's place, as [{ name, ids }]. */
+export function farEnds(l) { const d = doc(), here = places(d), mine = here(level()).id, out = new Map(), of = new Map(d.nodes.map(n => [n.id, n.in])); for (const e of d.links) if (l.ids.includes(e.id)) for (const id of [e.from, e.to]) { const p = here(of.get(id)); if (p.id === mine) continue; if (!out.has(p.id)) out.set(p.id, { name: placeCalled(p.id), planet: p.planet, ids: [] }); if (!out.get(p.id).ids.includes(id)) out.get(p.id).ids.push(id); } return [...out.values()]; }
 function showPicked() { const along = new Set(picked.size > 1 ? whole(i => picked.has(i)) : []); for (const [id, v] of views) { const on = picked.has(id); v.el.classList.toggle('on', on); v.el.classList.toggle('lit', lit.has(id)); const t = on && picked.size === 1 ? 0 : -1; if (v.input) v.input.tabIndex = v.how.tabIndex = t; for (const k in v.tags) v.tags[k][0].tabIndex = t; } for (const [id, w] of wires) { w.g.classList.toggle('on', id === picturedLink); w.tags.forEach((t, k) => { t.el.classList.toggle('on', id === picturedLink); t.el.classList.toggle('held', id === picturedLink && k === picturedBend); t.el.classList.toggle('along', along.has(w)); }); } }
 export function pick(ids, link = null, bend = null) { picked.clear(); ids.forEach(i => picked.add(i)); picturedLink = link; picturedBend = bend; lit.clear(); showPicked(); told(); }
 export const focusNode = id => { const v = views.get(id); if (v) v.el.focus({ preventScroll: true }); };
@@ -217,7 +243,7 @@ function add(r, x, y, from, planet) {
     else { n.x = snap(x - s.w / 2); n.y = snap(y - s.h / 2); } }); seal(); pick([id]); reveal(id); focusNode(id); if (planet) say(moved(r.n, was));
 }
 /* An empty factory or section follows what is asked of it to another planet. One with machines in it is only ever switched by the user. */
-const placeName = (planet = placeAt(doc(), level()).planet) => D().planets[planet].n, moved = (what, was) => `Switched to ${placeName()}, because ${what.toLowerCase()} cannot be made on ${was}.`;
+const placeName = (planet = placeAt(doc(), level()).planet) => D().planets[planet].n, moved = (what, was, whole = false) => `Switched to ${placeName()}, ${whole ? `where nothing has to be brought in for ${what.toLowerCase()}` : `because ${what.toLowerCase()} cannot be made on ${was}`}.`;
 /* An edit that can bring machines to another planet. It says what no longer runs or fits there. */
 function across(edit, asked = 0) { const was = doc(); change(edit); seal(); return () => { const t = shifted(D(), was, doc(), asked); if (t) say(t); }; }
 /* Put the section that a level belongs to, or the factory itself, on another planet. */
@@ -226,19 +252,19 @@ export const setPlanet = (planet, at = level()) => across(d => { const { id } = 
 const renamed = (g, was, planet) => { const old = was ? planetName(was) : ''; if (old && new RegExp(`^${old}( \\d+)?$`).test(g.name)) g.name = planetName(planet) + g.name.slice(old.length); };
 /* A new, empty section beside what is on the top level, and go there. */
 export function addSection(planet) {
-  let id; change(d => { const top = things(d).filter(v => !v.in), last = top.filter(v => v.planet).pop(), base = planetName(planet), used = d.outposts.map(g => g.name); let name = base; for (let k = 2; used.includes(name); k++) name = `${base} ${k}`;
-    const g = { id: freshId(d.outposts, 'g'), name, planet, x: last ? last.x + 300 : top.length ? Math.min(...top.map(v => v.x)) : 0, y: last ? last.y : top.length ? Math.min(...top.map(v => v.y)) - 260 : 0, in: '' }; while (top.some(v => Math.abs(v.x - g.x) < 260 && Math.abs(v.y - g.y) < 200)) g.x += 300; id = g.id; d.outposts.push(g); }); seal();
+  let id; change(d => { const top = things(d).filter(v => !v.in), last = top.filter(v => v.planet).pop();
+    const g = { id: freshId(d.outposts, 'g'), name: sectionName(D(), d, planet), planet, x: last ? last.x + 300 : top.length ? Math.min(...top.map(v => v.x)) : 0, y: last ? last.y : top.length ? Math.min(...top.map(v => v.y)) - 260 : 0, in: '' }; while (top.some(v => Math.abs(v.x - g.x) < 260 && Math.abs(v.y - g.y) < 200)) g.x += 300; id = g.id; d.outposts.push(g); }); seal();
   enter(id); say(`This is ${planetName(planet)}. Double-click to place a recipe, or press B to auto-build. What you make here can be linked to machines on other planets from the main factory.`);
 }
 /* Make an outpost a Planet section, or with '' an ordinary outpost again. */
 export const setSection = (id, planet) => across(d => { const g = d.outposts.find(v => v.id === id); if (planet) { renamed(g, g.planet, planet); g.planet = planet; } else delete g.planet; })();
-const SPLIT = { value: SPLITTER, icon: 'splitter', label: 'Splitter, to share or combine links' };
+const BRING = Symbol('bring'), SPLIT = { value: SPLITTER, icon: 'splitter', label: 'Splitter, to share or combine links' };
 export function addAt(cx, cy) { const [x, y] = toWorld(cx, cy); openPicker(cx, cy, null, (r, planet) => add(r, x, y, null, planet), [SPLIT]); }
 function addFrom(from, cx, cy, wx, wy) {
   if (!from.item) return say('Link something into the splitter first, so it knows what it carries.');
   if (farOff(ends(from), from.item)) return say(whyGrounded(D(), from.item));
   if (kindOf(from.id) === 'splitter' && doc().links.filter(l => l[from.side === 'out' ? 'from' : 'to'] === from.id).length > 1) return say(FULL);
-  const short = from.side === 'in' && lacking(from); openPicker(cx, cy, { item: from.item, side: from.side === 'out' ? 'in' : 'out' }, (r, planet) => r === AUTO ? feed(from) : add(r, wx, wy, from, planet), [short > 0 && { value: AUTO, icon: from.item, label: `Auto-build this, ${rate(short)}${per()}` }, SPLIT].filter(Boolean));
+  const short = from.side === 'in' && lacking(from); openPicker(cx, cy, { item: from.item, side: from.side === 'out' ? 'in' : 'out' }, (r, planet) => r === AUTO ? feed(from) : r === BRING ? bring(from, views.get(from.id).tags['in' + from.key][0]) : add(r, wx, wy, from, planet), [short > 0 && { value: AUTO, icon: from.item, label: `Auto-build this, ${rate(short)}${per()}` }, short > 0 && flying(from.item) && { value: BRING, icon: from.item, label: 'Bring it from another planet…' }, SPLIT].filter(Boolean));
 }
 
 /* ---- auto-build and tidy ---- */
@@ -250,21 +276,41 @@ function settleIn(r, dx, dy, s = placeAt(doc(), level()).s, first = '') {
   const old = frames([...views.values()]), mine = r.rows.map(({ n }) => ({ n, ...size(ports(D(), n, s)) })); for (const m of mine) { m.x = m.n.x + dx; m.y = m.n.y + dy; }
   const x0 = Math.min(...mine.map(m => m.x)), y0 = Math.min(...mine.map(m => m.y)), whole = { x: x0, y: y0, w: Math.max(...mine.map(m => m.x + m.w)) - x0, h: Math.max(...mine.map(m => m.y + m.h)) - y0 }; let down = 0; while (old.some(o => hits({ ...whole, y: whole.y + down }, o))) down += GRID * 4;
   for (const m of mine) { m.n.x = snap(m.x); m.n.y = snap(m.y + down); } change(d => { d.nodes = structuredClone(r.nodes); d.links = structuredClone(r.links); settle(d, level(), s.planet); }); seal(); pick(r.added); fit(r.added); stage.focus({ preventScroll: true });
-  const loops = r.limited > 1 ? `${r.limited} of ${r.rows.length} machines have their own limit, because loops or by-products leave more than one way to run this.` : '', apart = r.apart.length ? `${r.apart.join(' and ')} is both made here and brought in, so link it yourself.` : ''; say([first && moved(first, s.was), r.off ? 'Some counts differ from the plan. Check the red cells.' : '', apart, loops].filter(Boolean).join(' '));
+  const loops = r.limited > 1 ? `${r.limited} of ${r.rows.length} machines have their own limit, because loops or by-products leave more than one way to run this.` : '', apart = r.apart.length ? `${r.apart.join(' and ')} is both made here and brought in, so link it yourself.` : ''; say([first && moved(first, s.was, s.whole), r.off ? 'Some counts differ from the plan. Check the red cells.' : '', apart, loops].filter(Boolean).join(' '));
 }
-/* Returns what is wrong, or nothing. ask.planet moves the factory or section there, in the same undo step. */
-export function autoBuild({ planet = placeAt(doc(), level()).planet, ...ask }) { const d = settled(doc(), level(), planet), { s } = placeAt(d, level()), go = planet !== placeAt(doc(), level()).planet, was = placeName(), r = autobuild(D(), d, { ...ask, at: level() }); if (r.error) return r.error; const old = frames([...views.values()]); settleIn(r, old.length ? Math.min(...old.map(o => o.x)) : 0, old.length ? Math.max(...old.map(o => o.y + o.h)) + 60 : 0, { ...s, was }, go ? itemName(ask.item) : ''); }
+/* Returns what is wrong, or nothing. ask.planet moves the factory or section there, in the same undo step. ask.whole: not because it must, but because all of it can be made there. */
+export function autoBuild({ planet = placeAt(doc(), level()).planet, whole = false, ...ask }) { const d = settled(doc(), level(), planet), { s } = placeAt(d, level()), go = planet !== placeAt(doc(), level()).planet, was = placeName(), r = autobuild(D(), d, { ...ask, at: level() }); if (r.error) return r.error; const old = frames([...views.values()]); settleIn(r, old.length ? Math.min(...old.map(o => o.x)) : 0, old.length ? Math.max(...old.map(o => o.y + o.h)) + 60 : 0, { ...s, was, whole }, go ? itemName(ask.item) : ''); }
 /* Build whatever a red input is short of, to its left, and link it. */
 export function feed(from) {
   const amount = lacking(from), given = supplied().filter(i => i !== from.item); if (!(amount > 0)) return say('This input has no size yet. Set a limit first, so there is an amount to build for.');
   const { s, id } = placeAt(doc(), level()), ask = { item: from.item, rate: amount, given, last: app.last }; if (farOff(ends(from), from.item)) return say(whyGrounded(D(), from.item)); const r = autobuild(D(), doc(), { ...ask, at: level(), join: ends(from) });
+  if (r.error && flying(from.item)) { const l = sources(from.item); if (l.length) return say(r.error, l.length === 1 ? [`Bring it from ${planetName(l[0])}`, () => bringFrom(from, l[0])] : ['Bring it from…', () => bring(from, $('#msg'))]); }
   if (r.error) { const fed = ends(from).map(e => doc().nodes.find(n => n.id === e.id)).filter(n => !isSplitter(n) && placeAt(doc(), n.in).id === id), to = elsewhere(D(), s, ask, planet => fed.every(n => nodeConfig(D(), n, { ...s, planet }))); return say(r.error, to && [`Switch to ${placeName(to)}`, () => { setPlanet(to); feed(from); }]); }
   const v = views.get(from.id), right = Math.max(...r.rows.map(({ n }) => n.x + size(ports(D(), n, s)).w)), tall = Math.max(...r.rows.map(({ n }) => n.y)); settleIn(r, v.x - 150 - right, v.y - tall / 2); fit([...r.added, from.id]);
+}
+/* ---- over several planets ---- */
+export const flying = item => app.mode === 'sa' && !D().items[item].f;
+const sources = item => makers(D(), doc().settings, item, supplied().filter(i => i !== item), app.last).filter(p => p !== placeAt(doc(), level()).planet);
+const apply = B => { change(d => { for (const k of ['nodes', 'links', 'outposts', 'settings']) d[k] = structuredClone(B.doc[k]); }); seal(); };
+const after = B => [B.off ? 'Some counts differ from the plan. Check the red cells.' : '', B.apart.length ? `${B.apart.join(' and ')} is both made and brought in, so link it yourself.` : '', B.crowded ? 'Some planets grew over each other. Press T to line them up.' : ''];
+/* Build what spread() worked out, as one undo step. */
+export function buildSpread(S) {
+  const was = planetName(placeAt(doc(), level()).planet), B = buildOver(D(), doc(), S, { level: level() }), names = S.parts.map(p => planetName(p.planet)); apply(B); const now = planetName(placeAt(doc(), level()).planet); pick([]); fit(); stage.focus({ preventScroll: true });
+  say([names.length > 1 ? `Built on ${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}. Each has a tab at the top.` : `Built on ${names[0]}, in ${B.seats[S.at] ? 'its own tab' : 'the main factory'}.`, now !== was ? `The main factory is now on ${now}.` : '', ...after(B)].filter(Boolean).join(' '));
+}
+/* A red input: name the planets that can make it, then build it there and link it. */
+export function bring(from, anchor) {
+  if (!(lacking(from) > 0)) return say('This input has no size yet. Set a limit first, so there is an amount to build for.'); const l = sources(from.item); if (!l.length) return say(`No other planet can make ${itemName(from.item).toLowerCase()}.`);
+  openMenu(anchor, [{ head: `Bring ${itemName(from.item).toLowerCase()} from` }, ...l.map(p => [planetName(p), () => bringFrom(from, p), pictureOf(p)])]);
+}
+function bringFrom(from, planet) {
+  const item = from.item, S = spread(D(), doc().settings, { item, rate: lacking(from), home: placeAt(doc(), level()).planet, at: { [item]: planet }, given: supplied().filter(i => i !== item), last: app.last }); if (S.error) return say(S.error);
+  const B = buildOver(D(), doc(), S, { level: level(), join: ends(from) }), made = B.rows.filter(v => v.k === S.parts.findIndex(p => p.planet === S.at) && v.r.outs.some(o => o[0] === item)).map(v => v.n.id); apply(B); pick([from.id]); fit(); say([`${itemName(item)} now comes from ${planetName(planet)}.`, ...after(B)].filter(Boolean).join(' '), ['Go there', () => follow(made)]);
 }
 /* Lay out the selection, or everything on this level, around where it already is. */
 export function tidy() {
   const ids = (picked.size > 1 ? [...picked] : [...views.keys()]).filter(i => i[0] !== 't'); if (!ids.length) return; const has = new Set(ids), box = ids.map(id => ({ id, w: views.get(id).s.w, h: views.get(id).s.h })), P = layout(box, [...seen.wires.values()].filter(w => has.has(w.from) && has.has(w.to)));
-  const x = Math.min(...ids.map(i => views.get(i).x)), y = Math.min(...ids.map(i => views.get(i).y)); change(d => { movable(d).forEach(n => { const p = P.get(n.id); if (p) { n.x = x + p.x; n.y = y + p.y; } }); whole(i => has.has(i)).forEach(w => setBends(d, w.w.ids, level(), [])); }); seal(); if (picked.size < 2) fit();
+  const x = Math.min(...ids.map(i => views.get(i).x)), y = Math.min(...ids.map(i => views.get(i).y)); change(d => { movable(d).forEach(n => { const p = P.get(n.id); if (p) { n.x = x + p.x; n.y = y + p.y; } }); [...wires.values()].filter(w => w.bends.length && (!w.w.from || has.has(w.w.from)) && (!w.w.to || has.has(w.w.to))).forEach(w => setBends(d, w.w.ids, level(), [])); }); seal(); if (picked.size < 2) fit();
 }
 /* Put a splitter into the selected link, or drop a loose one at a point. */
 export function splitHere(cx, cy) {
@@ -314,7 +360,7 @@ export function nudge(dx, dy) {
 export function roundAll(on = true, ids = picked.size ? deep(doc(), picked) : new Set(doc().nodes.map(n => n.id))) { const R = results; change(d => roundUp(d, R, ids, on)); seal(); }
 /* Point out some nodes, or the outposts they are in, until the next click on the canvas. The selection stays, because the sidebar may be counting it. */
 export function light(ids) {
-  const here = [...new Set(ids.map(seen.rep).filter(Boolean))]; lit.clear(); here.forEach(i => lit.add(i)); showPicked(); told(); if (!ids.length) return; if (!here.length) return say('Those are outside this outpost.'); const b = stageBox();
+  const here = [...new Set(ids.map(seen.rep).filter(Boolean))]; lit.clear(); here.forEach(i => lit.add(i)); showPicked(); told(); if (!ids.length) return; if (!here.length) return say('Those are somewhere else.', ['Go there', () => follow(ids)]); const b = stageBox();
   if (here.some(i => { const r = views.get(i).el.getBoundingClientRect(); return r.right < b.left || r.left > b.right || r.bottom < b.top || r.top > b.bottom; })) fit();
 }
 
@@ -334,7 +380,7 @@ function target(from, cx, cy) {
 }
 /* Nothing is captured until something really moves. Captured at once, a click and a double click would go to the stage and not to what is under the pointer. */
 stage.addEventListener('pointerdown', e => {
-  boxed = false; if (act || e.button > 2 || e.target.closest(e.button === 2 ? '#empty, #crumbs' : '.strip, #empty, #crumbs')) return; const start = { cx: e.clientX, cy: e.clientY, id: e.pointerId, moved: false }, from = e.button === 0 && portOf(e.target), node = e.target.closest('.node'), wire = e.target.closest('[data-link]');
+  boxed = false; if (act || e.button > 2 || e.target.closest(e.button === 2 ? '#empty, #crumbs' : '.strip, .dock, #empty, #crumbs')) return; const start = { cx: e.clientX, cy: e.clientY, id: e.pointerId, moved: false }, from = e.button === 0 && portOf(e.target), node = e.target.closest('.node'), wire = e.target.closest('[data-link]');
   if (e.target.closest('.writing')) return;
   if (e.target.closest('.grip') && e.button === 0) { const id = node.dataset.id; pick([id]); act = { ...start, kind: 'size', node: id, was: { ...views.get(id).s } }; }
   else if (from) act = { ...start, kind: 'link', from };
@@ -371,7 +417,7 @@ function finish(e) {
 /* The right button draws a box, so its menu stays away, except on text that was clicked and not dragged from. */
 addEventListener('contextmenu', e => { if (boxed || (stage.contains(e.target) && !e.target.closest('.limit, .writing textarea'))) e.preventDefault(); boxed = false; });
 addEventListener('pointerup', finish); addEventListener('pointercancel', finish);
-stage.addEventListener('dblclick', e => { if (e.target.closest('.tag')) return; const wire = e.target.closest('[data-link]'); if (wire) { pick([], wire.dataset.link); return addBend(toWorld(e.clientX, e.clientY)); } const box = e.target.closest('.node.outpost'); const note = e.target.closest('.node.note'); if (note) writeNote(note.dataset.id); else if (box && !e.target.closest('.port')) enter(box.dataset.id); else if (!e.target.closest('.node, #empty button, #empty a, #crumbs')) addAt(e.clientX, e.clientY); });
+stage.addEventListener('dblclick', e => { if (e.target.closest('.tag')) return; const wire = e.target.closest('[data-link]'); if (wire) { pick([], wire.dataset.link); return addBend(toWorld(e.clientX, e.clientY)); } const box = e.target.closest('.node.outpost'); const note = e.target.closest('.node.note'); if (note) writeNote(note.dataset.id); else if (box && !e.target.closest('.port')) enter(box.dataset.id); else if (!e.target.closest('.node, .dock, #empty button, #empty a, #crumbs')) addAt(e.clientX, e.clientY); });
 stage.addEventListener('wheel', e => { if (e.target.closest('#empty')) return; e.preventDefault(); if (pickerOpen()) closePicker(false); zoom(wheelBy(e), e.clientX, e.clientY); }, { passive: false });
 stage.addEventListener('pointerleave', () => { if (!act) mouse = null; });
 stage.addEventListener('click', e => { if (e.detail === 0) { const p = portOf(e.target); if (p) { const b = e.target.closest('.port').getBoundingClientRect(), [px, py] = portAt(views.get(p.id), p.side, p.key); addFrom({ ...p, tidy: true }, b.right, b.top, px + (p.side === 'out' ? 110 : -110), py); } } });   // keyboard press on an icon

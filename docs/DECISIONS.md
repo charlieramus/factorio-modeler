@@ -182,3 +182,15 @@ Source: the developer's release notes: [1.3.1 summary panel](https://store.steam
 - **A section is a tab beside its factory**, under one line in the planets’ colours. The factory’s own tab opens its main planet.
 - **Deleting a section asks nothing** and offers Undo, like deleting anything else on the canvas.
 - **Tabs move with "Move left" and "Move right"** in the factory menu. There was no way to reorder them, and dragging would not work from the keyboard.
+
+## 2026-12-23: Auto-build over several planets
+
+- **Where things are made:** what was asked for starts at home, Nauvis unless another planet is chosen. Everything else is made on a planet that can make it, with the fewest new planets, then the least brought in. A planet makes itself whatever its own ground allows.
+- **Finished parts fly, not ore** to be worked up elsewhere, and nothing is flown in to be shredded in a recycler.
+- **The plan is shown before it is built**, because the rule knows nothing of rockets, spoiling or taste. Any item can be moved or marked as supplied.
+- **The spaceport is a view** of the links that cross planets. It is not saved, cannot be moved, and `src/flow.js` does not know of it.
+- **No launch counts.** Rates between planets are shown, and how to carry them is left to the player.
+- **An empty factory goes where nothing has to be brought in**, if one planet can make all of it, and says so. Choosing a planet by hand is always respected.
+- **One planet's numbers count what it sends as used elsewhere and what it receives as brought in.** Everything counts neither. The planets add up to everything, which is tested on random factories.
+- **Raw inputs are worked back where a thing is made.** For one planet, what is flown in is left out, because it counts on the planet that sends it. What nobody supplies is worked back on this planet if it can be made here, otherwise on one that can.
+- **Crops count as raw** as soon as the farm is drawn, and so does what a mine digs up where the game has no such ground. Both used to be left out.

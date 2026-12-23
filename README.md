@@ -15,6 +15,7 @@ Draw a factory on a canvas and see how many machines each step needs, what flows
 - `src/flow.js`: works out a factory you drew, with no page code
 - `src/solver.js`: the target planner, with no page code. The canvas uses its machine, module and beacon maths, and auto-build uses its plans
 - `src/autobuild.js`, `src/build.js`, `src/layout.js`: turning a plan into machines on the canvas, its dialog, and where everything goes
+- `src/place.js`, `src/spread.js`, `src/across.js`: which planet a machine is on, deciding what each planet makes, and building that, with no page code
 - `src/doc.js`: the rules for a factory document: checking, outposts, copying, rounding
 - `src/data/`: generated data, for each game one file of recipes and one of building sizes and reaches (`layout-*.json`)
 - `src/blueprint.js`, `src/builddoc.js`, `src/tiles.js`: reading and writing Factorio blueprint strings, a build as the app keeps it, and where a building stands, with no page code. `node tools/read_blueprint.js file.txt` lists what a string holds
@@ -37,18 +38,18 @@ Draw a factory on a canvas and see how many machines each step needs, what flows
 ## Using the canvas
 
 - **Double-click** empty space (or press N) to add a recipe. In Space Age it shows what the current planet can make, and if nothing matches, what other planets can. The planet is at the top right.
-- **Use several planets** by clicking the planet at the top right and choosing "Add a planet". Each gets a section and a tab of its own. Link sections and machines in the main factory. Fluids have to go in barrels.
+- **Use several planets** by clicking the planet at the top right and choosing "Add a planet". Each gets a section and a tab of its own. Link sections and machines in the main factory. Fluids have to go in barrels. **Arrivals** and **Departures** at the edges of a section list what flies in and out; click one to go to the other planet.
 - **Drag an icon** to another machine to link them, or to empty space to pick from the recipes that fit. Clicking an icon does the same.
 - **Type a limit** in the strip under a machine: how many of them, such as `2` or `1/2`. Everything linked is sized from it. For things gathered by hand it is a rate.
 - **Or type the rate you want**: press M, or click the × in the strip, to count in items instead of machines.
 - **Red** is an input nothing supplies, with the amount missing. **Green** is an output nothing takes, with the amount spare.
-- **Auto-build** (B) takes an item and a rate and places the whole factory as ordinary machines. Clicking a red icon offers to build just what is missing.
+- **Auto-build** (B) takes an item and a rate and places the whole factory as ordinary machines. Clicking a red icon offers to build just what is missing, or to bring it from another planet. If an item takes several planets, the dialog shows what each one makes and sends, and you can move an item or mark it as supplied before building.
 - **Splitters** (S) take up to two links in and two out, with input priority, output priority and a filter.
 - **Outposts** (G) turn a selection into one box. Double-click to go in, Esc to come out.
 - **Links** show how many belts they need, in red above one. Settings has the belt tier.
 - **Bend a link** by dragging its label. Double-click its line to add a waypoint there. Links can be curves, straight lines or right angles, for all of them in Settings or for one in its panel.
 - **Modules, beacons and quality** are set per machine, slot by slot, in its panel, which compares the result with nothing fitted. Shift+C copies a loadout, Shift+V pastes it onto the selection, and Apply to gives it to every machine that can take it.
-- **Stats** (I) is a sidebar for everything, one outpost or the selection: power, what is made and left over, what comes in, raw inputs, machines and what they cost in parts or raw items, and modules and beacons. Click a row to see which machines are behind it. Customize hides and reorders the sections.
+- **Stats** (I) is a sidebar for everything, one planet, one outpost or the selection: power, what is made and left over, what comes in, what flies between planets, raw inputs, machines and what they cost in parts or raw items, and modules and beacons. Click a row to see which machines are behind it. Customize hides and reorders the sections.
 - **File** copies a share link, saves a file or a picture, and opens files. A link holds the whole factory, so nothing is uploaded. Links and files always open in a new tab.
 - **Point at** anything in the menu bar to read what it does. **Shortcuts** in the menu bar, or **?**, lists every key and says who made this.
 - **Drag** pans, **scroll** zooms, **right-drag** or **Shift-drag** selects several. Ctrl+C, X, V, D, A, Z and Y do what you expect; F fits everything on screen; arrow keys move the selection.

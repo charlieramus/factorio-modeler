@@ -1,7 +1,7 @@
 /* Planet sections: one factory on several planets, what crosses between them, and what happens to machines that change planet. */
 import { readFileSync } from 'node:fs';
 import { evaluate, nodeConfig } from '../src/flow.js';
-import { blank, clean, drop, grab, group, prune, ungroup } from '../src/doc.js';
+import { blank, clean, drop, grab, group, prune, survey, ungroup } from '../src/doc.js';
 import { grounded, neighbours, placeAt, places, ruledOut, settle, settled, shares, whyGrounded } from '../src/place.js';
 import { told } from '../src/moves.js';
 import { autobuild } from '../src/autobuild.js';
@@ -34,6 +34,12 @@ for (let k = 0; k < 150; k++) { const planet = pick(planets), g = randomGraph(D,
   for (const [at, item, planet] of [['g1', 'tungsten-plate', 'vulcanus'], ['g2', 'holmium-plate', 'fulgora']]) { const own = make([], [], [], planet), r = autobuild(D, own, { item, rate: 1 }), A = run({ ...own, nodes: r.nodes, links: r.links }), sum = (R, l) => l.map(v => v.recipe + ' ' + R.nodes.get(v.id).machines.toFixed(6)).sort().join(); ok('same as alone: ' + item, sum(A, r.nodes) === sum(R, d.nodes.filter(v => v.in === at))); }
   /* What a planet's section sends out is not raw anywhere else, and links inside the scope are not from outside. */
   const all = stats(D, d, R), parts = on.map(v => stats(D, d, R, v.ids, null)); for (const key of ['kw', 'count']) ok('shares add up: ' + key, near(parts.reduce((t, p) => t + p[key], 0), all[key])); for (const how of ['missing', 'mined', 'brought']) { const add = l => l.flatMap(p => p.items).reduce((t, e) => t + e[how], 0); ok('shares add up: ' + how, near(add(parts), add([all]))); } ok('lava is raw only on Vulcanus', rawItems(D, 'vulcanus').has('lava') && !rawItems(D, 'nauvis').has('lava')); }
+
+/* The spaceport of a level: one row for each item and each other place, whatever is behind it, and only for links that cross planets. */
+{ const d = make([{ id: 'n1', recipe: 'iron-plate', limit: 10 }, { id: 'n2', recipe: 'iron-plate', limit: 10, in: 'g3' }, { id: 'n3', recipe: 'iron-gear-wheel', in: 'g1' }, { id: 'n4', recipe: 'iron-stick', in: 'g2' }, { id: 'n5', recipe: 'iron-stick', in: 'g4' }, { id: 'n6', recipe: 'pipe', in: 'g5' }],
+    [['n1', 'n3'], ['n2', 'n3'], ['n1', 'n4'], ['n2', 'n5'], ['n1', 'n6']].map(([from, to]) => ({ from, to, item: 'iron-plate' })), [{ id: 'g1', name: 'A', planet: 'gleba' }, { id: 'g2', name: 'B', planet: 'fulgora' }, { id: 'g3', name: 'Smelters' }, { id: 'g4', name: 'Sticks', in: 'g1' }, { id: 'g5', name: 'Home too', planet: 'nauvis' }]), R = run(d), at = l => survey(d, R, l), row = v => [v.item, v.place, v.planet, v.far.join()];
+  ok('five links', d.links.length === 5); same('none on the top level, where the sections themselves stand', at('').docks, { in: [], out: [] }); same('arrivals, two machines in one row', at('g1').docks.in.map(row), [['iron-plate', '', 'nauvis', 'n1,n2']]); ok('at the rate they bring', near(at('g1').docks.in[0].rate, d.links.filter(l => ['n3', 'n5'].includes(l.to)).reduce((t, l) => t + R.links.get(l.id), 0)) && at('g1').docks.in[0].rate > 0); ok('nothing leaves there', !at('g1').docks.out.length);
+  same('an ordinary outpost has one too, a row for each planet', at('g3').docks.out.map(row), [['iron-plate', 'g1', 'gleba', 'n3,n5']]); same('and one inside a section', at('g4').docks.in.map(row), [['iron-plate', '', 'nauvis', 'n2']]); same('not between two sections of one planet', at('g5').docks, { in: [], out: [] }); ok('each wire knows its row', (g => [...g.wires.values()].filter(w => !w.from).every(w => w.dock === g.docks.in[0]))(at('g1'))); }
 
 /* Fluids do not fly, barrels do. */
 { const pair = item => { const from = D.recipes.find(r => r.k === 'mine' && r.o[0][0] === item), to = D.recipes.find(r => r.k === 'craft' && r.i.some(i => i[0] === item)); return [from.id, to.id]; }, [a, b] = pair('crude-oil');

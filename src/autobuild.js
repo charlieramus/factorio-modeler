@@ -29,20 +29,29 @@ export function elsewhere(D, s, ask, fits = () => true) {
 }
 const free = n => n.limit === null && !n.aim, count = r => r.machines || r.crafts, near = (a, b) => Math.abs(a - b) <= 1e-6 * Math.max(1e-6, Math.abs(b));
 
-/* Adds a factory to a copy of `doc`. `at` is the outpost to put it in, whose planet it is built for, `join` the inputs to feed: [{ id, slot }], and `spot` its corner.
-   Returns { error }, or { nodes, links, added: ids, limited: how many needed a limit, off: nodes that differ from the plan, apart: item names }. */
-export function autobuild(D, doc, ask) {
-  const { s } = placeAt(doc, ask.at), P = plan(D, s, ask); if (P.error) return P; const { item, at = '', join = [], spot = { x: 0, y: 0 } } = ask;
-  const d = { ...doc, nodes: doc.nodes.slice(), links: doc.links.slice() }, rows = P.rows.map(r => { const n = { id: freshId(d.nodes), recipe: r.id, machine: r.cfg.mid || '', module: '', beacon: '', beaconN: 0, fuel: r.cfg.fuel || 'coal', limit: null, x: 0, y: 0, in: at }; d.nodes.push(n); return { r, n }; });
-  /* Something both made here and brought in cannot be one link, so it is left for the user: red where used, green where made. */
-  const apart = Object.keys(P.imports).filter(i => rows.some(({ r }) => r.outs.some(o => o[0] === i)));
-  const edges = []; for (const a of rows) for (const i of new Set(a.r.outs.map(o => o[0]))) if (!apart.includes(i)) for (const b of rows) if (b.r.ins.some(o => o[0] === i)) edges.push({ from: a.n.id, to: b.n.id, item: i });
-  const makers = rows.filter(({ r }) => r.outs.some(o => o[0] === item) && (r.cfg.net[item] || 0) > 0); d.links.push(...edges); for (const m of makers) for (const j of join) d.links.push({ from: m.n.id, to: j.id, item, toSlot: j.slot }); prune(D, d);
-  const boxes = rows.map(({ n }) => { const p = ports(D, n, s); return { id: n.id, ...size(p) }; }), where = layout(boxes, edges); for (const { n } of rows) { const p = where.get(n.id); n.x = spot.x + p.x; n.y = spot.y + p.y; }
+/* The bodies of nodes, for layout(). */
+export const boxesOf = (D, rows, s) => rows.map(({ n }) => ({ id: n.id, ...size(ports(D, n, s)) }));
+
+/* Turns plans into nodes, links and limits on a copy of `doc`, all at 0, 0. parts: [{ plan, at: the outpost to put it in }]. sends: [{ item, from, to }] between parts, by number.
+   `from` is the part that makes ask.item. The rest of ask is as for autobuild(). Returns { nodes, links, edges, rows: [{ r: from the plan, n: node, k: part }], added, limited, off, apart }. */
+export function raise(D, doc, parts, sends, { item, rate, join = [], from = 0 }) {
+  const d = { ...doc, nodes: doc.nodes.slice(), links: doc.links.slice() }, rows = parts.flatMap(({ plan, at }, k) => plan.rows.map(r => { const n = { id: freshId(d.nodes), recipe: r.id, machine: r.cfg.mid || '', module: '', beacon: '', beaconN: 0, fuel: r.cfg.fuel || 'coal', limit: null, x: 0, y: 0, in: at }; d.nodes.push(n); return { r, n, k }; }));
+  const gives = (v, i) => v.r.outs.some(o => o[0] === i), takes = (v, i) => v.r.ins.some(o => o[0] === i), nets = (v, i) => gives(v, i) && (v.r.cfg.net[i] || 0) > 0;
+  /* Something both made here and brought in from nowhere in the plan cannot be one link, so it is left for the user: red where used, green where made. */
+  const flown = (k, i) => sends.some(v => v.to === k && v.item === i), split = parts.map(({ plan }, k) => Object.keys(plan.imports).filter(i => !flown(k, i) && rows.some(v => v.k === k && gives(v, i))));
+  const edges = []; for (const a of rows) for (const i of new Set(a.r.outs.map(o => o[0]))) if (!split[a.k].includes(i)) for (const b of rows) if (b.k === a.k && takes(b, i)) edges.push({ from: a.n.id, to: b.n.id, item: i });
+  for (const v of sends) for (const a of rows) if (a.k === v.from && nets(a, v.item)) for (const b of rows) if (b.k === v.to && takes(b, v.item)) edges.push({ from: a.n.id, to: b.n.id, item: v.item });
+  const makers = rows.filter(v => v.k === from && nets(v, item)); d.links.push(...edges); for (const m of makers) for (const j of join) d.links.push({ from: m.n.id, to: j.id, item, toSlot: j.slot }); prune(D, d);
   /* Start from one limit, on the product, or none when what it feeds already sets the size. Pin whatever then differs from the plan, nearest the product first. */
   const mine = new Set(rows.map(v => v.n.id)), part = join.length ? d : { ...d, nodes: rows.map(v => v.n), links: d.links.filter(l => mine.has(l.from)) }, off = () => { const R = evaluate(D, part, d.settings); return rows.filter(({ r, n }) => { const v = R.nodes.get(n.id); return !near(n.machine ? v.machines : v.crafts, count(r)); }); };
   /* The product's limit is the rate that was asked for. A maker that also uses its product, or shares the job with another, gets its own part of the plan. */
-  if (!join.length) makers.forEach(({ r, n }) => { const made = r.outs.reduce((s, [i, a]) => s + (i === item ? a : 0), 0); n.aim = item; n.rate = near(made, ask.rate) ? ask.rate : made; });
+  if (!join.length) makers.forEach(({ r, n }) => { const made = r.outs.reduce((s, [i, a]) => s + (i === item ? a : 0), 0); n.aim = item; n.rate = near(made, rate) ? rate : made; });
   let wrong = off(); while (wrong.length) { const next = wrong.find(v => free(v.n)); if (!next) break; next.n.limit = count(next.r); wrong = off(); }
-  return { nodes: d.nodes, links: d.links, plan: P, rows, added: [...mine], limited: rows.filter(v => !free(v.n)).length, off: wrong.length, apart: apart.map(i => D.items[i].n) };
+  return { nodes: d.nodes, links: d.links, edges, rows, added: [...mine], limited: rows.filter(v => !free(v.n)).length, off: wrong.length, apart: [...new Set(split.flat())].map(i => D.items[i].n) };
+}
+/* Adds a factory to a copy of `doc`. `at` is the outpost to put it in, whose planet it is built for, `join` the inputs to feed: [{ id, slot }], and `spot` its corner.
+   Returns { error }, or what raise() does with the plan. `off` counts nodes that differ from the plan, `apart` names items to link by hand. */
+export function autobuild(D, doc, ask) {
+  const { s } = placeAt(doc, ask.at), P = plan(D, s, ask), { spot = { x: 0, y: 0 } } = ask; if (P.error) return P;
+  const B = raise(D, doc, [{ plan: P, at: ask.at || '' }], [], ask), where = layout(boxesOf(D, B.rows, s), B.edges); for (const { n } of B.rows) { const p = where.get(n.id); n.x = spot.x + p.x; n.y = spot.y + p.y; } return { ...B, plan: P };
 }
