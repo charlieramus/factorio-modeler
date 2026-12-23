@@ -1,0 +1,40 @@
+/* A factory as a file or as a link. Both are read back as untrusted: sizes are checked first, then clean() rebuilds the document. No page code. */
+import { clean, object } from './doc.js';
+import { settings } from './flow.js';
+
+const APP = 'factorio-modeler', VERSION = 1, MOST = 5000, LINK = 400000, FILE = 8e6;
+const list = v => Array.isArray(v) ? v : [];
+const BAD = 'This is not a factory from this app, or part of it is missing.', BIG = 'This factory is too large to open.', NEW = 'This factory was made with a newer version of the app. Reload the page and try again.';
+
+/* The short form: every name once, everything else by number, and trailing defaults dropped. */
+export function pack({ name, mode, doc }) {
+  const names = [], at = new Map(), str = s => { if (!s) return -1; if (!at.has(s)) { at.set(s, names.length); names.push(s); } return at.get(s); }, trim = (l, std, keep = 1) => { while (l.length > keep && l[l.length - 1] === std[l.length - 1]) l.pop(); return l; };
+  const box = new Map(doc.outposts.map((g, k) => [g.id, k])), num = new Map(doc.nodes.map((n, k) => [n.id, k])), spot = v => [v.x / 10, v.y / 10, box.has(v.in) ? box.get(v.in) : -1], std = settings(mode), s = {}; for (const k in std) if (k !== 'mode' && JSON.stringify(doc.settings[k]) !== JSON.stringify(std[k])) s[k] = doc.settings[k];
+  return { v: VERSION, m: mode, n: name, s, d: doc.nodes.map(n => n.kind === 'splitter' ? trim([-1, ...spot(n), n.inFirst, n.outFirst, str(n.filter)], [0, 0, 0, -1, null, null, -1]) : trim([str(n.recipe), ...spot(n), str(n.machine), n.limit, str(n.module), str(n.beacon), n.beaconN, n.fuel === 'coal' ? -1 : str(n.fuel), n.up ? 1 : 0, n.up ? n.was : null], [0, 0, 0, -1, -1, null, -1, -1, 0, -1, 0, null])),
+    l: doc.links.map(l => trim([num.get(l.from), num.get(l.to), str(l.item), l.fromSlot ?? -1, l.toSlot ?? -1], [0, 0, 0, -1, -1], 3)), o: doc.outposts.map(g => trim([g.name, ...spot(g)], [0, 0, 0, -1])), c: doc.notes.map(t => trim([t.area ? 1 : 0, ...spot(t), t.w / 10, t.h / 10, t.colour, t.text], [2, null, null, null, null, null, 0, ''])), t: names };
+}
+export function unpack(p) {
+  p = object(p); const t = list(p.t), str = k => Number.isInteger(k) && typeof t[k] === 'string' ? t[k] : '', or = (v, d) => v === undefined ? d : v, spot = (x, y, g) => ({ x: x * 10, y: y * 10, in: Number.isInteger(g) && g >= 0 ? 'g' + (g + 1) : '' }), slot = v => v === 0 || v === 1 ? v : undefined;
+  return { settings: p.s, nodes: list(p.d).map(list).map((a, k) => a[0] === -1 ? { id: 'n' + (k + 1), kind: 'splitter', inFirst: or(a[4], null), outFirst: or(a[5], null), filter: str(a[6]), ...spot(a[1], a[2], a[3]) } : { id: 'n' + (k + 1), recipe: str(a[0]), machine: str(a[4]), limit: or(a[5], null), module: str(a[6]), beacon: str(a[7]), beaconN: or(a[8], 0), fuel: str(a[9]) || 'coal', up: a[10] === 1, was: or(a[11], null), ...spot(a[1], a[2], a[3]) }),
+    links: list(p.l).map(list).map(a => ({ from: 'n' + (a[0] + 1), to: 'n' + (a[1] + 1), item: str(a[2]), fromSlot: slot(a[3]), toSlot: slot(a[4]) })), outposts: list(p.o).map(list).map((a, k) => ({ id: 'g' + (k + 1), name: a[0], ...spot(a[1], a[2], a[3]) })),
+    notes: list(p.c).map(list).map((a, k) => ({ id: 't' + (k + 1), area: a[0] === 1, w: a[4] * 10, h: a[5] * 10, colour: or(a[6], 0), text: or(a[7], ''), ...spot(a[1], a[2], a[3]) })) };
+}
+
+/* Reads a stream, giving up once it passes a size, so a tiny link cannot unfold into something huge. */
+async function all(stream, most) { const got = [], r = stream.getReader(); let n = 0; for (;;) { const { done, value } = await r.read(); if (done) break; n += value.length; if (n > most) { r.cancel().catch(() => {}); throw new Error(BIG); } got.push(value); } const out = new Uint8Array(n); let at = 0; for (const g of got) { out.set(g, at); at += g.length; } return out; }
+const through = (bytes, t, most) => all(new Blob([bytes]).stream().pipeThrough(t), most);
+
+/* Check the counts, rebuild, and say how much this version did not recognise. */
+function rebuild(DATA, name, mode, raw) {
+  if (!Object.hasOwn(DATA, mode)) return { error: BAD }; const d = object(raw), had = list(d.nodes).length; if (!Array.isArray(d.nodes) || !Array.isArray(d.links)) return { error: BAD };
+  if (had > MOST || d.links.length > MOST * 4 || list(d.outposts).length > MOST || list(d.notes).length > MOST) return { error: BIG };
+  const doc = clean(DATA[mode], mode, d); if (had && !doc.nodes.length) return { error: BAD }; return { name: typeof name === 'string' ? name.slice(0, 60) : '', mode, doc, lost: had - doc.nodes.length };
+}
+export async function toLink(f) { const bytes = await through(new TextEncoder().encode(JSON.stringify(pack(f))), new CompressionStream('deflate-raw'), Infinity); let s = ''; for (let k = 0; k < bytes.length; k += 8192) s += String.fromCharCode(...bytes.subarray(k, k + 8192)); return btoa(s).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, ''); }
+export async function fromLink(DATA, text) {
+  if (typeof text !== 'string' || !/^[\w-]+$/.test(text)) return { error: BAD }; if (text.length > LINK) return { error: BIG }; let p;
+  try { const bytes = Uint8Array.from(atob(text.replace(/-/g, '+').replace(/_/g, '/')), c => c.charCodeAt(0)); p = object(JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(await through(bytes, new DecompressionStream('deflate-raw'), FILE)))); } catch (e) { return { error: e && e.message === BIG ? BIG : BAD }; }
+  return p.v > VERSION ? { error: NEW } : p.v !== VERSION ? { error: BAD } : rebuild(DATA, p.n, p.m, unpack(p));
+}
+export const toFile = ({ name, mode, doc }) => JSON.stringify({ app: APP, v: VERSION, name, mode, doc }, null, 1);
+export function fromFile(DATA, text) { if (typeof text !== 'string') return { error: BAD }; if (text.length > FILE) return { error: BIG }; let p; try { p = object(JSON.parse(text)); } catch (e) { return { error: BAD }; } return p.app !== APP ? { error: BAD } : p.v > VERSION ? { error: NEW } : rebuild(DATA, p.name, p.mode, p.doc); }

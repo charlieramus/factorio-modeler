@@ -93,7 +93,7 @@ items, and a screenshot of an auto-built processing unit factory.
 
 ## Stage 2 Report
 
-**Planner against canvas.** `tests/autobuild.test.js` auto-builds every visible item on every planet, solves the drawn factory with the flow engine, and compares each machine count with the planner's. All 1,584 factories (20,107 nodes) match to 1 in 100,000. The other 397 item and planet pairs are refused with a reason.
+**Planner against canvas.** `tests/autobuild.test.js` auto-builds every visible item on every planet, solves the drawn factory with the flow engine, and compares each machine count with the planner's. All 1,584 factories (20,105 nodes) match to 1 in 100,000. The other 477 item and planet pairs are refused with a reason.
 
 | planet | built | refused | need only one limit | nodes with a limit |
 |---|---|---|---|---|
@@ -153,7 +153,27 @@ profile. Report link length for a 100-node factory.
 
 ## Stage 3 Report
 
-_Pending._
+**Link length.** A Space Age factory with 100 nodes and 160 links makes a 2,232 character link, against 40,136 characters as a file.
+
+**1. Round up.** *Round up to whole machines* in the panel, *Round up all* in the totals, or R (Shift+R undoes). The old limits come back when it is turned off, and typing a limit ends it. **2. Limit from output:** *Set the limit → To make …* takes a rate; 1,200 circuits a minute gave 13.33 machines. **3. Belts** show beside each rate and turn red above one. The tier is in Settings, which can also turn the count off. Fluids have none.
+
+**4. Totals** (`src/panel.js`) sit bottom left, collapsed to one line until opened, and cover the whole factory even inside an outpost. Clicking *Electric furnace* selected both furnace nodes; machines inside an outpost select the outpost. **5. Notes and areas** (L, A) can be coloured, resized, copied and grouped. An area wraps the selection and lets clicks through to the canvas, all but its title. Moving an area does not move the machines on it.
+
+**6. Tabs** (`src/tabs.js`): new, rename, duplicate, delete. Deleting offers *Undo* until the next edit or message, and brings back the undo history too. The game switch now goes to the last factory of that game, or starts one.
+
+**7. File menu:** share link, file, picture, open, clear. `src/picture.js` draws the PNG itself from the same shapes, with a credit line, since browsers disagree on turning a page into an image. **9. "?"** lists the shortcuts.
+
+**8. Opening a link.** In a clean profile the link opened in a new tab with all 8 things on the canvas. The address is then cleared, so reloading does not open it twice. With work already saved, the link added a tab and changed nothing else. This needed a storage change: V1 kept everything under one key, so a second window would have overwritten the first. Each factory now has its own key, tested with two windows open. Saved V1 factories moved over as two tabs, and V1's key is left in place.
+
+**A bug the round-trip test found.** Links dropped trailing default values to save space, and "item number 0" counted as a default, so any link carrying the first item in the list was lost. Fixed before it was ever shared.
+
+**Tests** (`tests/share.test.js`, 2,309 checks): 120 random factories with splitters, outposts, notes and HTML in every name come back identical from a file and from a link, with the same totals. Refused with a plain message: empty, cut short, not compressed, wrong game, newer version, 6,000 machines, and a small link that unfolds to 40 MB. 400 links with one wrong letter and 400 with scrambled contents never threw an error, and whatever opened could be solved. In the browser `<img onerror>` in a note and `<b>` in names stayed text.
+
+**Not checked:** the *Open a file* picker itself, because the headless browser has no file dialog; the function behind it is tested. Copying to the clipboard was checked with a stand-in for the browser's clipboard.
+
+Screenshots: `docs/screenshots/v2-helpers.png`, `v2-saved-picture.png` (not in git, as before).
+
+Verify: `npm test` (17 of 17 runs) and `npm run build` pass, with no console errors.
 
 ---
 

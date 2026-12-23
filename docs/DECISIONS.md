@@ -54,3 +54,24 @@ Chosen while building `src/flow.js`; golden examples A and B hold with them.
 - **A chain built for a red input has no limit of its own**: it takes its size from what it feeds and follows it.
 - **An item both made here and brought in is left unlinked**, because one link cannot show both. It is red where used and green where made.
 - **Loops with two valid answers take the running one.** Seeds on Gleba make exactly what they use, so "all running" and "all stopped" both balance. The engine now works out what everyone would take before it shares anything, and so starts from the running side.
+
+## 2026-12-22: Modeler's rates, links and summary panel
+
+Source: the developer's release notes: [1.3.1 summary panel](https://store.steampowered.com/news/app/3187030/view/4441205298304123073), [1.4.0 parts per minute](https://store.steampowered.com/news/app/3187030/view/4485117301459255673), [1.6.0 connections](https://satisfactorymodeler.itch.io/satisfactorymodeler/devlog/872536/160-the-ocd-update).
+
+- **Parts per minute** is a toggle on each machine. It changes both the typed limit and the displayed value (italic for parts, bold for machines). Settings hold a default for new machines and an apply button for everything, the current outpost, or the selection.
+- **Connection styles:** Curves, Direct, or 2D (horizontal and vertical only), one setting for the whole app.
+- **Waypoints:** dragging a link's label anchors it and the link runs through it. Double left click adds one, double right click removes one. They stay put when one machine moves and travel along when both ends are selected and moved.
+- **Summary panel:** opened from the bottom left, with a scope selector (everything, current outpost, selection) and sections the user can choose.
+  - Power: created and used, average, most used and least produced, and net.
+  - Output: unused (green), used by machines outside the scope, and sunk. Inputs: unmade (red), made outside the scope, and mined.
+  - Machines, rounded up per placed machine. Cost to build: the parts for all of those.
+  - It has no list of everything made including intermediates; that part is Charlie's own request.
+
+## 2026-12-22: Saving, tabs and sharing
+
+- **Each factory has its own storage key** (`factorio-canvas/<id>`), so two windows, such as one opened by a share link, cannot overwrite each other's factories. Two windows editing the *same* factory: the last edit wins. V1's single key is read once and left alone.
+- **A share link holds the factory itself**, after the `#`, which browsers never send to a server. Format 1: names listed once, everything else by number, deflated, base64url. A changed format needs a new version number; a newer version is refused with a message.
+- **Links and files are untrusted.** Size is checked before and while unpacking (8 MB, 5,000 machines), then `clean()` rebuilds the document from known fields only. Names and notes are only ever set as text.
+- **Rounding up sets limits** and remembers the old ones, so it can be undone per machine. Rounded machines run at that limit, so they may show spare output.
+- **Belts** count one tier for the whole game, chosen in Settings. Fluids have none.

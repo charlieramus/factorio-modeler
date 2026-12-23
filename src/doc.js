@@ -1,9 +1,9 @@
-/* What a factory document is and how it may be edited: nodes, splitters, links and outposts. No page code.
+/* What a factory document is and how it may be edited: nodes, splitters, links, outposts, notes and areas. No page code.
    Everything lives in flat lists. `in` names the outpost a node or outpost sits in ('' for the top), so outposts are only
    a way of looking at the factory: src/flow.js never sees them. */
 import { carried, isSplitter, nodeConfig, passes, recipe, settings } from './flow.js';
 
-export const GRID = 10, NAME = 60;
+export const GRID = 10, NAME = 60, NOTE = 2000, COLOURS = 6;
 export const snap = v => Math.round(v / GRID) * GRID;
 const num = (v, lo, hi, or) => typeof v === 'number' && Number.isFinite(v) ? Math.min(hi, Math.max(lo, v)) : or;
 const list = v => Array.isArray(v) ? v : [];
@@ -39,17 +39,18 @@ export function prune(D, d) {
 export const blank = (D, mode) => clean(D, mode, null);
 /* Build a sound document out of anything. Unknown recipes, bad numbers and dangling links are left out. */
 export function clean(D, mode, raw) {
-  const d = object(raw), s = object(d.settings), std = settings(mode), top = D.quality[D.quality.length - 1][1], nodes = [], outposts = [], ids = new Set();
-  const spot = n => ({ x: num(n.x, -1e6, 1e6, 0), y: num(n.y, -1e6, 1e6, 0), in: text(n.in, 12) }), fresh = (n, form) => { if (typeof n.id !== 'string' || !form.test(n.id) || ids.has(n.id)) return false; ids.add(n.id); return true; };
+  const d = object(raw), s = object(d.settings), std = settings(mode), top = D.quality[D.quality.length - 1][1], nodes = [], outposts = [], notes = [], ids = new Set();
+  const spot = n => ({ x: snap(num(n.x, -1e6, 1e6, 0)), y: snap(num(n.y, -1e6, 1e6, 0)), in: text(n.in, 12) }), fresh = (n, form) => { if (typeof n.id !== 'string' || !form.test(n.id) || ids.has(n.id)) return false; ids.add(n.id); return true; };
   for (const v of list(d.outposts)) { const g = object(v); if (fresh(g, /^g\d{1,9}$/)) outposts.push({ id: g.id, name: text(g.name, NAME) || 'Outpost', ...spot(g) }); }
   for (const v of list(d.nodes)) { const n = object(v), split = n.kind === 'splitter'; if (!split && (typeof n.recipe !== 'string' || !recipe(D, n.recipe))) continue; if (!fresh(n, /^n\d{1,9}$/)) continue;
     nodes.push(split ? { id: n.id, kind: 'splitter', inFirst: slot(n.inFirst), outFirst: slot(n.outFirst), filter: pickKey(D.items, n.filter), ...spot(n) }
-      : { id: n.id, recipe: n.recipe, machine: pickKey(D.machines, n.machine), module: pickKey(D.modules, n.module), beacon: pickKey(D.modules, n.beacon), beaconN: Math.round(num(n.beaconN, 0, 30, 0)), fuel: D.fuels.some(f => f[0] === n.fuel) ? n.fuel : 'coal', limit: num(n.limit, 0, 1e9, null), ...spot(n) }); }
+      : { id: n.id, recipe: n.recipe, machine: pickKey(D.machines, n.machine), module: pickKey(D.modules, n.module), beacon: pickKey(D.modules, n.beacon), beaconN: Math.round(num(n.beaconN, 0, 30, 0)), fuel: D.fuels.some(f => f[0] === n.fuel) ? n.fuel : 'coal', limit: num(n.limit, 0, 1e9, null), ...(n.up === true ? { up: true, was: num(n.was, 0, 1e9, null) } : {}), ...spot(n) }); }
+  for (const v of list(d.notes)) { const n = object(v); if (fresh(n, /^t\d{1,9}$/)) notes.push({ id: n.id, area: n.area === true, text: text(n.text, NOTE), colour: Math.round(num(n.colour, 0, COLOURS - 1, 0)), w: snap(num(n.w, 60, 1e5, 200)), h: snap(num(n.h, 30, 1e5, 80)), ...spot(n) }); }
   /* An outpost inside itself, or inside one that is not there, moves to the top. */
-  const box = new Map(outposts.map(g => [g.id, g])); for (const v of [...outposts, ...nodes]) if (!box.has(v.in)) v.in = '';
+  const box = new Map(outposts.map(g => [g.id, g])); for (const v of [...outposts, ...nodes, ...notes]) if (!box.has(v.in)) v.in = '';
   for (const g of outposts) { const seen = new Set([g.id]); for (let p = g; p.in; p = box.get(p.in)) { if (seen.has(p.in)) { p.in = ''; break; } seen.add(p.in); } }
   const research = {}; for (const k in D.research) { const v = num(object(s.research)[k], 0, 1000, 0); if (v) research[k] = v; }
-  return prune(D, { nodes, outposts, links: list(d.links).map(object).filter(l => ids.has(l.from) && ids.has(l.to) && typeof l.item === 'string').map(({ from, to, item, fromSlot, toSlot }) => ({ from, to, item, fromSlot, toSlot })),
+  return prune(D, { nodes, outposts, notes, links: list(d.links).map(object).filter(l => ids.has(l.from) && ids.has(l.to) && typeof l.item === 'string').map(({ from, to, item, fromSlot, toSlot }) => ({ from, to, item, fromSlot, toSlot })),
     settings: { mode, planet: pickKey(D.planets, s.planet) || std.planet, moduleQ: num(s.moduleQ, 0, top, 0), machineQ: num(s.machineQ, 0, top, 0), beaconQ: num(s.beaconQ, 0, top, 0), beaconModQ: num(s.beaconModQ, 0, top, 0), mining: num(s.mining, 0, 1e5, 0), yield: num(s.yield, 1, 1e6, 100), research } });
 }
 
@@ -57,8 +58,9 @@ export function clean(D, mode, raw) {
 /* The outposts from the top down to `at`. Stops early if one is gone. */
 export function trail(d, at) { const box = new Map(d.outposts.map(g => [g.id, g])), out = []; for (let g = box.get(at); g; g = box.get(g.in)) out.unshift(g); return out; }
 /* These things and everything inside them. */
-export function deep(d, ids) { const all = new Set(ids); for (let n = -1; n !== all.size;) { n = all.size; for (const g of d.outposts) if (all.has(g.in)) all.add(g.id); } for (const n of d.nodes) if (all.has(n.in)) all.add(n.id); return all; }
-const things = d => [...d.outposts, ...d.nodes], middle = l => ['x', 'y'].map(k => snap(l.reduce((s, v) => s + v[k], 0) / l.length));
+export function deep(d, ids) { const all = new Set(ids); for (let n = -1; n !== all.size;) { n = all.size; for (const g of d.outposts) if (all.has(g.in)) all.add(g.id); } for (const n of [...d.nodes, ...d.notes]) if (all.has(n.in)) all.add(n.id); return all; }
+export const things = d => [...d.outposts, ...d.nodes, ...d.notes];
+const middle = l => ['x', 'y'].map(k => snap(l.reduce((s, v) => s + v[k], 0) / l.length));
 export function group(d, ids, at, name) {
   const mine = things(d).filter(v => v.in === at && ids.has(v.id)); if (!mine.length) return null;
   const [x, y] = middle(mine), g = { id: freshId(d.outposts, 'g'), name: name || 'Outpost ' + (d.outposts.length + 1), x, y, in: at }; mine.forEach(v => { v.in = g.id; }); d.outposts.push(g); return g.id;
@@ -86,7 +88,7 @@ export function survey(d, R, at) {
     for (const p of v.ins) if (!p.linked) { const q = port(box, 'ins', p.item); q.open.push(n.id); q.amount += p.missing; }
     for (const p of v.outs) if (!p.linked || p.spare > 0) { const q = port(box, 'outs', p.item); q.open.push(n.id); q.amount += p.spare; } }
   for (const b of boxes.values()) for (const side of ['ins', 'outs']) b[side] = [...b[side].values()].sort((p, q) => p.item < q.item ? -1 : 1);
-  return { boxes, wires };
+  return { boxes, wires, rep };
 }
 /* The two slots on each side of a splitter: what each one carries, or would carry if linked. */
 export function slots(n, links, R) {
@@ -96,12 +98,21 @@ export function slots(n, links, R) {
   return { ins: side('ins', 'toSlot', 'to'), outs: side('outs', 'fromSlot', 'from') };
 }
 
+/* ---- rounding up ---- */
+/* Set limits to the next whole machine, or put back what was there before. R is the factory as it now runs. */
+export function roundUp(d, R, ids, on = true) {
+  for (const n of d.nodes) { if (!ids.has(n.id) || isSplitter(n)) continue; const v = R.nodes.get(n.id);
+    if (!on) { if (n.up) { n.limit = n.was; delete n.up; delete n.was; } } else if (!n.up && v.cfg && v.cfg.mid && v.machines > 0) { n.was = n.limit; n.up = true; n.limit = Math.ceil(v.machines - 1e-6); } }
+}
+/* The limit that makes `rate` of an item per second. */
+export function limitFor(cfg, item, rate) { const each = cfg.outs.reduce((s, [i, a]) => s + (i === item ? a : 0), 0) * (cfg.perMachine || 1); return each > 0 ? rate / each : null; }
+
 /* ---- copy and paste ---- */
-export function grab(d, ids) { const all = deep(d, ids), has = v => all.has(v.id); return structuredClone({ top: [...ids], nodes: d.nodes.filter(has), outposts: d.outposts.filter(has), links: d.links.filter(l => all.has(l.from) && all.has(l.to)) }); }
+export function grab(d, ids) { const all = deep(d, ids), has = v => all.has(v.id); return structuredClone({ top: [...ids], nodes: d.nodes.filter(has), outposts: d.outposts.filter(has), notes: d.notes.filter(has), links: d.links.filter(l => all.has(l.from) && all.has(l.to)) }); }
 /* Returns the ids of the copies that landed at this level. */
 export function drop(d, set, dx, dy, at) {
   const ids = new Map(), top = new Set(set.top);
-  for (const [name, prefix] of [['outposts', 'g'], ['nodes', 'n']]) for (const v of set[name]) { const id = freshId(d[name], prefix); ids.set(v.id, id); d[name].push({ ...structuredClone(v), id }); }
+  for (const [name, prefix] of [['outposts', 'g'], ['nodes', 'n'], ['notes', 't']]) for (const v of set[name]) { const id = freshId(d[name], prefix); ids.set(v.id, id); d[name].push({ ...structuredClone(v), id }); }
   for (const v of things(set)) { const c = things(d).find(z => z.id === ids.get(v.id)); if (top.has(v.id)) { c.in = at; c.x = snap(v.x + dx); c.y = snap(v.y + dy); } else c.in = ids.get(v.in); }
   for (const l of set.links) d.links.push({ ...l, from: ids.get(l.from), to: ids.get(l.to) });
   return set.top.map(i => ids.get(i)).filter(Boolean);

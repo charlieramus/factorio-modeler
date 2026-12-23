@@ -14,3 +14,10 @@ export function icon(id, name = id) {
   let h = 0; for (const c of id) h = (h * 31 + c.charCodeAt(0)) % 360;
   e.className = 'icon tile'; e.style.setProperty('--h', h); e.textContent = initials(name); return e;
 }
+
+/* The same icon on a drawing canvas, for the picture. await sheetReady() first. */
+let art = null; export const sheetReady = async () => { if (ready && !art) { const i = new Image(); i.src = sheet; try { await i.decode(); art = i; } catch (e) {} } };
+export function paintIcon(c, id, name, x, y, size) {
+  const p = art && at.at[id]; if (p) { const w = art.width / at.cols, hh = art.height / at.rows; return c.drawImage(art, p[0] * w, p[1] * hh, w, hh, x, y, size, size); }
+  let h = 0; for (const s of id) h = (h * 31 + s.charCodeAt(0)) % 360; c.save(); c.fillStyle = `hsl(${h} 38% 84%)`; c.beginPath(); c.roundRect(x, y, size, size, size / 7); c.fill(); c.fillStyle = `hsl(${h} 45% 22%)`; c.font = `600 ${size * 0.38}px "Segoe UI",system-ui,sans-serif`; c.textAlign = 'center'; c.fillText(initials(name), x + size / 2, y + size / 2); c.restore();
+}

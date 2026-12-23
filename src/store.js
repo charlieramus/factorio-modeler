@@ -1,35 +1,82 @@
-/* The one place the user's factory lives: a document per game, undo and redo, and autosave. */
+/* The one place the user's factories live: named tabs, each with its own document, undo and redo, and autosave.
+   Every factory has its own storage key, so a second window, such as one opened by a share link, cannot overwrite the others. */
 import base from './data/base.json';
 import sa from './data/sa.json';
-import { clean, object, prune, trail } from './doc.js';
+import { NAME, clean, object, prune, trail } from './doc.js';
 
-const KEY = 'factorio-canvas', DATA = { base, sa }, KEEP = 200;   // the old planner's "factorio-modeler" key is left alone
+const PRE = 'factorio-canvas/', PREFS = 'factorio-canvas-2', OLD = 'factorio-canvas', KEEP = 200;   // OLD held one document per game; it is read once and left alone
+export const DATA = { base, sa };
 const num = (v, lo, hi, or) => typeof v === 'number' && Number.isFinite(v) ? Math.min(hi, Math.max(lo, v)) : or;
+const read = k => { try { return object(JSON.parse(localStorage.getItem(k))); } catch (e) { return {}; } };
+const view = v => { v = object(v); return { x: num(v.x, -1e7, 1e7, 0), y: num(v.y, -1e7, 1e7, 0), k: num(v.k, 0.1, 2.5, 1) }; };
+const freshTab = () => Array.from(crypto.getRandomValues(new Uint8Array(6)), b => b.toString(16).padStart(2, '0')).join('');
 
-let saved = {}; try { saved = object(JSON.parse(localStorage.getItem(KEY))); } catch (e) {}
-const view = v => { v = object(v); return { x: num(v.x, -1e7, 1e7, 0), y: num(v.y, -1e7, 1e7, 0), k: num(v.k, 0.1, 2.5, 1) }; }, both = f => ({ base: f('base'), sa: f('sa') });
-export const app = { mode: saved.mode === 'base' ? 'base' : 'sa', unit: saved.unit === 1 ? 1 : 60, theme: saved.theme === 'dark' ? 'dark' : 'light', last: object(saved.last), views: both(m => view(object(saved.views)[m])), at: both(m => String(object(saved.at)[m] || '')) };
-const docs = both(m => clean(DATA[m], m, object(saved.docs)[m]));
-const past = { base: [], sa: [] }, future = { base: [], sa: [] };
-export const D = () => DATA[app.mode], doc = () => docs[app.mode], seeView = () => app.views[app.mode], itemName = i => (D().items[i] || { n: i }).n;
-export const canUndo = () => past[app.mode].length > 0, canRedo = () => future[app.mode].length > 0;
+/* ---- loading ---- */
+const make = (id, t) => { t = object(t); const mode = t.mode === 'base' ? 'base' : 'sa'; return { id, name: typeof t.name === 'string' && t.name.trim() ? t.name.slice(0, NAME) : 'Factory', mode, order: num(t.order, -1e9, 1e9, 0), at: String(t.at || ''), view: view(t.view), doc: clean(DATA[mode], mode, t.doc), past: [], future: [], dirty: false }; };
+const byOrder = (a, b) => a.order - b.order || (a.id < b.id ? -1 : 1);
+let tabs = []; try { tabs = Object.keys(localStorage).filter(k => k.startsWith(PRE)).map(k => make(k.slice(PRE.length), read(k))).sort(byOrder); } catch (e) {}
+const prefs = localStorageHas(PREFS) ? read(PREFS) : read(OLD); let opened = ''; try { opened = sessionStorage.getItem(PREFS) || ''; } catch (e) {}
+function localStorageHas(k) { try { return localStorage.getItem(k) !== null; } catch (e) { return false; } }
+if (!tabs.length && !localStorageHas(PREFS)) { const docs = object(prefs.docs); for (const [m, name] of [['base', 'Base game'], ['sa', 'Space Age']]) if (docs[m] && Array.isArray(docs[m].nodes) && docs[m].nodes.length) { const t = make(freshTab(), { name, mode: m, order: tabs.length, doc: docs[m], view: object(prefs.views)[m] }); t.dirty = true; tabs.push(t); if (m === prefs.mode) opened = t.id; } }
+const blankTab = (mode, name) => ({ ...make(freshTab(), { name, mode, order: tabs.length ? Math.max(...tabs.map(t => t.order)) + 1 : 0 }) });
+const newName = () => { for (let k = 1; ; k++) if (!tabs.some(t => t.name === 'Factory ' + k)) return 'Factory ' + k; };
+if (!tabs.length) tabs.push(blankTab(prefs.mode === 'base' ? 'base' : 'sa', 'Factory 1'));
+let tab = tabs.find(t => t.id === opened) || tabs.find(t => t.id === prefs.open) || tabs[0];
+
+export const app = { get mode() { return tab.mode; }, unit: prefs.unit === 1 ? 1 : 60, theme: prefs.theme === 'dark' ? 'dark' : 'light', last: object(prefs.last), totals: prefs.totals === true, belt: { base: num(object(prefs.belt).base, -1, base.belts.length - 1, 0), sa: num(object(prefs.belt).sa, -1, sa.belts.length - 1, 0) } };
+export const D = () => DATA[tab.mode], doc = () => tab.doc, seeView = () => tab.view, itemName = i => (D().items[i] || { n: i }).n;
+export const canUndo = () => tab.past.length > 0, canRedo = () => tab.future.length > 0;
+export const current = () => tab, allTabs = () => tabs;
 /* The outpost being looked into, or '' for the whole factory. */
-export const level = () => trail(doc(), app.at[app.mode]).length ? app.at[app.mode] : '';
+export const level = () => trail(tab.doc, tab.at).length ? tab.at : '';
 
+/* ---- saving ---- */
 const hears = []; export const listen = f => hears.push(f); const tell = () => hears.forEach(f => f());
-let timer = 0; export function flush() { clearTimeout(timer); timer = 0; try { localStorage.setItem(KEY, JSON.stringify({ v: 1, ...app, docs })); } catch (e) {} }
-export const saveSoon = () => { if (!timer) timer = setTimeout(flush, 250); };
+let trouble = null; export const onTrouble = f => { trouble = f; };
+let timer = 0; export function flush() {
+  clearTimeout(timer); timer = 0;
+  try { for (const t of tabs) if (t.dirty) { localStorage.setItem(PRE + t.id, JSON.stringify({ name: t.name, mode: t.mode, order: t.order, at: t.at, view: t.view, doc: t.doc })); t.dirty = false; }
+    const { mode, ...rest } = app; localStorage.setItem(PREFS, JSON.stringify({ v: 2, open: tab.id, ...rest })); } catch (e) { if (trouble) trouble(); }
+  try { sessionStorage.setItem(PREFS, tab.id); } catch (e) {}
+}
+export const saveSoon = () => { tab.dirty = true; if (!timer) timer = setTimeout(flush, 250); };
 addEventListener('pagehide', flush);
+/* Another window changed something. Its version is newer than ours unless we have unsaved edits of our own. */
+addEventListener('storage', e => {
+  if (!e.key || !e.key.startsWith(PRE)) return; const id = e.key.slice(PRE.length), had = tabs.find(t => t.id === id);
+  if (e.newValue === null) { if (had && had !== tab) { tabs = tabs.filter(t => t !== had); tell(); } return; } if (had && had.dirty) return;
+  const now = make(id, read(e.key)); if (!had) tabs.push(now); else { if (JSON.stringify(had.doc) !== JSON.stringify(now.doc)) { had.past.push(had.doc); had.future = []; had.doc = now.doc; } had.name = now.name; had.order = now.order; } tabs.sort(byOrder); tell();
+});
 
+/* ---- editing ---- */
 /* Every edit goes through here. Edits sharing a tag, such as each key typed into one field, become one undo step until seal(). */
 let open = null; export const seal = () => { open = null; };
 export function change(edit, tag = null) {
-  const m = app.mode, next = structuredClone(docs[m]); edit(next); prune(D(), next);
-  if (JSON.stringify(next) === JSON.stringify(docs[m])) return false;
-  if (!tag || tag !== open) { past[m].push(docs[m]); if (past[m].length > KEEP) past[m].shift(); }
-  open = tag; future[m] = []; docs[m] = next; saveSoon(); tell(); return true;
+  const next = structuredClone(tab.doc); edit(next); prune(D(), next);
+  if (JSON.stringify(next) === JSON.stringify(tab.doc)) return false;
+  if (!tag || tag !== open) { tab.past.push(tab.doc); if (tab.past.length > KEEP) tab.past.shift(); }
+  open = tag; tab.future = []; tab.doc = next; saveSoon(); tell(); return true;
 }
-const step = (a, b) => { const m = app.mode; if (!a[m].length) return; b[m].push(docs[m]); docs[m] = a[m].pop(); seal(); saveSoon(); tell(); };
-export const undo = () => step(past, future), redo = () => step(future, past);
+const step = (a, b) => { if (!tab[a].length) return; tab[b].push(tab.doc); tab.doc = tab[a].pop(); seal(); saveSoon(); tell(); };
+export const undo = () => step('past', 'future'), redo = () => step('future', 'past');
 /* Choices about the window, not the factory: not undoable. */
 export function setApp(o) { seal(); Object.assign(app, o); saveSoon(); tell(); }
+export function setLevel(id) { seal(); tab.at = id; saveSoon(); tell(); }
+
+/* ---- tabs ---- */
+const touch = () => { seal(); tabs.forEach((t, k) => { if (t.order !== k) { t.order = k; t.dirty = true; } }); saveSoon(); tell(); };
+export function openTab(id) { const t = tabs.find(v => v.id === id); if (!t || t === tab) return; tab = t; touch(); }
+export function newTab({ mode = tab.mode, name, doc } = {}) { const t = blankTab(mode, (name || '').trim().slice(0, NAME) || newName()); if (doc) t.doc = doc; t.dirty = true; tabs.push(t); tab = t; touch(); flush(); return t; }
+export function renameTab(id, name) { const t = tabs.find(v => v.id === id); name = name.trim().slice(0, NAME); if (!t || !name || t.name === name) return; t.name = name; t.dirty = true; touch(); }
+export function duplicateTab(id) { const t = tabs.find(v => v.id === id), c = { ...make(freshTab(), { ...t, name: (t.name.slice(0, NAME - 5) + ' copy') }), dirty: true }; tabs.splice(tabs.indexOf(t) + 1, 0, c); tab = c; touch(); }
+/* Returns a function that puts it back, undo history and all. */
+export function deleteTab(id) {
+  const at = tabs.findIndex(v => v.id === id), t = tabs[at]; if (!t) return null; tabs.splice(at, 1); let stand = null; if (!tabs.length) tabs.push(stand = blankTab(t.mode, 'Factory 1')); if (t === tab) tab = tabs[Math.min(at, tabs.length - 1)];
+  try { localStorage.removeItem(PRE + id); } catch (e) {} touch();
+  return () => { if (tabs.includes(t)) return; if (stand && tabs.includes(stand) && !stand.doc.nodes.length && !stand.past.length) { tabs = tabs.filter(v => v !== stand); try { localStorage.removeItem(PRE + stand.id); } catch (e) {} } t.dirty = true; tabs.splice(Math.min(at, tabs.length), 0, t); tab = t; touch(); };
+}
+/* Change game: an empty factory just switches, otherwise go to the last factory of that game or start one. */
+export function setGame(mode) {
+  if (mode === tab.mode) return; const empty = !tab.doc.nodes.length && !tab.doc.notes.length && !tab.past.length;
+  if (empty) { tab.mode = mode; tab.doc = clean(DATA[mode], mode, null); tab.at = ''; return touch(); } const other = tabs.filter(t => t.mode === mode).pop(); if (other) openTab(other.id); else newTab({ mode });
+}

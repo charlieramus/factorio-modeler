@@ -1,9 +1,9 @@
 /* The small panel for whatever is selected, and the Settings dialog. */
-import { D, app, change, doc, itemName, saveSoon, seal } from './store.js';
-import { NAME, deep } from './doc.js';
+import { D, app, change, doc, itemName, saveSoon, seal, setApp } from './store.js';
+import { COLOURS, NAME, deep, limitFor } from './doc.js';
 import { carried, isSplitter, recipe } from './flow.js';
-import { duplicate, enter, feed, groupPicked, nameOf, nodeBox, picked, picturedLink, remove, results, seen, splitHere, ungroupPicked } from './canvas.js';
-import { $, fmt, h, per, power, rate, select } from './format.js';
+import { duplicate, enter, feed, groupPicked, nameOf, nodeBox, picked, picturedLink, pointOut, remove, results, roundAll, seen, splitHere, ungroupPicked } from './canvas.js';
+import { $, fmt, h, parseLimit, per, power, rate, select } from './format.js';
 import { icon } from './icons.js';
 
 const panel = $('#panel'), dialog = $('#settings');
@@ -28,7 +28,16 @@ function one(n) {
   shown.push(h('p', { class: R.problem ? 'warn' : 'why' }, held));
   if (M) shown.push(row('Machines', h('b', {}, String(+R.machines.toFixed(4))), R.machines > 0 ? ` (build ${Math.ceil(R.machines - 1e-6)})` : '')); shown.push(row('Crafts', rate(R.crafts) + per()));
   if (M) shown.push(row('Speed', '×' + fmt(c.speed))); if (c.prod) shown.push(row('Productivity', '+' + fmt(c.prod * 100) + '%')); if (R.kw) shown.push(row('Power', power(R.kw))); if (R.fuelMW) shown.push(row('Burns', power(R.fuelMW * 1000)));
-  const red = R.ins.filter(p => p.missing > 0); return [...shown, ...items('Uses ' + per(), R.ins.map(p => [p.item, p.rate, p.missing > 0 && 'no link'])), ...red.map(p => h('div', { class: 'acts' }, button('Auto-build ' + itemName(p.item).toLowerCase(), () => feed({ id: n.id, side: 'in', key: p.item, item: p.item })))), ...items('Makes ' + per(), R.outs.map(p => [p.item, p.rate, p.spare > 0 && rate(p.spare) + ' spare'])), actions()];
+  const red = R.ins.filter(p => p.missing > 0); return [...shown, ...items('Uses ' + per(), R.ins.map(p => [p.item, p.rate, p.missing > 0 && 'no link'])), ...red.map(p => h('div', { class: 'acts' }, button('Auto-build ' + itemName(p.item).toLowerCase(), () => feed({ id: n.id, side: 'in', key: p.item, item: p.item })))), ...items('Makes ' + per(), R.outs.map(p => [p.item, p.rate, p.spare > 0 && rate(p.spare) + ' spare'])),
+    ...(M ? [h('h3', {}, 'Set the limit'), ...R.outs.map(p => field('To make ' + itemName(p.item).toLowerCase(), wanted(n, c, p.item))), h('label', { class: 'tick' }, h('input', { type: 'checkbox', 'aria-label': 'Round up', ...(n.up ? { checked: true } : {}), ...(R.machines > 0 || n.up ? {} : { disabled: true }), onchange: e => roundAll(e.target.checked, new Set([n.id])) }), 'Round up to whole machines')] : []), actions()];
+}
+/* A rate typed here becomes a machine limit. */
+function wanted(n, c, item) {
+  const now = n.limit === null ? '' : +(n.limit / limitFor(c, item, 1) * app.unit).toPrecision(8);
+  return h('input', { type: 'text', inputmode: 'decimal', autocomplete: 'off', placeholder: per(), value: now, 'aria-label': 'Make ' + itemName(item), onblur: () => seal(), oninput: e => { const v = parseLimit(e.target.value); e.target.classList.toggle('bad', v === undefined); if (v !== undefined) edit(n.id, x => { x.limit = v === null ? null : limitFor(c, item, v / app.unit); delete x.up; delete x.was; }, 'make ' + n.id + item); } });
+}
+function note(n) {
+  return [h('h2', {}, n.area ? 'Area' : 'Note'), h('p', { class: 'why' }, 'Double-click to write. Drag the corner to resize.'), h('div', { class: 'swatches', role: 'group', 'aria-label': 'Colour' }, Array.from({ length: COLOURS }, (_, k) => h('button', { type: 'button', class: 'c' + k, 'aria-label': 'Colour ' + (k + 1), 'aria-pressed': String(k === n.colour), onclick: () => { change(d => { d.notes.find(t => t.id === n.id).colour = k; }); seal(); } }))), actions()];
 }
 /* Totals over some nodes: power, and lists of [id, amount], largest first. */
 export function tally(ids) {
@@ -37,7 +46,7 @@ export function tally(ids) {
   for (const k of ['machines', 'missing', 'spare']) t[k] = Object.entries(t[k]).sort((a, b) => b[1] - a[1]); return t;
 }
 const powers = t => [row('Power', power(t.kw)), t.mw > 0 && row('Burns', power(t.mw * 1000))], toBuild = t => t.machines.length ? [h('h3', {}, 'Machines to build'), h('ul', {}, t.machines.map(([i, v]) => h('li', {}, icon(i, D().machines[i].n), h('span', {}, D().machines[i].n), h('b', {}, fmt(v)))))] : [];
-function many() { const t = tally(deep(doc(), picked)); return [h('h2', {}, picked.size + ' selected'), h('div', { class: 'acts' }, button('Group into an outpost', groupPicked)), ...powers(t), ...toBuild(t), ...items('Missing ' + per(), t.missing), ...items('Spare ' + per(), t.spare), actions()]; }
+function many() { const t = tally(deep(doc(), picked)); return [h('h2', {}, picked.size + ' selected'), h('div', { class: 'acts' }, button('Group into an outpost', groupPicked)), t.machines.length > 0 && h('div', { class: 'acts' }, button('Round up', () => roundAll())), ...powers(t), ...toBuild(t), ...items('Missing ' + per(), t.missing), ...items('Spare ' + per(), t.spare), actions()]; }
 function outpost(g) {
   const b = seen.boxes.get(g.id), t = tally(deep(doc(), [g.id])), cross = (l, word) => l.map(p => [p.item, p.rate + p.amount, p.amount > 0 && (p.rate > 0 ? rate(p.amount) + ' ' + word : p.linked ? word : 'no link')]);
   return [h('h2', {}, g.name), field('Name', h('input', { type: 'text', value: g.name, maxlength: NAME, 'aria-label': 'Outpost name', oninput: e => change(d => { d.outposts.find(x => x.id === g.id).name = e.target.value || 'Outpost'; }, 'name ' + g.id), onblur: () => seal() })),
@@ -59,12 +68,24 @@ function link(l) {
 }
 let held = '';
 export function showPanel() {
-  const d = doc(), l = picturedLink && seen.wires.get(picturedLink), n = picked.size === 1 && [...d.nodes, ...d.outposts].find(x => picked.has(x.id)), who = l ? l.key : n ? n.id : picked.size ? 'many' : '';
+  const d = doc(), l = picturedLink && seen.wires.get(picturedLink), n = picked.size === 1 && [...d.nodes, ...d.outposts, ...d.notes].find(x => picked.has(x.id)), who = l ? l.key : n ? n.id : picked.size ? 'many' : '';
   /* Redrawing must not steal the caret from a field being typed in, or the place of a list just used. */
-  const f = who === held && panel.contains(document.activeElement) ? document.activeElement : null, label = f && f.getAttribute('aria-label'), text = f && f.tagName === 'INPUT' ? f.value : null; held = who;
-  panel.hidden = !who; if (!who) return panel.replaceChildren(); panel.replaceChildren(...(l ? link(l) : !n ? many() : n.id[0] === 'g' ? outpost(n) : isSplitter(n) ? splitter(n) : one(n)).filter(Boolean));
+  const f = who === held && panel.contains(document.activeElement) ? document.activeElement : null, label = f && f.getAttribute('aria-label'), text = f && f.tagName === 'INPUT' && f.type !== 'checkbox' ? f.value : null; held = who; showTotals();
+  panel.hidden = !who; if (!who) return panel.replaceChildren(); panel.replaceChildren(...(l ? link(l) : !n ? many() : n.id[0] === 't' ? note(n) : n.id[0] === 'g' ? outpost(n) : isSplitter(n) ? splitter(n) : one(n)).filter(Boolean));
   const b = n && nodeBox(n.id); panel.classList.toggle('left', !!b && innerWidth > 640 && b.right + 50 > innerWidth - 316 && b.left > 330);
   if (label) { const e = [...panel.querySelectorAll('[aria-label]')].find(x => x.getAttribute('aria-label') === label); if (e) { if (text !== null) e.value = text; e.focus({ preventScroll: true }); } }
+}
+
+/* ---- totals ---- */
+/* The whole factory, wherever you are in it. A row selects the machines behind it. */
+const totals = $('#totals'), raw = r => ['mine', 'gather'].includes(r.k) || r.c[0] === 'pump';
+export function showTotals() {
+  const d = doc(), R = results, open = app.totals, by = { machines: new Map(), raw: new Map(), missing: new Map(), spare: new Map() }, put = (m, k, v, id) => { if (!(v > 1e-9)) return; const e = m.get(k) || [0, []]; e[0] += v; if (!e[1].includes(id)) e[1].push(id); m.set(k, e); }; totals.hidden = !d.nodes.length; if (totals.hidden) return;
+  for (const n of d.nodes) { const v = R.nodes.get(n.id); if (v.cfg && v.cfg.mid) put(by.machines, v.cfg.mid, Math.ceil(v.machines - 1e-6), n.id); if (!isSplitter(n) && raw(recipe(D(), n.recipe))) v.outs.forEach(p => put(by.raw, p.item, p.rate, n.id)); v.ins.forEach(p => put(by.missing, p.item, p.missing, n.id)); v.outs.forEach(p => put(by.spare, p.item, p.spare, n.id)); }
+  const count = [...by.machines.values()].reduce((s, e) => s + e[0], 0), flat = m => [...m].sort((a, b) => b[1][0] - a[1][0]), part = (title, m, name, text) => m.size ? [h('h3', {}, title), h('ul', {}, flat(m).map(([i, [v, ids]]) => h('li', {}, h('button', { type: 'button', 'aria-label': `${name(i)}, ${text(v)}, show`, onclick: () => pointOut(ids) }, icon(i, name(i)), h('span', {}, name(i)), h('b', {}, text(v))))))] : [], label = document.activeElement && totals.contains(document.activeElement) && document.activeElement.getAttribute('aria-label'), top = totals.scrollTop;
+  totals.replaceChildren(h('button', { type: 'button', class: 'sum', 'aria-expanded': String(open), 'aria-label': 'Totals', onclick: () => setApp({ totals: !open }) }, h('span', {}, open ? '▾ Totals' : '▸ Totals'), h('b', {}, `${fmt(count)} machine${count === 1 ? '' : 's'}, ${power(R.total.kw)}`)),
+    ...(open ? [R.total.fuelMW > 0 && row('Burns', power(R.total.fuelMW * 1000)), ...part('Machines to build', by.machines, i => D().machines[i].n, fmt), ...part('Raw materials ' + per(), by.raw, itemName, rate), ...part('Missing ' + per(), by.missing, itemName, rate), ...part('Spare ' + per(), by.spare, itemName, rate), h('div', { class: 'acts' }, button('Round up all', () => roundAll(true, new Set(d.nodes.map(n => n.id)))), d.nodes.some(n => n.up) && button('Undo rounding', () => roundAll(false, new Set(d.nodes.map(n => n.id)))))].filter(Boolean) : []));
+  totals.scrollTop = top; if (label) { const e = [...totals.querySelectorAll('button')].find(b => b.getAttribute('aria-label') === label); if (e) e.focus({ preventScroll: true }); }
 }
 
 export function openSettings() {
@@ -72,7 +93,7 @@ export function openSettings() {
   const q = (label, k) => field(label, select(label, s[k], quality, v => set(k)(+v)));
   dialog.replaceChildren(h('form', { method: 'dialog' }, h('h2', {}, 'Settings'),
     app.mode === 'sa' && [field('Planet', select('Planet', s.planet, Object.keys(d.planets).map(i => [i, d.planets[i].n]), set('planet'))), h('p', { class: 'why' }, 'The picker offers only what this planet allows.'), h('h3', {}, 'Quality of your gear'), q('Machines', 'machineQ'), q('Modules', 'moduleQ'), q('Beacons', 'beaconQ'), q('Beacon modules', 'beaconModQ')],
-    h('h3', {}, 'Research and mining'), field('Mining productivity %', number('Mining productivity', s.mining, 1e5, set('mining', 'mining'))), field('Fluid field yield %', number('Fluid field yield', s.yield, 1e6, v => { if (v >= 1) set('yield', 'yield')(v); })),
+    h('h3', {}, 'Links'), field('Count belts as', select('Belt', app.belt[app.mode], [['-1', 'Do not count'], ...d.belts.map(([n, v], k) => [String(k), `${n}, ${fmt(v)}/s`])], v => setApp({ belt: { ...app.belt, [app.mode]: +v } }))), h('h3', {}, 'Research and mining'), field('Mining productivity %', number('Mining productivity', s.mining, 1e5, set('mining', 'mining'))), field('Fluid field yield %', number('Fluid field yield', s.yield, 1e6, v => { if (v >= 1) set('yield', 'yield')(v); })),
     Object.keys(d.research).map(t => field(pretty(t) + ' level', number(pretty(t) + ' level', s.research[t] || 0, 1000, v => change(x => { if (v) x.settings.research[t] = v; else delete x.settings.research[t]; }, 'research ' + t)))),
     h('p', { class: 'fine' }, `Recipe data: Factorio ${d.version}. Unofficial fan project, not affiliated with or endorsed by Wube Software. Factorio item and machine art © Wube Software Ltd.`), h('button', { class: 'main', value: 'ok' }, 'Done'))); dialog.showModal();
 }
