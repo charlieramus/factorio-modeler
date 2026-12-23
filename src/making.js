@@ -6,7 +6,11 @@ import { choose, fitBuild, onPaint } from './buildview.js';
 import { faceOf, nameOf, seen } from './buildside.js';
 import { say as announce } from './canvas.js';
 import { gem, icon } from './icons.js';
-import { h, per, power, rate } from './format.js';
+import { setOf } from './link.js';
+import { SET } from './builddoc.js';
+import { handOf } from './throughput.js';
+import L from './data/layout-sa.json';
+import { $, h, per, power, rate } from './format.js';
 
 /* A part of the sidebar that folds, with its number in the heading and a button that copies it as text. Used for plans too. */
 export function fold(key, title, { sum = '', unit = '', body, text, waits }, scope = '') {
@@ -18,9 +22,11 @@ async function copyLines(top, name, lines) { try { await navigator.clipboard.wri
 const why = t => h('p', { class: 'why' }, t), n = v => v.toLocaleString('en-US'), picture = i => h('span', { class: 'pic' }, i === 'research' ? icon('lab', 'Lab') : icon(i, itemSays(i))), much = e => e.unsure ? '?' : rate(e.rate);
 const row = (i, note, value, on, go) => { const name = itemSays(i), kids = [picture(i), h('span', {}, name, note && h('small', {}, note)), h('b', {}, value)]; return h('li', {}, go ? h('button', { type: 'button', class: 'line', 'aria-pressed': String(on), 'aria-label': `${name}, ${[note, value].filter(Boolean).join(', ')}, look into it`, onclick: go }, kids) : h('div', { class: 'line' }, kids)); };
 /* What to say of a limit: which it is, going there, and how far fixing it would get. */
+/* Whether an inserter would carry more with research that this build is not set to have. */
+const learns = g => { const b = L.buildings[g.name], set = { ...SET, ...setOf() }; return g.kind === 'arm' && !!b && handOf(b, { ...set, hand: 7 }) > handOf(b, set); };
 function limit(s, list, before, lead, extra) {
   const go = g => () => { before(); const l = g.of.map(k => list[k]).filter(Boolean); choose(l[0], l, g.trail.map(k => list[k]).filter(Boolean)); fitBuild(l.length ? l : undefined, 6); }, top = s.to === null ? '' : s.to === Infinity ? 'After that nothing else here limits it.' : `That allows up to ${rate(s.to)}${per()}${s.groups.length > 1 ? ', but only when all of these change' : ''}.`;
-  return [h('h4', {}, lead), h('ul', {}, s.groups.map(g => h('li', {}, h('button', { type: 'button', class: 'line', 'aria-label': `${tell(g, say)}, show`, onclick: go(g) }, h('span', { class: 'pic' }, icon(faceOf(g.name), nameOf(g.name))), h('span', {}, tell(g, say) + '.', extra && h('small', {}, cure(g) + ' would help.')))))), top && why(top)];
+  return [h('h4', {}, lead), h('ul', {}, s.groups.map(g => h('li', {}, h('button', { type: 'button', class: 'line', 'aria-label': `${tell(g, say)}, show`, onclick: go(g) }, h('span', { class: 'pic' }, icon(faceOf(g.name), nameOf(g.name))), h('span', {}, tell(g, say) + '.', extra && h('small', {}, cure(g) + ' would help.')))))), extra && s.groups.some(learns) && [why(`So would inserter capacity research. This build is worked out with ${setOf()?.hand ? `level ${setOf().hand}` : 'none'}.`), h('button', { type: 'button', class: 'fix', onclick: () => $('#options').click() }, 'Set the research')], top && why(top)];
 }
 /* `before` runs before the view moves. */
 export function makingSections(before) {
@@ -28,7 +34,7 @@ export function makingSections(before) {
   const top = r.makes.find(e => e.id === r.want), several = r.makes.length > 1, loose = r.asks > 0, name = r.want && itemSays(r.want), kw = r.use.reduce((s, e) => s + e.now, 0), burn = r.burn.reduce((s, e) => s + e.now, 0), most = r.use.reduce((s, e) => s + e.full, 0), unit = per();
   const nothing = loose ? 'Say what comes in first, under Needs from outside. Then it shows what that makes.' : 'Nothing leaves it yet. What it makes shows here once a belt or an inserter takes it out.';
   const l = [
-    fold('b-makes', 'Makes', { unit, sum: top && app.shut['b-makes'] ? much(top) + unit : '', text: r.makes.map(e => [itemSays(e.id), much(e), e.pass ? 'Only passes through' : '']), body: [r.makes.length ? h('ul', {}, r.makes.slice(0, 30).map(e => row(e.id, e.unsure ? 'Does not settle' : e.pass ? 'Only passes through' : e.id === 'research' ? 'Of each pack, at 60 seconds' : '', much(e), several && e.id === r.want, several && (() => want(e.id))))) : why(nothing), r.unsure > 0 && why('A part of it does not settle, such as a ring of belts with several things on it. It gets no numbers.'), r.guessed > 0 && r.makes.length > 0 && why('Some of what comes in is a guess.')] }),
+    fold('b-makes', 'Makes', { unit, sum: top && app.shut['b-makes'] ? much(top) + unit : '', text: r.makes.map(e => [itemSays(e.id), much(e), e.pass ? 'Only passes through' : '']), body: [r.makes.length ? h('ul', {}, r.makes.slice(0, 30).map(e => row(e.id, e.unsure ? 'Does not settle' : e.pass ? 'Only passes through' : e.id === 'research' ? 'Of each pack, at 60 seconds' : '', much(e), several && e.id === r.want, several && (() => want(e.id))))) : why(nothing), r.unsure > 0 && why('A part of it does not settle, such as a ring of belts with several things on it. It gets no numbers.'), r.asks > 0 && r.idle.length > 0 && r.makes.length > 0 && why('Some machines may stand still until you say what comes in, under Needs from outside.'), r.guessed > 0 && r.makes.length > 0 && why('Some of what comes in is a guess.')] }),
     top && !top.unsure && fold('b-limit', 'What holds it back', { sum: '', body: r.thinking ? why('Working it out…') : !r.slow ? why(r.short ? 'This build is too large to find out.' : 'No single cause was found. The view of how busy things are shows what waits.') : [several && why(`Of ${name.toLowerCase()}. Choose another under Makes.`), limit(r.slow, list, before, 'Now', true), r.slow.next && limit(r.slow.next, list, before, 'Next', false)] }),
     r.takes.length > 0 && fold('b-takes', 'Takes in', { unit, sum: '', text: r.takes.map(e => [itemSays(e.id), much(e)]), body: h('ul', {}, r.takes.slice(0, 40).map(e => row(e.id, '', much(e)))) }),
     (r.use.length > 0 || r.burn.length > 0) && fold('b-power', 'Power', { sum: power(kw), text: [['', 'Average', 'Full steam'], ...r.use.map(e => [nameOf(e.id), power(e.now), power(e.full)]), ...r.burn.map(e => [nameOf(e.id), power(e.now * 1000), power(e.full * 1000)])], body: [r.use.length > 0 && [h('div', { class: 'heads' }, h('span'), h('b', {}, 'Average'), h('b', {}, 'Full steam')), h('div', { class: 'heads all' }, h('span', {}, 'Total'), h('b', {}, power(kw)), h('b', {}, power(most))), h('ul', {}, r.use.map(e => watt(e, 1)))], burn > 0 && [h('h4', {}, 'Burned as fuel, not electricity'), h('ul', {}, r.burn.map(e => watt(e, 1000)))], why('Inserters, pumps and lamps are not counted.')] })].filter(Boolean);

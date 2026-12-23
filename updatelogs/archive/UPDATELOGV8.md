@@ -207,7 +207,50 @@ screenshots, bundle size, and timings at 200 nodes and 5,000 buildings.
 
 ## Stage 4 Report
 
-_Pending._
+**Walk one, from an item to a build that keeps its promise.** In the browser, from an empty app, by a script that pressed the app's own buttons and keys:
+
+1. Auto-build made green circuits at 60 a minute: 12 machines in 6 recipes, from ore.
+2. "Start a build from this", then all 12 machines from their Place buttons, with belts, plain inserters and poles between them.
+3. The script had turned one inserter and three drills the wrong way and left one inserter without power. All five were listed. "Turn it round" settled the inserter, and the rest took a few keys.
+4. It then made 17.14 a minute. We did only what "What holds it back" said, five times, one upgrade each: 34.29, 50, 51.43, 51.43, 60. The fourth brought nothing by itself, because two inserters were equally slow and both had to change. The app names such limits together; the script upgraded one at a time.
+5. "This build makes what the plan asks for." Exported, read back with the same 103 buildings and the same 60 a minute.
+
+**Walk two, a blueprint from the internet.** Green science by Jepakazol, 275 buildings, which claims 1,100 a minute. Pasted with nothing set, we say 840, held back by three bulk inserters and ten machines. The reason is that its author has all inserter research and a new build here has none. The app now says that and opens the setting. With level 7 it makes 1,105.6, within 1% of the claim. Red science from the same book gives 1,131.8 for a claimed 1,100 without any setting.
+
+**Confusing, and fixed:**
+
+- The start panel did not say that the app reads blueprints. It has "Or check a blueprint" now, with two buttons.
+- "Plan" and "factory" meant the same thing. New tabs are "Plan 1" and "Build 1", and the "?" sheet says what each is.
+- The File menu mixed what is new with what is about this tab. It has two parts now.
+- "What holds it back is below" was shown when the reason was an error under Problems. It now points there.
+- Advice for a slow inserter did not mention research. It does, with a button.
+- "Too little comes in" next to a plan that was met looked like a contradiction. The comparison explains it.
+- The comparison repeated "Your plan needs 2, you placed 2" on every finished row.
+- A build with machines waiting for something unknown did not say so under Makes.
+
+**Numbers agree.** For four items over one or several planets, the comparison needs the same machines, of the same kinds, and asks for the same goods as the plan's own sidebar, and what the build makes is the number under Makes. That is in `tests/compare.test.js`, 72 checks now.
+
+**Old work opens unchanged.** The code of V4, V9 (the last before V5) and V12 wrote 611 factories, five of them over several planets. Today's code reads their files and links to the same document, machine for machine and total for total, in all 13,442 comparisons. The 20 tabs each of them saved in the browser come back the same.
+
+**Also checked:** both themes, a 390-pixel window, the "?" sheet, placing from the list by keyboard only, and the offline page opened as a file, with its background work. No console errors. No code is borrowed from FBE, so there is no credit to show; the post thanks Teoxoy.
+
+**Tidied:** three unused imports. No style was unused. NOW.md, the README and both its pictures, and `docs/DECISIONS.md` are up to date. `docs/TRY-IN-GAME.md` has the green circuits as a fourth build to time. The post is drafted in `docs/REDDIT-POST.md`. Nothing is posted or deployed.
+
+**Sizes and times:**
+
+| | |
+|---|---|
+| Website | 702.6 kB, 215.5 kB zipped, without the icons |
+| Offline page | 1,718 kB, with the icons |
+| An edit in a plan of 200 nodes | 21 ms |
+| An edit in a build of 5,000 | 8 ms, 14 ms when linked to that plan |
+| Its rates and what holds it back, beside the page | 1.0 s, 1.2 s when linked |
+
+**Checks:** all 55 test runs pass in 30.6 s. `npm run build` and `npm run offline` pass.
+
+**Not known:** whether the game agrees. No export has been pasted into Factorio and no rate has been timed there. That is Charlie's to do, and nothing may claim it before.
+
+Screenshots, kept out of git in `docs/screenshots/v8/`: `walk-1-plan.png`, `walk-2-list.png`, `walk-3-problems.png`, `walk-4-rate.png`, `walk-5-export.png`, `bp-1-opened.png`, `bp-2-short.png`, `bp-3-research.png`, `narrow-plan.png`.
 
 ---
 
@@ -215,3 +258,6 @@ _Pending._
 - One tool plans a factory, checks a layout and says why it falls short.
 - Publishing waits on Charlie: the artwork decision, and the in-game checks from V7 and V8.
 - Deferred on purpose: turning a plan into a finished blueprint, tick-by-tick simulation, trains, circuits and robots.
+- Left as it is, not filed: about 8% of real blueprints have a part that gets no number, mostly mixed belts and belts in a ring.
+- Left as it is, not filed: yellow science by Jepakazol claims 1,000 a minute and we say 458. Timing it in the game would settle who is right about mixed lanes.
+- Left as it is, not filed: a build's link to its plan stays in one browser, and which recipe an idle furnace was placed for is forgotten on reload.

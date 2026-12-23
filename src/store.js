@@ -29,7 +29,7 @@ function localStorageHas(k) { try { return localStorage.getItem(k) !== null; } c
 if (!tabs.length && !localStorageHas(PREFS)) { const docs = object(prefs.docs); for (const [m, name] of [['base', 'Base game'], ['sa', 'Space Age']]) if (docs[m] && Array.isArray(docs[m].nodes) && docs[m].nodes.length) { const t = make(freshTab(), { name, mode: m, order: tabs.length, doc: docs[m], view: object(prefs.views)[m] }); t.dirty = true; tabs.push(t); if (m === prefs.mode) opened = t.id; } }
 const blankTab = (mode, name, kind) => ({ ...make(freshTab(), { name, mode, kind, order: tabs.length ? Math.max(...tabs.map(t => t.order)) + 1 : 0 }) });
 const newName = what => { for (let k = 1; ; k++) if (!tabs.some(t => t.name === what + ' ' + k)) return what + ' ' + k; };
-if (!tabs.length) tabs.push(blankTab(prefs.mode === 'base' ? 'base' : 'sa', 'Factory 1'));
+if (!tabs.length) tabs.push(blankTab(prefs.mode === 'base' ? 'base' : 'sa', 'Plan 1'));
 let tab = tabs.find(t => t.id === opened) || tabs.find(t => t.id === prefs.open) || tabs[0];
 
 /* The quick bar of a build until the user fills it. */
@@ -87,7 +87,7 @@ export function setLevel(id) { seal(); tab.at = id; saveSoon(); tell(); }
 /* ---- tabs ---- */
 const touch = () => { seal(); tabs.forEach((t, k) => { if (t.order !== k) { t.order = k; t.dirty = true; } }); saveSoon(); tell(); };
 export function openTab(id) { const t = tabs.find(v => v.id === id); if (!t || t === tab) return; tab = t; touch(); }
-export function newTab({ mode = tab.mode, kind = 'plan', name, doc, link } = {}) { const t = blankTab(mode, (name || '').trim().slice(0, NAME) || newName(kind === 'build' ? 'Build' : 'Factory'), kind); if (doc) t.doc = doc; if (link) t.link = link; t.dirty = true; tabs.push(t); tab = t; touch(); flush(); return t; }
+export function newTab({ mode = tab.mode, kind = 'plan', name, doc, link } = {}) { const t = blankTab(mode, (name || '').trim().slice(0, NAME) || newName(kind === 'build' ? 'Build' : 'Plan'), kind); if (doc) t.doc = doc; if (link) t.link = link; t.dirty = true; tabs.push(t); tab = t; touch(); flush(); return t; }
 export function renameTab(id, name) { const t = tabs.find(v => v.id === id); name = name.trim().slice(0, NAME); if (!t || !name || t.name === name) return; t.name = name; t.dirty = true; touch(); }
 /* Which part of which plan a build belongs to, as link.js has it, or null. A choice about the tab, so it is not undoable. */
 export function setLink(id, link) { const t = tabs.find(v => v.id === id); if (!t || t.kind !== 'build') return; if (link) t.link = link; else delete t.link; t.dirty = true; touch(); }
@@ -96,7 +96,7 @@ export function duplicateTab(id) { const t = tabs.find(v => v.id === id), c = { 
 export function moveTab(id, by) { const at = tabs.findIndex(v => v.id === id), to = at + by; if (at < 0 || to < 0 || to >= tabs.length) return; tabs.splice(to, 0, ...tabs.splice(at, 1)); touch(); }
 /* Returns a function that puts it back, undo history and all. */
 export function deleteTab(id) {
-  const at = tabs.findIndex(v => v.id === id), t = tabs[at]; if (!t) return null; tabs.splice(at, 1); let stand = null; if (!tabs.length) tabs.push(stand = blankTab(t.mode, 'Factory 1')); if (t === tab) tab = tabs[Math.min(at, tabs.length - 1)];
+  const at = tabs.findIndex(v => v.id === id), t = tabs[at]; if (!t) return null; tabs.splice(at, 1); let stand = null; if (!tabs.length) tabs.push(stand = blankTab(t.mode, 'Plan 1')); if (t === tab) tab = tabs[Math.min(at, tabs.length - 1)];
   try { localStorage.removeItem(PRE + id); } catch (e) {} touch();
   return () => { if (tabs.includes(t)) return; if (stand && tabs.includes(stand) && !stand.doc.nodes.length && !stand.past.length) { tabs = tabs.filter(v => v !== stand); try { localStorage.removeItem(PRE + stand.id); } catch (e) {} } t.dirty = true; tabs.splice(Math.min(at, tabs.length), 0, t); tab = t; touch(); };
 }

@@ -80,3 +80,5 @@ dl{display:grid;grid-template-columns:auto 1fr;gap:4px 16px;margin:0 0 14px}dt{f
 /* Old numbers fade only when the new ones take a while. */
 .waits{animation:wait 0s .4s forwards}@keyframes wait{to{opacity:.45}}#panel .much{margin:2px 0 6px}
 #side .takes{display:flex;flex-wrap:wrap;gap:4px 6px;margin:0 0 4px 32px}#side .takes .fix{margin:2px 0 4px}#side .line small{display:block}
+.start .bps{border-top:1px solid var(--rule);margin:0 0 14px;padding-top:12px}.start h3{font-size:15px;margin:0 0 6px}
+.builds ul{margin:6px 0 10px}

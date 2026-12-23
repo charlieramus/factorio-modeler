@@ -9,6 +9,7 @@ import { apply, blueprintOf, boxOf, clipOf, converted, flip, itemsAt, layLine, l
 import { poleReach } from './check.js';
 import { holdOff, nameOf, recipeOf, seen } from './buildside.js';
 import { busyOf } from './rates.js';
+import { linked } from './link.js';
 import { choose, ask, chosenAll, chooseMany, ghost, look, onPaint, picked, spotAt, TILE, under } from './buildview.js';
 import { allowed, pickBuilding, setSlot, showBar, slotAt, tellHeld } from './buildings.js';
 import { copySettings, hasSettings, openRecipe, pasteSettings } from './buildfit.js';
@@ -178,7 +179,7 @@ function words() {
   if (act?.kind === 'erase') return act.gone.size ? `Remove ${act.gone.size === 1 ? lower([...act.gone.values()][0].name) : count(act.gone.size)}` : 'Drag over what should go'; if (act?.kind === 'box' && act.moved) return `Select ${count(boxed().length)}`; if (key) { const v = under(middle(key)), n = chosenAll().length; return `${key.join(', ')}: ${v ? nameOf(v.name) + ((e_ => e_ ? ', ' + e_.says.join(', ') : '')(busyOf(v))) : 'nothing'}${n > 1 ? `, ${n} selected` : ''}`; } return '';
 }
 export function refresh() {
-  if (!building()) return; tellHeld(words()); if (brush || act) hover.hidden = true; const none = !seen().list.length && !brush && !key; if (hint.hidden === none) { hint.hidden = !none; if (none) hint.replaceChildren(h('div', { class: 'start' }, h('h2', {}, 'Pick a building to place'), h('p', { class: 'or' }, h('button', { type: 'button', onclick: list }, 'Every building'), 'or a slot in the bar below'), h('ul', {}, h('li', {}, h('kbd', {}, 'R'), ' turns it, ', h('kbd', {}, 'Q'), ' puts it away or takes up what you point at.'), h('li', {}, 'Click to place, or drag to lay a line. Drag with the right button to remove.'), h('li', {}, 'Or paste a blueprint string from the game.')))); }
+  if (!building()) return; tellHeld(words()); if (brush || act) hover.hidden = true; const none = !seen().list.length && !brush && !key; if (hint.hidden === none) { hint.hidden = !none; if (none) hint.replaceChildren(h('div', { class: 'start' }, h('h2', {}, 'Pick a building to place'), h('p', { class: 'or' }, h('button', { type: 'button', onclick: list }, 'Every building'), 'or a slot in the bar below'), h('ul', {}, h('li', {}, h('kbd', {}, 'R'), ' turns it, ', h('kbd', {}, 'Q'), ' puts it away or takes up what you point at.'), h('li', {}, 'Click to place, or drag to lay a line. Drag with the right button to remove.'), h('li', {}, linked() ? 'What your plan still needs is listed under Plan, each with a Place button.' : 'Or paste a blueprint string from the game.')))); }
   if (shownBrush !== (brush?.name || '')) { shownBrush = brush?.name || ''; bar(); } ask();
 }
 let shownBrush = null; const bar = () => showBar(doc(), { use, list, held: brush?.name });

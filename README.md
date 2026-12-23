@@ -1,6 +1,11 @@
 # Factorio Modeler
 
-Draw a factory on a canvas and see how many machines each step needs, what flows along every link, and what is missing or spare. Covers the base game and Space Age. It is a static site: everything runs in the browser and there is no backend. The way it works follows [Satisfactory Modeler](https://store.steampowered.com/app/3187030/).
+One page to plan a factory, build it tile by tile, and find out why a blueprint falls short.
+
+- **A plan** is drawn on a canvas and shows how many machines each step needs, what flows along every link, and what is missing or spare.
+- **A build** is a blueprint: pasted from the game, or made here. The app finds what is wrong with it, what it makes a minute and what holds it back.
+
+Covers the base game and Space Age. It is a static site: everything runs in the browser and there is no backend. The way it works follows [Satisfactory Modeler](https://store.steampowered.com/app/3187030/).
 
 ![A green circuit factory on the canvas, shown with text tiles because the icons are not in this repository](docs/screenshot.png)
 
@@ -23,6 +28,9 @@ Draw a factory on a canvas and see how many machines each step needs, what flows
 - `src/trace.js`, `src/carried.js`: following belts, inserters and pipes to see what can arrive where, with no page code, and what the panel and sidebar say about it
 - `src/open.js`, `src/buildview.js`, `src/buildside.js`: opening a blueprint, drawing it, and what the sidebar and panel say about it
 - `src/buildedit.js`, `src/buildgroup.js`, `src/buildset.js`, `src/fix.js`: changing a build, one building or many, their settings, and mistakes with one certain answer, with no page code
+- `src/throughput.js`, `src/results.js`: how fast a build runs once it has settled, and what holds it back, with no page code. `src/rates.js` runs them beside the page (`src/rates.worker.js`), and `src/making.js` shows them
+- `src/compare.js`, `src/planfrom.js`: a plan beside a build, and a plan made from a build, with no page code. `src/link.js` keeps which belongs to which, and `src/beside.js` shows it
+- `src/buildsettings.js`: the research and planet a build is worked out with, and what is left out
 - `src/hand.js`, `src/buildings.js`, `src/buildfit.js`, `src/export.js`: what you hold and every key and drag, the list of buildings and quick bar, the settings in the panel, and "Copy blueprint"
 - `src/view.js`: zooming and fitting, the same for plans and builds, with no page code
 - `src/store.js`, `src/tabs.js`: the open factories, with undo, redo and saving in the browser, and the tab strip and File menu
@@ -35,7 +43,7 @@ Draw a factory on a canvas and see how many machines each step needs, what flows
 - `src/words.js`, `src/start.js`, `src/tips.js`: what the app says about itself, including the note from its maker, the start panel with the "?" sheet, and the menu bar's explanations
 - `src/icons.js`: item and machine icons, or text tiles without them
 - `tools/`: regenerates the recipe data and the icon sheet
-- `docs/TRY-IN-GAME.md`: exported blueprints to try in Factorio
+- `docs/TRY-IN-GAME.md`: exported blueprints to try in Factorio, and rates to time there
 - `docs/DECISIONS.md`: the rules the canvas follows, with worked numbers
 
 ## Using the canvas
@@ -59,16 +67,26 @@ Draw a factory on a canvas and see how many machines each step needs, what flows
 
 ## Building it yourself
 
-Freebuild places real buildings on the ground, checks them as you go, and copies them out as a blueprint. It does not work out rates yet, and exports have not been tried in the game yet.
+Freebuild places real buildings on the ground, checks them as you go, says what they make, and copies them out as a blueprint. Exports have not been tried in the game yet.
 
-![Red science built in the app, shown with text tiles because the icons are not in this repository](docs/screenshot-build.png)
+![Green circuits built from a plan, with all 12 machines placed and the planned rate reached. Shown with text tiles because the icons are not in this repository](docs/screenshot-build.png)
 
-- **Start** with the + beside the tabs, for either game. Press E to pick a building, or 1 to 0 for the quick bar.
+- **From a plan:** press "Start a build from this" in the plan's sidebar. The build lists what is still to place, and **Place** puts a machine in your hand with its recipe and modules set. On a plan with several planets, each planet gets a build of its own. "Make a plan from this" does the reverse.
+
+- **From nothing:** start with the + beside the tabs, for either game. Press E to pick a building, or 1 to 0 for the quick bar.
 - **Click** to place and **drag** to lay a line. Belts turn with the drag, undergrounds come in pairs and poles are spaced to reach. Drag with the right button to remove.
 - **R** turns, **H** and **V** mirror, **Q** takes up what is under the cursor, **U** upgrades. With an empty hand, drag over buildings to select them, then copy, cut, paste or move them.
 - **Select a building** to set its recipe, modules, quality, filters or priorities. Enter picks a recipe, also for several at once. Shift+right-click copies a building's settings and Shift+click pastes them.
 - **Problems** are listed after each edit. Where only one answer is certain, "Turn it round" settles it.
 - **Copy blueprint** puts the string for the game on the clipboard, with a name, a description and icons. File also makes a share link or saves a file.
+
+## What a build makes
+
+- **Makes** shows the rate once the build has settled, and **What holds it back** names the belt, inserter or machine that limits it, what would help, and how far that gets you. Click it to go there.
+- **How busy** colours every belt, inserter and machine by how much of the time it works.
+- **Needs from outside** takes a rate, if less than a full belt comes in.
+- **Settings** has the inserter research, belt stacking, mining productivity and planet. It starts with no research, and most published blueprints expect all of it.
+- **Inserter speeds are estimates.** Settings lists everything the rates leave out.
 
 ## Looking at a blueprint
 
@@ -122,8 +140,8 @@ This writes `src/generated/`, which git ignores. Factorio's item and machine art
 - Spoilage losses in transit, and freshness
 - Beacons shared between machines: each machine is counted with its own, so shared ones are overcounted
 - Power generation. The sidebar shows what a factory uses, not what it could produce
-- Inserters, pipe throughput, rocket cargo
-- Belt layout: links show how many belts a flow needs, not where to put them. Splitters are assumed never to be a bottleneck
+- In a plan: inserters, pipe throughput, rocket cargo and belt layout. Links show how many belts a flow needs, not where to put them, and splitters are assumed never to be a bottleneck
+- In a build: circuits, robots, trains, spoiling and the limits of pipes and pumps. It works out steady running, not a simulation tick by tick
 - Agricultural tower crane speed (towers are assumed to have all 48 plots planted)
 - Space Age item names are derived from internal ids, so a few differ from the in-game name
 

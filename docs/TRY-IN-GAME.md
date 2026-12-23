@@ -38,7 +38,7 @@ If something is off, say which build and which building. "It asks for no modules
 
 # Timing the rates in the game
 
-Three small builds to check what the app says about speed. **Nobody has timed them yet.** They work in the base game, with no inserter research at all: use a new sandbox, or a map editor where the inserter capacity bonus is 0.
+Four builds to check what the app says about speed. **Nobody has timed them yet.** The first three work in the base game. All are worked out with no inserter research at all: use a new sandbox, or a map editor where the inserter capacity bonus is 0.
 
 For each one: import it, fill the chests, power the poles, and let it run for a minute so that everything is full. Then empty the last chest, wait two minutes by the game's own clock, and count what is in it.
 
@@ -47,8 +47,9 @@ For each one: import it, fill the chests, power the poles, and let it run for a 
 | 1. Slow inserter | Iron plates in the top chest | 25.7 gears | 51 | |
 | 2. Straight into the next machine | Copper plates in the top chest, iron plates in the bottom one | 50 circuits | 100 | |
 | 3. Off a belt | Iron plates in the left chest | 51.4 plates | 103 | |
+| 4. Green circuits, from a plan | Nothing: copper ore under the three drills at the top, iron ore under the two at the bottom | 60 circuits | 120 | |
 
-The first checks an inserter from a chest, the second one that hands on several things, the third one that takes from a belt, where our number is most likely to be off. More than 5% away from ours is worth telling.
+The first checks an inserter from a chest, the second one that hands on several things, the third one that takes from a belt, where our number is most likely to be off. The fourth was planned, placed from its list and mended with the app's own advice, so it checks everything at once. More than 5% away from ours is worth telling.
 
 ## 1. Slow inserter
 
@@ -66,4 +67,10 @@ The first checks an inserter from a chest, the second one that hands on several 
 
 ```
 0eJyV0+1qgzAUBuBbKed3LH4kXc1N7AJGGWqP24EYJYmjRXLvw1ZWV3XTX4HkzQMh7+kgVy02hrQD2QE5rECO9hioLEcFEpL97rUsd9kuR9Xvf6GxVGuQ4hCnPE2FENGRHwQD1I4coQX51oHOKgQJZGodFJ9o+6tNbcnd7nZwARnuBYPrbfUMzmSwuJ+Gg3V9122VowEZefZDlpl1AWmLxqFZVqP/1XikOpNp29TGBcM7F9j4meUTNtnARutZvoGN17NiA5usZw8bWL6efRmxyx3gSx04TsDjGPyjrHx9WdMRWeGZ2ipAhYUzVARNrXD5u1Z0Ngr9iQEVtb7PmaUPnanemT7CMyB9xsswP5Po07884vFs/PfgPdLJbHomyP3J+2/lyXig
+```
+
+## 4. Green circuits, from a plan
+
+```
+0eJydmu2OmzgUhm9l5N9Q4eMvnBvoRYxGK8K4rbXgREB2txrl3itCJ6QbSM7LrxwS/Ng+9mNbgQ+xb07h2MU0iN2HiENoxe7mu0z8E7o+HpLYGUtee2+UJqkkZSKkIQ4x9GL3+jFd/Pwrndp96MROZiJVbRA7EZpQD12s8zammL7n711sGpGJ46GPwwX8If4TO/nFZOLn5fOciffYhXr6tTxnd3RC6RqhK5TuELremhlyX8x5AWi2JmMNaO+B305dquqw0LjP1tlllkNY+jGrRFjuMctv6SPRMkwWW3q5Spvdqfo+tPtmHMu2qn/EFHJ1T6SrO3Q3ATPRhToeR1h9OB5Dl9fVvgliqV7aXK99VO+UkkOKdV7Hrj7FYbH22bqhq1J/PHRDvg/NcF9v8bta9f9a9RJXs7kS4ho2lyCuZXMVxHVsroa4JZtrIK5ncy3CpYLNdRBXsrklxCU210Ncvm8SEo4A4SDjiG+chJQjvnISco74zklIOuJLJyHriG+dhLRTfO0k5J3ieych8RRfvKsgngUGzJMQGDCPIDBgnoLAgHkaAgPmGQgMmGchMGCeQ8AaMK+EwIB5HgLzzSPIPM03jyDzNN88gszTfPM+M0GGBQbMw8B88wgD881TGJhvnobAhm+ewcB88ywG5pvnMDDfvBID883zGBjY8zD1DKAe5p4Bdj1MPgNse5h9Btj3MP0ssPFh/llg5/ucG5K13lvg0CkxMnDqJIwMHDsVRgYc1BgZcNBgZMBBi5EBBx1GBhwsIbIDHPQYme8gYQ464PiJOeiA8yfmoJsdjKkP3RC6ByuGXvmv3nAg+gnEciDuCcQh3SlXICXSnTWIR7qzAilnC75V/ZCvk+YJVayg5mm/PzV/s1ArSS4JSTJpzsOtUiE5ZzKhuT3KzmBCU53JtPgolyywY4Ov++vdExlJS+QbRbpDyusfoV9ajPQtdokzW9KG93hq8+tzsOOhWXgI5h/77wuQdz1YrBjo5cYGrvEIbeAzoNoKXNPb683EtTaaraNCK6uZtxuHhdY67UAgPZmIJcizT3ioKOpJh2UBq/LEPVmgrlzPseuNhHV5Mi6yQH2Zl8YL8i0T/8bu8u7Kqy8yk5U+M2/Zq5c3MWUmG38cYzXGNMV6jNUUmzHWU2zH2Eyxu+GUN7Ef77GXeBy7K3RM+7X0mLBrkenicvPlSn3W/paJptqHRuzE1y6E9PL78XqfvdjipXppYzoNYypifUjTWzp9/J6qZkzJ2vsK50zE9B7GMRjzvl7gj3dM5lK0WGrxhYK5kFosdLMlzbfq89v5/Aua5Oet
 ```

@@ -1,6 +1,6 @@
 /* The plan beside a build: the part of the sidebar that says what is still to place and what differs, and making one of them from the other. */
 import L from './data/layout-sa.json';
-import { DATA, allTabs, app, current, doc, level, newTab, openTab, setApp, setLink } from './store.js';
+import { DATA, app, current, doc, level, newTab, openTab, setApp, setLink } from './store.js';
 import { NAME } from './doc.js';
 import { beaconFor, beaconsLeft, brushFor, compare, counts, differs, partAt, partOf, partsOf } from './compare.js';
 import { planFrom } from './planfrom.js';
@@ -8,7 +8,7 @@ import { buildsOf, linked, plansFor, setOf } from './link.js';
 import { rates } from './rates.js';
 import { enter, fit, say as announce } from './canvas.js';
 import { choose, fitBuild } from './buildview.js';
-import { faceOf, nameOf, recipeOf, seen } from './buildside.js';
+import { faceOf, nameOf, problems, ready, recipeOf, seen } from './buildside.js';
 import { hold } from './hand.js';
 import { fold } from './making.js';
 import { icon } from './icons.js';
@@ -45,17 +45,19 @@ const take = (k, id, before) => { const b = brushFor(D(), L, k, id, seen().updat
 const button = (label, name, go) => h('button', { type: 'button', class: 'fix', 'aria-label': label, onclick: go }, name), done = r => r.placed >= r.need && !r.odd.length;
 /* One recipe: what the plan needs and what is there, what differs, and the next one to place. */
 function machine(r, before) {
-  const R = recipeOf(r.recipe), next = r.left[0], beacon = beaconsLeft(r), ok = done(r), lines = [counts(r, say), r.placed > r.need && `That is ${n(r.placed - r.need)} more than it needs`, ...r.odd.map(o => differs(o, say)), r.guess > 0 && `${r.guess === 1 ? 'One of them has' : `${n(r.guess)} of them have`} nothing to work on yet, so this is a guess`, r.got !== null && r.placed > 0 && `Makes ${rate(r.got)} of ${rate(r.want)}${per()}`].filter(Boolean);
+  const R = recipeOf(r.recipe), next = r.left[0], beacon = beaconsLeft(r), ok = done(r), lines = [!(ok && r.placed === r.need) && counts(r, say), r.placed > r.need && `That is ${n(r.placed - r.need)} more than it needs`, ...r.odd.map(o => differs(o, say)), r.guess > 0 && `${r.guess === 1 ? 'One of them has' : `${n(r.guess)} of them have`} nothing to work on yet, so this is a guess`, r.got !== null && r.placed > 0 && `Makes ${rate(r.got)} of ${rate(r.want)}${per()}`].filter(Boolean);
   const kids = [pic(R.icon, R.made), h('span', {}, R.name, lines.map(t => h('small', {}, t + '.'))), h('b', { class: ok ? 'met' : '' }, `${ok && r.placed === r.need ? '✓ ' : ''}${n(r.placed)} / ${n(r.need)}`)];
   return h('li', {}, r.of.length ? h('button', { type: 'button', class: 'line', 'aria-label': `${R.name}, ${n(r.placed)} of ${n(r.need)} placed, show`, onclick: () => { before(); choose(r.of[0], r.of); fitBuild(r.of, 6); } }, kids) : h('div', { class: 'line' }, kids),
     (next || beacon) && h('div', { class: 'takes' }, next && button(`Place ${say.building(next.name)} for ${low(R.name)}`, `Place ${say.building(next.name)}`, () => take(next, r.recipe, before)), beacon && button(`Place beacon for ${low(R.name)}`, 'Place beacon', () => take(beaconFor(beacon), '', before))));
 }
 const row = (i, name, note, ...v) => h('li', {}, h('div', { class: 'line' }, pic(i, name), h('span', {}, name, note && h('small', {}, note)), v.map(x => h('b', {}, x))));
 const planetOf = p => D().planets[p.planet].n;
+const SLOW = new Set(['hungry', 'jammed', 'crowded']);
 /* Whether the build makes what was planned: null while that is not known. */
 function verdict(c) {
   if (c.goods.some(g => g.got === null)) return ''; const bad = c.goods.filter(g => !g.unsure && g.got < g.want * 0.995); if (c.goods.some(g => g.unsure)) return 'A part of this build does not settle, so it cannot be told whether it makes enough.';
-  return !c.goods.length ? '' : !bad.length ? 'This build makes what the plan asks for.' : c.placed < c.need ? '' : 'Every machine is there, but it makes less than planned. What holds it back is below.';
+  if (!c.goods.length) return ''; if (!bad.length) return 'This build makes what the plan asks for.' + (ready() && problems().some(p => SLOW.has(p.rule)) ? ' What comes in or goes out too slowly, under Problems, only matters if you want more.' : ''); if (c.placed < c.need) return ''; const wrong = ready() ? problems().filter(p => p.level === 'error').length : 0;
+  return wrong ? `Every machine is there. Settle the ${wrong === 1 ? 'error' : `${n(wrong)} errors`} under Problems next.` : c.goods.every(g => !g.got) ? 'Every machine is there, but nothing comes out yet. Look under Problems and Needs from outside.' : 'Every machine is there, but it makes less than planned. What holds it back is below.';
 }
 /* `before` runs before the view moves or a machine goes in the hand. Gives { top: whether it goes first, e }. */
 export function planSection(before) {

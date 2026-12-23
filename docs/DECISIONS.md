@@ -264,3 +264,10 @@ Source: the developer's release notes: [1.3.1 summary panel](https://store.steam
 - **Only what a recipe is there for is a goal.** By-products and what is left over from the plan's own use are not, unless the plan names them or another planet needs them.
 - **A machine that differs still counts as placed,** and the difference is named beside it.
 - **A plan made from a build has a machine limit on every node,** so its counts are those of the build.
+
+## 2026-12-23: Plans and builds, in words
+
+- **Two words for two things.** A plan says how many machines you need. A build is a blueprint, tile by tile. New tabs are called "Plan 1" and "Build 1". Inside a plan, "factory" is still what is drawn, and "the main factory" is the part outside the planet sections.
+- **Research is offered as a cure.** A build starts with no inserter research, and most published blueprints expect all of it. So where an inserter limits a build and research would help, the app says so beside it and opens the setting.
+- **A plan that is met is met.** What is slower than it could be is still listed under Problems, and the comparison says that it only matters if you want more.
+- **The post for r/factorio** is a draft in `docs/REDDIT-POST.md`. It must not say that exports work in the game before someone has tried one.
