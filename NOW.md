@@ -4,7 +4,7 @@ The canvas rebuild (V1, V2), V3 (rate targets, movable links, stats sidebar), V4
 
 **Planets are done.** Promethium science from a fresh start takes one dialog: six planets, linked, in one undo step. Rates only: no rockets, ships or travel time.
 
-**Freebuild is a quarter done, and V6 is next.** V5 is finished: a blueprint can be opened, looked at and checked for placement mistakes. Nothing follows what belts and pipes carry yet (V6), a build cannot be changed (V7), and it is not compared with a plan (V8).
+**Freebuild is half done, and V7 is next.** V5 and V6 are finished: a blueprint can be opened, looked at and checked, and the app follows its belts and pipes and says why it will not run. A build cannot be changed yet (V7), and it is not compared with a plan or timed (V8).
 
 ## Works
 - A first visit: dark theme, right-angle links, items per minute, stats open, and a start panel that says how to begin. charlieramus.com is the main link there and always at the end of the tab row. The menu bar explains itself.
@@ -21,7 +21,8 @@ The canvas rebuild (V1, V2), V3 (rate targets, movable links, stats sidebar), V4
 - Icons once `tools/build_icons.py` has been run; text tiles until then.
 - A build that works from any folder, with or without the icons.
 - Paste a Factorio blueprint, 1.1 or 2.x, or pick one from a book, and see it drawn to scale in its own tab, with recipes, modules, pole and beacon areas and pipe connections. 5,000 buildings pan at 60 fps.
-- Placement mistakes in a blueprint are listed, marked and one click away, along with what was not checked.
+- Mistakes in a blueprint are listed, marked and one click away, along with what was not checked: placement, belts, inserters, fuel, labs and fluids. One mistake is shown once, where it was made, with how many machines it stops and the way it was followed.
+- Click a belt to see what is on each lane and everything before and after it, or a pipe to see its whole network and the fluid. What has to come from outside is listed with a guess, which you can accept or correct.
 - `npm test` runs everything side by side in under half a minute, and says how long each part took.
 
 ## Known gaps
@@ -36,8 +37,10 @@ The canvas rebuild (V1, V2), V3 (rate targets, movable links, stats sidebar), V4
 - **Two windows editing the same factory:** the last edit wins. Different factories are safe.
 - Fit stops at 10% zoom, so a factory more than about 6,000 units tall does not fit on screen at once.
 - Beacons shared between machines are counted once per machine, so their number, power and cost come out too high. The sidebar says so.
-- **Builds:** 2.x curved rails, half-diagonals and ramps are drawn as plain blocks, and pipe connections of mirrored buildings are not shown. No 2.x factory blueprint made by a player has been tried, because none was at hand.
-- **The placement check stays quiet when it is unsure**: rails, trains, circuits and modded buildings are not checked.
+- **Builds:** 2.x curved rails, half-diagonals and ramps are drawn as plain blocks.
+- **The check stays quiet when it is unsure**: heat, spoiling, asteroids, circuits, trains, robots and modded buildings are not followed, and the sidebar says so when a build has them.
+- **A turned belt on the way out is not reported**, only one on the way in. The things on it just stop there.
+- **A belt left open on purpose** can still be called an error if it stops one to three tiles short of the next. One of 35 public 2.x blueprints has such a gap.
 - Cost to build does not count the extra tries needed to get better quality parts.
 
 ## For whoever is next
@@ -47,8 +50,8 @@ The canvas rebuild (V1, V2), V3 (rate targets, movable links, stats sidebar), V4
 4. The first script in `index.html` checks the preferences version from `src/prefs.js`. Change both together.
 5. A section is an outpost with a `planet`. Which planet a machine is on comes only from `src/place.js`; never read `settings.planet` for that. A link crosses planets when `places()` gives its two ends a different `site`: each space platform is a site of its own, and two sections on one planet share a site. `spread()` in `src/spread.js` decides what is made where, `buildOver()` in `src/across.js` turns that into sections, machines and links, and neither has page code. The spaceport is `docks` from `survey()` in `src/doc.js`: a view of links, never saved. `onSite()` gives one planet's machines, `flown()` in `src/stats.js` what flies, and `perPlanet()` in `src/raw.js` what each planet has to dig up. A new way to make links must refuse fluids as `linkUp()` does. Pictures and names are in `src/planets.js`, colours in `src/style.css`, the badge in `src/badge.js`, joined tabs in `src/tabs.js`. `elsewhere()` in `src/autobuild.js` picks a planet for an empty factory, and `tests/planets.test.js` names the items that no planet makes.
 6. The canvas captures the pointer only once it moves. Capturing on press sends clicks and double-clicks to the canvas and not to what was clicked.
-7. For V6: `src/trace.js` already follows belts lane by lane (V6 stage 1, items 1 to 5) but the app uses it only to pair undergrounds. Highlighting (item 6) can use `choose(v, all)` in `src/buildview.js`, which outlines several buildings. `see()` in `src/builddoc.js` gives a build's buildings, and `check()` in `src/check.js` its problems. A new rule needs a line in `RULES`, and a test both ways or `tests/check.test.js` fails.
-8. For V7: a build is kept exactly as it was pasted. Undo keeps up to 200 whole copies, so large builds will need something lighter once they can be changed.
+7. `src/trace.js` follows a build: `beltsOf()` the lanes, `carryOf()` what is in each place and how it got there, `plumbOf()` the fluid networks. All are kept for each reading of a build, and buildings are named by their place in `see().list`. V8 builds on these. `check()` in `src/check.js` gives the problems, as `of` (where to change something), `hit` (who suffers) and `trail` (the way followed). A new rule needs a line in `RULES`, and a test both ways or `tests/check.test.js` fails. What the user said comes in is in the build's `said`, by position.
+8. For V7: a build is kept exactly as it was pasted. Undo keeps up to 200 whole copies, so large builds will need something lighter once they can be changed. A changed build is read, followed and checked afresh: about 65 ms for 5,000 buildings.
 
 ## Waiting on Charlie
 What publishing needs. Nothing is deployed, and the repository is private.

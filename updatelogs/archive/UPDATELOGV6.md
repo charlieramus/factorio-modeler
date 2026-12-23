@@ -177,7 +177,34 @@ walkthrough with screenshots, any false alarms left, and 5,000-building timings.
 
 ## Stage 4 Report
 
-_Pending._
+**New rules in `src/check.js`** (`feeding()`): ingredient that never arrives, burner without fuel, lab without science, nothing takes the product, item that blocks a belt, and several items in one lane. Each is tested both ways in all four directions.
+
+**When it is an error:** only with a cause to point at. A belt that does not run into the next one, a gap in a belt, an inserter turned round, a belt that ends too early. Without one it is worth a look. What may come from outside is never a mistake; that list is now called "Needs from outside".
+
+**Shown once:** a turned belt gives one line, at that belt, such as "10 machines never get inserter or transport belt: this belt does not run into the next one". My first version gave up to four lines when a belt carried ore and coal; causes at one spot are now joined.
+
+**Clicking a problem** outlines the piece and the machines it stops, and fills in the way it was followed. While that is shown the panel says "How it was followed" in place of before and after.
+
+**Not followed**, and said in the sidebar when a build has them: heat, spoiling, asteroids, circuits, trains, robots. Machines that depend on them are left alone.
+
+**Found on the way:** mirrored recyclers dropped on the wrong side in my trace, and inserters can pass fuel from boiler to boiler. Both are fixed; they gave 126 and 198 false cases in a trial.
+
+**Older rules made quieter:** a single underground end is only worth a look unless its partner is clearly in line, and so is a building without power close to the edge.
+
+**Walkthrough** with /browse, on "Science-RG" (244 buildings) and "Oil-Ref" (31) from deniszholob's book. The good copies: no errors. One belt turned, one inserter reversed, one pipe removed: one error each, at the right piece, no console errors. Changed after looking: the wording of the messages, and the legend while a way is shown. The screenshots show game icons, so they are not in the repository.
+
+**One mistake at a time**, by script, about 20 of each kind on eight real blueprints: whole ones never gave an error. In Science-RG 21 of 24 reversed inserters gave an error and the other 3 something worth a look; belts turned, 11 of 20. The quiet ones are mostly belts that carry the product away.
+
+**Errors left on real blueprints:**
+- 35 of the 2.x set: 3 have one error each, down from 20. Two are inserters with nothing on one side. The third, the beacon mall, has a one-tile gap in a belt that may be left open for the player's own belt, so this may be a false alarm.
+- 324 from the public books: 14 have errors. 103 of the 123 are buildings outside every pole's area, 77 of them in one marked "WIP". The rest are inserters with nothing there, underground ends that miss their partner, the refinery from stage 3, and one real gap in a belt.
+- 77 speed-run overlays, which are not complete alone: 20 have errors.
+
+So "known-good blueprints give no errors" holds for most, not all.
+
+**Times** for 5,124 buildings: reading 17 ms, belts 9, what they carry 20, pipes 2, checking 17.
+
+**Verify:** `npm test` (49 runs), `npm run build` and `npm run offline` pass. Not deployed.
 
 ---
 
@@ -185,3 +212,4 @@ _Pending._
 - Paste a blueprint and learn why it will not run, not only that something is off. This is worth showing people by itself.
 - V7 makes builds editable, with these checks running live.
 - Deferred on purpose: everything stage 4 step 5 lists as not traced.
+- Left as they are: a turned belt on the way out is not reported, and temperatures, flow and fluid wagons are not followed.

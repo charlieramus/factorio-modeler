@@ -98,7 +98,7 @@ export function carry(L, DATA, seen, said = {}, mode = 'sa') {
     const kind = F.machine(v.name), r = F.recipes.get(v.recipe || kind?.fr), burns = fuelsFor(b), make = b.t === 'assembling-machine' || b.t === 'rocket-silo', M = { in: -1, out: -1, wants: [], fuel: burns.length ? b.fuel[0] : '', any: false, circuit: false };
     if (make || b.t === 'furnace' || b.t === 'lab' || b.t === 'mining-drill' || b.t === 'agricultural-tower' || b.t === 'asteroid-collector' || burns.length && b.t !== 'inserter' || ANY.has(b.t)) machines.set(k, M); else return;
     M.in = place(k, 'in'); M.out = place(k, 'out'); let accept = new Set(burns);
-    if (make && r) { M.wants = r.i.map(e => e[0]).filter(i => !F.wet(i)); M.wants.forEach(i => accept.add(i)); for (const [i] of r.o) if (!F.wet(i)) begin.push([M.out, i, { p: -1, make: k }]); } else if (make) { M.any = M.circuit = true; }
+    if (make && r) { M.wants = r.i.map(e => e[0]).filter(i => !F.wet(i)); M.wants.forEach(i => accept.add(i)); if (b.t !== 'rocket-silo') for (const [i] of r.o) if (!F.wet(i)) begin.push([M.out, i, { p: -1, make: k }]); } else if (make) { M.any = M.circuit = true; }
     if (b.t === 'furnace') { const c = kind ? kind.c : [SMELT]; M.furnace = c.includes(SMELT) ? SMELT : c[0]; for (const q of F.turns.keys()) if (q.startsWith(M.furnace + ' ')) accept.add(q.slice(M.furnace.length + 1)); turnsTo.set(M.in, M); }
     if (b.t === 'lab') { M.lab = true; accept = null; } if (ANY.has(b.t)) M.any = true; if (b.t === 'rocket-silo') begin.push([M.out, 'space-science-pack', { p: -1, make: k }]); if (b.t === 'reactor' && b.fuel.includes('nuclear')) M.cell = true;
     takes.set(M.in, M.lab ? F.science : M.any ? () => true : i => accept.has(i));
@@ -108,7 +108,7 @@ export function carry(L, DATA, seen, said = {}, mode = 'sa') {
   const lanesAt = ({ k }, x, y) => { const l = t.nodes.get(k), v = list[k]; if (l.length < 8) return l.slice(0, 2); const [dx, dy] = turn([-0.5, 0], v.d); return Math.floor(v.x + dx) === Math.floor(x) && Math.floor(v.y + dy) === Math.floor(y) ? l.slice(0, 4) : l.slice(4, 8); };
   /* Things land on the lane they are dropped over, which for an inserter is the far one. Dropped along the belt's middle they go right, and on a bend to its inside (wiki.factorio.com/Inserters). */
   const laneFor = (at, x, y) => { const v = list[at.k], [dx] = turn([x - Math.floor(x) - 0.5, y - Math.floor(y) - 0.5], (16 - v.d) % 16); return lanesAt(at, x, y)[Math.abs(dx) > 0.05 ? dx < 0 ? 0 : 1 : t.curves.get(at.k) ?? 1]; };
-  const isBelt = at => at && list[at.k].b && BELTS.has(list[at.k].b.t), spot = (v, p) => { const [x, y] = turn(p, v.d); return [v.x + x, v.y + y]; };
+  const isBelt = at => at && list[at.k].b && BELTS.has(list[at.k].b.t), spot = (v, p) => { const [x, y] = turn(v.e.mirror === true ? [-p[0], p[1]] : p, v.d); return [v.x + x, v.y + y]; };
   const arms = [], picks = new Set(); list.forEach((v, k) => { if (v.b && v.b.t === 'inserter' && v.d % 4 === 0 && !v.e.pickup_position && !v.e.drop_position) { const from = spot(v, v.b.pick); arms.push({ k, from, to: spot(v, v.b.drop) }); picks.add(tile(...from)); } });
   const landing = (x, y) => { const at = on.get(tile(x, y)); if (isBelt(at)) return laneFor(at, x, y); if (at && boxes.has(at.k)) return boxes.get(at.k); if (at && machines.has(at.k)) return machines.get(at.k).in; if (at && !at.rail && list[at.k].b) return -1; if (at || !picks.has(tile(x, y))) return -1; const g = tile(x, y); if (!ground.has(g)) ground.set(g, place(-1, 'ground')); return ground.get(g); };
   const rule = e => { const l = (Array.isArray(e.filters) ? e.filters : []).map(nameIn).filter(Boolean); if (!l.length || e.use_filters === false) return {}; return e.filter_mode === 'blacklist' ? { not: l } : { only: l }; };
@@ -120,7 +120,7 @@ export function carry(L, DATA, seen, said = {}, mode = 'sa') {
   for (const { k, from: [x, y], to2: to } of arms) {
     if (to < 0) continue; const at = on.get(tile(x, y)), more = rule(list[k].e), lab = at && machines.get(at.k);
     if (isBelt(at)) { for (const p of lanesAt(at, x, y)) { taken.add(p); move(p, to, k, more); } } else if (at && boxes.has(at.k)) move(boxes.get(at.k), to, k, more);
-    else if (lab) { move(lab.out, to, k, more); if (lab.lab && part[to] === 'in' && machines.get(who[to]).lab) move(lab.in, to, k, more); } else if (at && at.rail) outside.push({ kind: 'train', k, to, more }); else if (at && !list[at.k].b) outside.push({ kind: 'other', k, to, more }); else if (!at && ground.has(tile(x, y))) move(ground.get(tile(x, y)), to, k, more); else if (!at) outside.push({ kind: 'other', k, to, more });
+    else if (lab) { move(lab.out, to, k, more); if (lab.lab && part[to] === 'in' && machines.get(who[to]).lab) move(lab.in, to, k, more); /* Fuel goes on from one boiler to the next in the same way. */ if (lab.fuel && !lab.wants.length && !lab.furnace && part[to] === 'in' && machines.get(who[to]).fuel === lab.fuel) move(lab.in, to, k, more); } else if (at && at.rail) outside.push({ kind: 'train', k, to, more }); else if (at && !list[at.k].b) outside.push({ kind: 'other', k, to, more }); else if (!at && ground.has(tile(x, y))) move(ground.get(tile(x, y)), to, k, more); else if (!at) outside.push({ kind: 'other', k, to, more });
   }
   /* Loaders: one going in empties onto what is ahead of it, one coming out is filled by what is behind it. */
   const beyond = (e, way) => { const [dx, dy] = AHEAD[e.d], at = on.get((e.x + dx * way) + ',' + (e.y + dy * way)); return at && (boxes.has(at.k) || machines.has(at.k)) ? at.k : -1; }, loaded = new Set();
@@ -162,7 +162,7 @@ export function carry(L, DATA, seen, said = {}, mode = 'sa') {
   for (const [k, M] of machines) { const h = has[M.in], got = [...h.keys()], real = got.filter(i => !unknown(i)); if (M.any && !M.wants.length) continue; const lack = M.wants.filter(i => !h.has(i)); if (M.fuel && !real.some(i => F.fuels.get(i)?.includes(M.fuel))) lack.push('fuel'); if (M.furnace && !real.some(i => F.turns.has(M.furnace + ' ' + i))) lack.push('smelt'); if (M.lab && !real.length) lack.push('science');
     for (const item of lack) { const from = got.filter(unknown).map(i => ({ s: sourceOf(i), is: can(i, item, M) })).filter(v => v.is), full = from.filter(v => !sources[v.s].part); needs.push({ m: k, item, from: full.length ? full : from }); } }
   guess(sources, needs, has, t); for (const s of sources) s.idle = s.kind === 'entrance' && s.part && !s.wants.size && !s.said.some(Boolean);
-  return { t, has, who, part, ways, sources, machines, needs, cuts, boxes };
+  return { t, has, who, part, ways, sources, machines, needs, cuts, boxes, arms: arms.map(a => ({ k: a.k, from: on.get(tile(...a.from))?.k ?? -1, to: a.to2 })), facts: F };
 }
 /* Shares out what is wanted over the unknown sources: the most wanted first, each to the source with the least on it so far. A machine that has been given its iron no longer asks the next belt for it. */
 function guess(sources, needs) {

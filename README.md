@@ -19,8 +19,8 @@ Draw a factory on a canvas and see how many machines each step needs, what flows
 - `src/doc.js`: the rules for a factory document: checking, outposts, copying, rounding
 - `src/data/`: generated data, for each game one file of recipes and one of building sizes and reaches (`layout-*.json`)
 - `src/blueprint.js`, `src/builddoc.js`, `src/tiles.js`: reading and writing Factorio blueprint strings, a build as the app keeps it, and where a building stands, with no page code. `node tools/read_blueprint.js file.txt` lists what a string holds
-- `src/check.js`, `src/problems.js`: finding placement mistakes in a build, with no page code, and the list of them in the sidebar
-- `src/trace.js`: follows the belts of a blueprint, lane by lane, with no page code. So far the app uses it only to pair undergrounds
+- `src/check.js`, `src/problems.js`: finding mistakes in a build, with no page code, and the list of them in the sidebar
+- `src/trace.js`, `src/carried.js`: following belts, inserters and pipes to see what can arrive where, with no page code, and what the panel and sidebar say about it
 - `src/open.js`, `src/buildview.js`, `src/buildside.js`: opening a blueprint, drawing it, and what the sidebar and panel say about it
 - `src/view.js`: zooming and fitting, the same for plans and builds, with no page code
 - `src/store.js`, `src/tabs.js`: the open factories, with undo, redo and saving in the browser, and the tab strip and File menu
@@ -60,7 +60,9 @@ This is the first part of Freebuild. A build can be looked at and checked, but n
 
 - **Paste a blueprint string** anywhere (Ctrl+V), or use File. It opens in a tab of its own. A book asks which blueprint to open.
 - **Click a building** for its recipe, modules, direction and position. Ticks in the sidebar show the areas of poles and beacons and where pipes connect.
-- **Problems** lists placement mistakes: overlaps, undergrounds without a partner, inserters with nothing to take from or put into, buildings without power, separate pole networks, and recipes or modules a building does not allow. Click one to go to it. A triangle is an error; a disc is worth a look, often because the blueprint is part of something bigger. It also says what was not checked.
+- **Click a belt** to see what is on each lane, with the belts before it outlined and those after it filled in. Click a pipe for its whole network and the fluid in it.
+- **Needs from outside** lists what has to come in and where, guessed from what the machines need. Accept the guesses, or select the belt, chest or pipe and say what it is.
+- **Problems** says why a build will not run: a belt that does not run into the next one, an inserter turned round, a burner without fuel, a lab without science, a product nothing takes, an item that blocks a lane, or fluids that mix or cannot get in or out. One mistake is shown once, with the number of machines it stops, and clicking it shows the way it was followed. It also lists placement mistakes: overlaps, undergrounds without a partner, inserters with nothing to take from or put into, buildings without power, separate pole networks, and recipes or modules a building does not allow. Click one to go to it. A triangle is an error; a disc is worth a look, often because the blueprint is part of something bigger. It also says what was not checked.
 
 ## Where the numbers come from
 

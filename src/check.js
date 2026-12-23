@@ -2,7 +2,7 @@
 import { bounds } from './builddoc.js';
 import { moduleFits } from './solver.js';
 import { turn } from './tiles.js';
-import { between, plumbOf, trace } from './trace.js';
+import { between, carryOf, path, plumbOf, sourceOf, trace, unknown } from './trace.js';
 
 /* Each rule in the order it is shown: what it is called, and why it matters. */
 export const RULES = {
@@ -12,6 +12,12 @@ export const RULES = {
   power: ['No power', 'Outside the area of every pole here.'],
   recipe: ['Recipe it cannot make', 'This machine does not do that kind of recipe.'],
   module: ['Module it cannot use', 'The game does not allow it in this building.'],
+  starved: ['Ingredient that never arrives', 'The machine waits for it and never starts.'],
+  fuel: ['Burner without fuel', 'It does nothing until something burns in it.'],
+  science: ['Lab without science', 'A lab only takes science packs.'],
+  stuck: ['Nothing takes what it makes', 'Once it is full, it stops.'],
+  clog: ['Item that blocks a belt', 'Nothing on the way takes it, so it fills the lane and the rest waits behind it.'],
+  mixed: ['Several items in one lane', 'If one of them backs up, the others stop too.'],
   fluids: ['Two fluids in the same pipes', 'Fluids do not mix, and the wrong one blocks the way.'],
   dry: ['Fluid that cannot get in', 'The machine waits for it and never starts.'],
   full: ['Fluid that cannot get out', 'Once the machine is full of it, it stops.'],
@@ -42,13 +48,17 @@ function overlaps(c) {
 /* Whether going from a building this way for `far` tiles leaves the build, so that the other end may be in the part we do not have. */
 const leaves = (c, v, [dx, dy], far) => { const [a, b, z, o] = c.edge, x = v.x + dx * far, y = v.y + dy * far; return x < a || x > z || y < b || y > o; };
 function undergrounds(c) {
-  const lone = (v, dir, far, others, text) => { const maybe = leaves(c, v, dir, far) || others; c.say('underground', maybe ? 'look' : 'error', text + (leaves(c, v, dir, far) ? ', unless it is outside this blueprint' : ''), [v]); };
+  /* A single end can be there on purpose, to block a lane or the way of another underground. It is only an error when another single end is in line that must have been meant for it: a little too far, of another kind, or turned the wrong way. */
+  const alone = [], lone = (v, dir, far, others, text) => alone.push({ v, dir, far, others, text });
+  const partner = ({ v, dir: [dx, dy], far, others }) => { if (others) return null; let best = null; for (const { v: o } of alone) { if (o === v || o.b.t !== v.b.t) continue; const n = (o.x - v.x) * dx + (o.y - v.y) * dy; if (n <= 0 || n > far + 3 || Math.abs((o.x - v.x) * dy) + Math.abs((o.y - v.y) * dx) > 0.1) continue; const pipe = v.b.t === 'pipe-to-ground', faces = pipe ? o.d === (v.d + 8) % 16 : o.d === v.d && o.out !== v.out, turned = pipe ? o.d === v.d : o.d === v.d && o.out === v.out && o.name === v.name, why = faces ? n > far && o.name === v.name ? `the one in line is ${n - far} tile${n - far > 1 ? 's' : ''} too far away` : n <= far && o.name !== v.name ? 'the one in line is of another kind' : '' : turned && n <= far ? 'the one in line faces the wrong way' : ''; if (why && (!best || n < best.n)) best = { n, o, why }; } return best; };
+  const tell = () => { const said = new Set(); for (const a of alone) { const p = partner(a); if (said.has(a.v)) continue; if (p) { said.add(p.o); c.say('underground', 'error', `${a.text}: ${p.why}`, [a.v, p.o]); } else if (!alone.some(b => partner(b)?.o === a.v)) c.say('underground', 'look', a.text + (leaves(c, a.v, a.dir, a.far) ? ', unless it is outside this blueprint' : ''), [a.v]); } };
   const list = c.list.filter(v => v.b && v.b.t === 'underground-belt' && way(v.d)); if (list.length) {
     const { pairs } = trace(c.L, list.map(v => ({ name: v.name, position: { x: v.x, y: v.y }, direction: v.d, type: v.out ? 'output' : 'input' }))), at = new Map(list.map(v => [tile(v.x, v.y), v]));
     list.forEach((v, k) => { if (pairs.has(k)) return; const [dx, dy] = way(v.out ? (v.d + 8) % 16 : v.d); let behind = false; for (let n = 1; n <= v.b.reach; n++) { const o = at.get(tile(v.x + dx * n, v.y + dy * n)); if (o && o.name === v.name && o.d === v.d && o.out !== v.out) behind = true; } lone(v, [dx, dy], v.b.reach, behind, `${v.b.n} ${v.out ? 'has no way in' : 'has no way out'}`); });
   }
-  const pipes = c.list.filter(v => v.b && v.b.t === 'pipe-to-ground' && way(v.d)), under = v => v.b.pipes.flatMap(p => p.c).find(q => q.u); if (!pipes.length) return; const spot = new Map(pipes.map(v => [tile(v.x, v.y), v]));
+  const pipes = c.list.filter(v => v.b && v.b.t === 'pipe-to-ground' && way(v.d)), under = v => v.b.pipes.flatMap(p => p.c).find(q => q.u); const spot = new Map(pipes.map(v => [tile(v.x, v.y), v]));
   for (const v of pipes) { const u = under(v), dir = u && way((u.d + v.d) % 16); if (!dir) continue; let found = false; for (let n = 1; n <= u.u && !found; n++) { const o = spot.get(tile(v.x + dir[0] * n, v.y + dir[1] * n)); found = !!o && o.d === (v.d + 8) % 16; } if (!found) lone(v, dir, u.u, false, `${v.b.n} has no other end`); }
+  tell();
 }
 /* Things that hold nothing an inserter could take or give. Anything not listed, such as a rail where a wagon can stop, counts as something. */
 const HOLDS_NOTHING = new Set('electric-pole pipe pipe-to-ground storage-tank pump valve wall inserter lamp arithmetic-combinator decider-combinator selector-combinator constant-combinator display-panel programmable-speaker power-switch solar-panel accumulator heat-pipe rail-signal rail-chain-signal'.split(' '));
@@ -71,8 +81,9 @@ function powered(c) {
   if (platform(c) || oddPole(c)) return; const poles = c.list.filter(v => v.b && v.b.t === 'electric-pole'), all = c.list.filter(needsPower); if (!all.length) return;
   if (!poles.length) return c.say('poles', 'look', `${all.length.toLocaleString('en-US')} building${all.length > 1 ? 's' : ''} here need${all.length > 1 ? '' : 's'} power, and there is no pole`, []);
   const CELL = 16, cells = new Map(), over = ([a, b, z, o], f) => { for (let x = Math.floor(a / CELL); x <= Math.floor(z / CELL); x++) for (let y = Math.floor(b / CELL); y <= Math.floor(o / CELL); y++) f(x + ',' + y); };
-  for (const p of poles) { const { area } = poleReach(c.DATA, p), box = [p.x - area, p.y - area, p.x + area, p.y + area]; over(box, k => { const l = cells.get(k); l ? l.push(box) : cells.set(k, [box]); }); }
-  for (const v of all) { let lit = false; const q = v.box; over(q, k => { lit ||= (cells.get(k) || []).some(p => p[0] < q[2] && q[0] < p[2] && p[1] < q[3] && q[1] < p[3]); }); if (!lit) c.say('power', 'error', `${v.b.n} is outside every pole’s area`, [v]); }
+  let most = 0; for (const p of poles) { const { area } = poleReach(c.DATA, p); most = Math.max(most, area); const box = [p.x - area, p.y - area, p.x + area, p.y + area]; over(box, k => { const l = cells.get(k); l ? l.push(box) : cells.set(k, [box]); }); }
+  for (const v of all) { let lit = false; const q = v.box; over(q, k => { lit ||= (cells.get(k) || []).some(p => p[0] < q[2] && q[0] < p[2] && p[1] < q[3] && q[1] < p[3]); });     /* Close to the edge a pole of the next blueprint may reach it. */
+    if (!lit) { const edge = q[0] - c.edge[0] < most || q[1] - c.edge[1] < most || c.edge[2] - q[2] < most || c.edge[3] - q[3] < most; c.say('power', edge ? 'look' : 'error', `${v.b.n} is outside every pole’s area${edge ? ', unless a pole outside this blueprint reaches it' : ''}`, [v]); } }
 }
 /* The groups poles form, by the copper wires in the blueprint. Without any it is what the game would join by itself, so anything within reach. A power switch joins its two sides. */
 const COPPER = new Set([5, 6]);
@@ -120,18 +131,73 @@ function plumbing(c) {
 }
 const VALVES = new Set(['pump', 'valve']);
 
+/* What belts and inserters bring. An unknown thing never makes a mistake, and one mistake is reported once, where it was made: `of` is that place, `hit` the machines that suffer, and `trail` the way things go. */
+const SPECIAL = new Set(['fuel', 'smelt', 'science']);
+function feeding(c) {
+  const f = carryOf(c.L, c.DATA, c.seen, c.doc, c.mode), { t, has, who, part, ways, machines, facts: F, arms, sources } = f, name = i => (c.DATA.sa.items[i] || c.DATA.base.items[i] || { n: i }).n.toLowerCase(), cap = s => s[0].toUpperCase() + s.slice(1), at = k => c.list[k], kinds = l => { const u = [...new Set(l)]; return u.length > 3 ? `${u.slice(0, 2).join(', ')} and ${u.length - 2} more` : u.length > 1 ? u.slice(0, -1).join(', ') + ' and ' + u.at(-1) : u[0]; }, many = l => l.length > 1 ? `${l.length} machines` : at(l[0]).b.n.toLowerCase();
+  const known = p => [...has[p].keys()].filter(i => !unknown(i)), into = ways.map(() => []); ways.forEach((l, a) => l.forEach(w => into[w.to].push(a))); for (const M of machines.values()) if (M.furnace) into[M.out].push(M.in);
+  /* All the places something reaches one of these from, each with the next one on the way. */
+  const upstream = from => { const next = new Map(from.map(p => [p, -1])), todo = [...from]; for (let n = 0; n < todo.length; n++) for (const a of into[todo[n]]) if (!next.has(a)) { next.set(a, todo[n]); todo.push(a); } return next; };
+  const route = l => [...new Set(l.filter(p => who[p] >= 0).map(p => at(who[p])))], along = (p, i) => path(f, p, i).flatMap(s => [s.by >= 0 ? at(s.by) : null, who[s.p] >= 0 ? at(who[s.p]) : null]).filter(Boolean);
+  const places = k => t.nodes.get(k) || (f.boxes.has(k) ? [f.boxes.get(k)] : machines.has(k) ? [machines.get(k).out] : []), near = (v, x, y) => Math.max(v.box[0] - x, x - v.box[2], v.box[1] - y, y - v.box[3], 0);
+  /* Inserters whose arms were moved by a mod or stand askew are not followed, so nothing is said of the machines they may serve. */
+  const askew = c.list.filter(v => v.b && v.b.t === 'inserter' && (v.d % 4 || v.e.pickup_position || v.e.drop_position)), skip = v => askew.some(a => near(v, a.x, a.y) < 3), rots = c.list.some(v => /bacteria/.test(v.recipe || ''));
+  /* An inserter with a filter was set up with care, often to take spoiled things out, so it is not called turned round. */
+  const picky = a => at(a.k).e.use_filters !== false && Array.isArray(at(a.k).e.filters) && at(a.k).e.filters.length > 0;
+  /* Whether an item is what a machine lacks, or becomes it in a furnace on the way. */
+  const fits = (M, item) => i => item === 'fuel' ? F.fuels.get(i)?.includes(M.fuel) : item === 'smelt' ? F.turns.has(M.furnace + ' ' + i) : item === 'science' ? F.science(i) : i === item || F.from.get(item) === i || F.from.get(F.from.get(item)) === i;
+  const holder = (l, ok, maybe) => { for (const p of l) for (const i of has[p].keys()) if (!unknown(i) && ok(i)) return [p, i]; if (maybe) for (const p of l) for (const i of has[p].keys()) if (unknown(i) && maybe(sources[sourceOf(i)])) return [p, i]; return null; };
+  /* A belt that begins right behind an underground end was laid over it on purpose, so that is no mistake. */
+  const ahead = f.cuts.map(q => { if (at(q.by).b.t === 'underground-belt' && near(at(q.k), at(q.by).x, at(q.by).y) < 0.6) return []; const l = [...(t.nodes.get(q.by) || [])]; for (const e of t.ends) { const [dx, dy] = way(e.d), k = tile(e.x + dx, e.y + dy); if ((c.on.get(k) || []).some(v => v === at(q.by) || v === at(q.k))) l.push(...e.nodes); } return l; });
+  const feeds = new Map(); ways.forEach((l, a) => l.forEach(w => { if (part[w.to] === 'in') { const k = who[w.to]; feeds.has(k) ? feeds.get(k).push(a) : feeds.set(k, [a]); } })); const turnedArms = new Set(), lost = new Set(), groups = new Map();
+
+  /* ---- what never arrives ---- */
+  for (const q of f.needs) {
+    if (q.from.length) continue; const { m, item } = q, M = machines.get(m), v = at(m); if (skip(v) || item === 'spoilage' || rots && /^(iron|copper)-/.test(item)) continue; const ok = fits(M, item), l = feeds.get(m) || []; let cause = null;
+    const up = upstream(l), cuts = f.cuts.map((x, n) => n).filter(n => f.cuts[n].nodes.some(p => up.has(p))); for (const maybe of [null, () => true]) for (const n of cuts) { const h = cause ? null : holder(ahead[n], ok, maybe); if (h) { const x = f.cuts[n], start = x.nodes.find(p => up.has(p)), on = []; for (let p = start; p >= 0; p = up.get(p)) on.push(p); const [a, b] = [at(x.by), at(x.k)], gap = Math.abs(a.x - b.x) + Math.abs(a.y - b.y) > 1.6; cause = { id: 'cut' + n, of: [a, b], why: gap ? 'the belt stops short of the next one' : 'this belt does not run into the next one', trail: [...along(...h), ...route(on)] }; } }
+    const outs = arms.filter(a => a.from === m); if (!cause && !has[M.out].has(item) && ![...has[M.out].keys()].some(ok)) for (const a of outs) { if (a.to < 0 || picky(a) || (outs.length < 2 && has[M.out].size)) continue; const h = holder(places(who[a.to]), ok, s => s.wants.size > 0); if (h) { turnedArms.add(a.k); cause = { id: 'arm' + a.k, of: [at(a.k)], why: 'this inserter takes things out instead of bringing them, so it looks turned round', trail: along(...h) }; break; } }
+    if (!cause && l.length) for (const e of t.ends) { if (e.why !== 'open' || near(v, e.x + 0.5, e.y + 0.5) > 4.6) continue; const h = holder(e.nodes, ok); if (h) { cause = { id: 'end' + e.e, of: [at(e.e)], why: 'the belt with it ends before the machine', trail: along(...h) }; break; } }
+    const rule = SPECIAL.has(item) && item !== 'smelt' ? item : 'starved', comes = [...new Set(l.flatMap(known))]; let level = 'error'; if (!cause) { const bad = item === 'science' ? comes.length && !l.some(p => [...has[p].keys()].some(unknown)) : item === 'fuel' && M.fuel === 'chemical' && l.length && has[M.in].size; level = bad ? 'error' : 'look'; const got = comes.filter(i => !ok(i)).map(name); cause = { id: `${level} ${l.length ? got.join() : 'none'} ${item}`, of: [], why: !l.length ? 'no inserter or belt brings anything' : got.length ? `only ${kinds(got)} come${new Set(got).size > 1 ? '' : 's'} this way` : 'nothing here brings it', trail: [] }; }
+    lost.add(item); const key = rule + ' ' + cause.id, g = groups.get(key) || groups.set(key, { rule, level, cause, items: new Set(), hit: new Set() }).get(key); g.items.add(item); g.hit.add(m);
+  }
+  /* What was found at the same spot is one mistake, told where it hurts most. */
+  const either = s => s.replace(/ and (?!\d)/, ' or '), merged = []; for (const g of [...groups.values()].sort((a, b) => b.hit.size - a.hit.size)) { const m = g.cause.of.length && merged.find(o => o.cause.of.some(v => g.cause.of.includes(v))); if (!m) { merged.push(g); continue; } g.items.forEach(i => m.items.add(i)); g.hit.forEach(k => m.hit.add(k)); if (g.rule === 'starved') m.rule = 'starved'; }
+  for (const { rule, level, cause, items, hit } of merged) { const l = [...hit], what = either(kinds([...items].sort((a, b) => (a === 'fuel') - (b === 'fuel')).map(i => i === 'smelt' ? 'ore' : i === 'science' ? 'science packs' : name(i)))); c.say(rule, level, `${cap(many(l))} never get${l.length > 1 ? '' : 's'} ${what}: ${cause.why}`, cause.of.length ? cause.of : l.map(at), { hit: l.map(at), trail: cause.trail }); }
+
+  /* ---- what never leaves ---- */
+  const left = new Map(); for (const [k, M] of machines) {
+    const v = at(k), all = [...has[M.out].keys()], made = all.filter(i => !unknown(i)); if (!all.length || skip(v) || ['rocket-silo', 'agricultural-tower', 'asteroid-collector'].includes(v.b.t) || M.circuit) continue; const what = made.length ? kinds(made.map(name)) : 'anything';
+    if (ways[M.out].length) { const no = made.filter(i => ways[M.out].every(w => w.only && !w.only.includes(i) || w.not?.includes(i))); if (no.length) c.say('stuck', 'look', `Nothing takes ${kinds(no.map(name))} out of ${v.b.n.toLowerCase()}: the inserters’ filters keep it in`, [v]); continue; }
+    if (!feeds.has(k)) continue; const takes = i => M.wants.includes(i) || M.fuel && F.fuels.get(i)?.includes(M.fuel) || M.furnace && F.turns.has(M.furnace + ' ' + i), idle = arms.find(a => a.to === M.in && a.from >= 0 && !picky(a) && places(a.from).some(p => has[p].size) && !places(a.from).some(p => [...has[p].keys()].some(i => unknown(i) ? sources[sourceOf(i)].wants.size || !sources[sourceOf(i)].part : takes(i))) && arms.some(b => b !== a && b.to === M.in));
+    if (idle) { turnedArms.add(idle.k); c.say('stuck', 'error', `Nothing takes ${what} out of ${v.b.n.toLowerCase()}: this inserter puts things in, from where there is nothing it needs, so it looks turned round`, [at(idle.k)], { hit: [v], trail: route(places(idle.from)) }); } else left.has(what) ? left.get(what).push(k) : left.set(what, [k]);
+  }
+  for (const [what, l] of left) c.say('stuck', 'look', `Nothing takes ${what} out of ${many(l)}`, l.map(at));
+  for (const v of c.list) if (v.b && v.b.t === 'mining-drill' && v.b.drop && v.d % 4 === 0) { const [x, y] = turn(v.e.mirror === true ? [-v.b.drop[0], v.b.drop[1]] : v.b.drop, v.d), k = tile(v.x + x, v.y + y); if (!c.on.has(k) && !who.some((w, p) => part[p] === 'ground')) c.say('stuck', 'look', `${v.b.n} drops onto the ground`, [v]); }
+
+  /* ---- lanes with more than one thing ---- */
+  const N = t.own.length, arm = new Map(); for (let p = 0; p < N; p++) for (const w of ways[p]) if (w.by >= 0) arm.has(p) ? arm.get(p).push(w) : arm.set(p, [w]); const uses = (w, i) => has[w.to].has(i) && !(w.only && !w.only.includes(i)) && !w.not?.includes(i), dirty = (p, i) => path(f, p, i).some(s => turnedArms.has(s.by)), blocked = new Set();
+  for (const e of t.ends) {
+    if (e.why === 'loader') continue; const bad = new Map(); let waits = null; for (const p of e.nodes) { const l = known(p); if (l.length < 2) continue; const up = [...upstream([p]).keys()].filter(q => q < N), taken = l.filter(i => up.some(q => (arm.get(q) || []).some(w => uses(w, i)))); if (!taken.length) continue; for (const i of l) if (!taken.includes(i) && !lost.has(i) && !dirty(p, i)) { bad.set(i, p); waits = taken[0]; } }
+    if (!bad.size) continue; const [[i, p]] = bad, [dx, dy] = way(e.d); let open = true; for (let n = 1; n <= 4; n++) if (c.on.has(tile(e.x + dx * n, e.y + dy * n))) open = false; const steps = path(f, p, i), put = steps.find(s => s.by >= 0 && part[s.p] === 'lane') || steps[0], from = at(put.by >= 0 ? put.by : who[put.p]); blocked.add(at(e.e)); for (const s of steps) if (who[s.p] >= 0) blocked.add(at(who[s.p]));
+    c.say('clog', open ? 'look' : 'error', `${cap(kinds([...bad.keys()].map(name)))} go${bad.size > 1 ? '' : 'es'} onto a belt where nothing takes ${bad.size > 1 ? 'them' : 'it'}, and ${name(waits)} waits behind${open ? ', unless the belt goes on outside this blueprint' : ''}`, [from, at(e.e)], { trail: along(p, i) });
+  }
+  const up = Int32Array.from({ length: N }, (_, p) => p), root = a => { while (up[a] !== a) a = up[a] = up[up[a]]; return a; }; t.out.forEach((l, a) => l.forEach(w => { up[root(a)] = root(w.to); })); const lanes = new Map();
+  for (const [p, l] of arm) { const items = known(p); if (items.length < 2 || blocked.has(at(who[p])) || items.some(i => dirty(p, i))) continue; for (const w of l) { if (part[w.to] !== 'in' || w.only || machines.get(who[w.to]).any) continue; const some = items.filter(i => uses(w, i)); if (!some.length || some.length === items.length) continue; const r = root(p), g = lanes.get(r) || lanes.set(r, { at: at(who[p]), items: new Set(), hit: new Set() }).get(r); items.forEach(i => g.items.add(i)); g.hit.add(who[w.to]); } }
+  for (const g of lanes.values()) { const l = [...g.hit]; c.say('mixed', 'look', `${cap(kinds([...g.items].map(name)))} share a lane, and ${l.length > 1 ? l.length + ' machines want' : at(l[0]).b.n.toLowerCase() + ' wants'} only some of it`, [g.at], { hit: l.map(at) }); }
+}
+
 const books = new WeakMap(), bookOf = DATA => { if (!books.has(DATA)) books.set(DATA, Object.fromEntries(DATASETS.map(m => [m, new Map(DATA[m].recipes.map(r => [r.id, r]))]))); return books.get(DATA); };
 const done = new WeakMap();
-/* Every problem in a build, as [{ rule, level, text, of }]: a key of RULES, 'error' or 'look' (worth a look), plain words, and the buildings, as see() gives them. Errors come first, then in the order of RULES. */
+/* Every problem in a build, as [{ rule, level, text, of }]: a key of RULES, 'error' or 'look' (worth a look), plain words, and the buildings, as see() gives them. Some also have `hit`, the machines that suffer from it, and `trail`, the way it was followed. Errors come first, then in the order of RULES. */
 export function check(L, DATA, seen, doc, mode = 'sa') {
   if (done.has(seen)) return done.get(seen); const out = [], on = new Map(); if (!seen.list.length) return out;
   for (const v of seen.list) for (let x = Math.floor(v.box[0]); x < v.box[2]; x++) for (let y = Math.floor(v.box[1]); y < v.box[3]; y++) { const k = x + ',' + y, l = on.get(k); l ? l.push(v) : on.set(k, [v]); }
-  const c = { L, DATA, seen, doc, mode, list: seen.list, on, edge: bounds(seen.list), blueprint: doc.blueprint, books: bookOf(DATA), say: (rule, level, text, of) => out.push({ rule, level, text, of }) };
-  for (const f of [overlaps, undergrounds, inserters, plumbing, powered, networks, settings]) f(c); const order = Object.keys(RULES);
+  const c = { L, DATA, seen, doc, mode, list: seen.list, on, edge: bounds(seen.list), blueprint: doc.blueprint, books: bookOf(DATA), say: (rule, level, text, of, more) => out.push({ rule, level, text, of, ...more }) };
+  for (const f of [overlaps, undergrounds, inserters, feeding, plumbing, powered, networks, settings]) f(c); const order = Object.keys(RULES);
   out.sort((a, b) => (a.level === b.level ? 0 : a.level === 'error' ? -1 : 1) || order.indexOf(a.rule) - order.indexOf(b.rule)); done.set(seen, out); return out;
 }
 /* What was not looked at in this build, in plain words. */
-export function unchecked(seen, doc) {
-  const c = { list: seen.list, blueprint: doc.blueprint }, has = f => seen.list.some(f), wired = v => v.e.control_behavior || v.e.connections;
-  return ['What belts bring to each machine, or how fast anything runs.', has(v => v.b && (RAIL.test(v.b.t) || TRAIN.test(v.b.t) || v.b.t === 'train-stop')) && 'Rails, signals and trains.', has(v => v.b && (/combinator/.test(v.b.t) || wired(v))) && 'Circuit wires and what they switch.', seen.unknown.size > 0 && 'Anything about buildings that are not in the game’s own data.', (platform(c) || oddPole(c)) && (platform(c) ? 'Power, because a space platform needs no poles.' : 'Power, because one of the unknown buildings may be a pole.')].filter(Boolean);
+export function unchecked(seen, doc, DATA) {
+  const c = { list: seen.list, blueprint: doc.blueprint }, has = f => seen.list.some(f), wired = v => v.e.control_behavior || v.e.connections, type = (...l) => has(v => v.b && l.includes(v.b.t)), spoils = DATA && (type('agricultural-tower') || DATA.sa.recipes.some(r => [...r.i, ...r.o].some(([i]) => i === 'spoilage' || DATA.sa.items[i]?.sp) && has(v => v.recipe === r.id)));
+  return ['How fast anything runs.', type('reactor', 'heat-pipe') && 'Heat, and whether it reaches what needs it.', spoils && 'Spoiling, and what things turn into.', type('asteroid-collector') && 'Asteroids, and what is caught.', type('roboport', 'logistic-container') && 'What robots bring and take away.', has(v => v.b && (RAIL.test(v.b.t) || TRAIN.test(v.b.t) || v.b.t === 'train-stop')) && 'Rails, signals and trains.', has(v => v.b && (/combinator/.test(v.b.t) || wired(v))) && 'Circuit wires and what they switch.', seen.unknown.size > 0 && 'Anything about buildings that are not in the game’s own data.', (platform(c) || oddPole(c)) && (platform(c) ? 'Power, because a space platform needs no poles.' : 'Power, because one of the unknown buildings may be a pole.')].filter(Boolean);
 }
