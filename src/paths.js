@@ -17,7 +17,7 @@ function smooth(pts, from, to) {
 const WAY = [[1, 0], [0, 1], [-1, 0], [0, -1]], STEP = 20, ROUND = 40, TURN = 40;
 const heading = (a, b) => a[1] === b[1] ? b[0] > a[0] ? 0 : 2 : a[0] === b[0] ? b[1] > a[1] ? 1 : 3 : -1;
 /* Drop repeated points and join runs. Null when it is not square or turns back on itself. */
-function square(pts) {
+export function square(pts) {
   const out = [pts[0]], dirs = []; for (const p of pts.slice(1)) { const a = out[out.length - 1]; if (a[0] === p[0] && a[1] === p[1]) continue; const d = heading(a, p), was = dirs[dirs.length - 1]; if (d < 0 || (dirs.length && d === (was ^ 2))) return null; if (d === was) out[out.length - 1] = p; else { out.push(p); dirs.push(d); } }
   return { pts: out, dirs };
 }

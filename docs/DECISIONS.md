@@ -114,3 +114,15 @@ Source: the developer's release notes: [1.3.1 summary panel](https://store.steam
 - **Cost in raw items** is worked out for one of each machine, module and beacon, then multiplied, so opened rows always add up to the total. This replaces "one step deep" only when Raw items is chosen.
 - **Quality in the cost:** the extra tries needed to get better parts are not counted, and the sidebar says so.
 - **Sidebar order, hidden sections and ticks** belong to the device, not to the factory or its links.
+
+## 2026-12-23: Rounded panels
+
+- **Charlie's rule, from now on:** panels, cards, dialogs and messages have rounded corners and a small gap from the window edge, all using one shared corner size. This includes the new panels in Freebuild.
+- **Not covered:** the menu bar and tab strip across the top, which stay flat and full width, and the machines on the canvas.
+- **How:** `--round` in `src/style.css`, 10px, and a gap of 12px, or 8px in narrow windows.
+
+## 2026-12-23: Defaults
+
+- **Dark, right angles, per minute, stats open.** The computer's light or dark setting is ignored. Preferences from before version 3 get these once; the first script in `index.html` checks the same version number, so change both together.
+- **The stats lie over the canvas**, and a view is measured from their right edge. Opening them moves the drawing along, as it did when they were a column.
+- **Right-angle links without waypoints are placed together**, round machines and in lanes of their own, because the way each one goes depends on the rest. Links that share a port carry one item and may share a line. Where they go is worked out from the drawing each time and never saved.

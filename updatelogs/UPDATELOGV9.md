@@ -17,14 +17,15 @@ This log makes the app explain itself to a first-time visitor and gets it ready 
 - **Nothing is deployed yet, so old saved preferences get the new defaults once.** After that, never override a choice. Factories themselves do not change.
 - **Belts can already be customized** in Settings (belt tier, link style). The problem is that nobody is told.
 - **Links:** portfolio https://charlieramus.com, code https://github.com/charlieramus/factorio-modeler.
-- **The dev note is Charlie's voice.** Use the text in stage 2 word for word, and keep it in one easy place to edit.
+- **The dev note is Charlie's voice.** Use the text in stage 3 word for word, and keep it in one easy place to edit.
 - **Mod pack suggestions live on GitHub only**, as an issue form. The app and the dev note do not mention them. Mods would be for the flow chart planner, never for Freebuild.
 - **No pop-up on opening.** The start panel sits on the empty canvas and never blocks it.
-- Medium feature: three stages.
+- **Double-clicking a link's line adds a waypoint there**, with its own label, so the link can be shaped from two points or more. Waypoints exist since V3, but today only double-clicking a label adds one, which nobody would guess. Charlie wants it on the line only: labels are for dragging, and double-clicking one adds nothing.
+- Medium feature: four stages.
 
 ---
 
-# Stage 1 — Defaults
+# Stage 1 — Defaults and rounded panels
 
 ```
 1. In src/store.js: theme dark, link style right angles, unit per minute (already the
@@ -36,6 +37,11 @@ This log makes the app explain itself to a first-time visitor and gets it ready 
 5. Links with their own style keep it. Others follow the new default.
 6. Fix anything in the dark theme or with right-angle links that looked fine only because
    it was not the default: contrast, crossed labels, links running under machines.
+7. The open stats sidebar becomes a rounded card with a small gap around it, matching the
+   button it closes to, instead of a square column against the window edge. Its content
+   scrolls inside the corners, and the canvas shows around it.
+8. Follow "Rounded panels" in docs/DECISIONS.md everywhere: one shared corner size in
+   src/style.css, used by every floating panel, message and dialog.
 
 Verify: npm test and npm run build pass. Test a new visitor, an old saved preference,
 and a changed choice surviving a reload. With /browse, report screenshots of an empty and
@@ -44,11 +50,53 @@ an example factory as a new visitor sees them, wide and narrow.
 
 ## Stage 1 Report
 
+Done. A new visitor gets the dark theme, right-angle links, items per minute and the stats open.
+
+- **Defaults** are in `src/prefs.js`, with preferences version 3. Tested in the browser: a new visitor gets the four; version 2 preferences set to light, curves, per second and closed got them once and kept their other choices; light, per second and closed, chosen after that, survived a reload.
+- **No flash:** dark is now the base in `src/style.css`, and a one-line script ahead of the styles picks light for those who chose it. Checked by reading the built page's order, not by filming a slow load.
+- **Narrow windows** start with the stats closed (checked at 480 px).
+- **Right angles were not ready to be the default.** Links between two columns shared one vertical line, so different items ran together, and in the auto-built factories tried, up to 15 of 50 links ran under machines. New `src/route.js` leads them round machines, gives each item its own lane and finds each label a free spot. Across 24 auto-built factories (498 links), 1 still runs under a machine and none lies on another item. Links with waypoints are drawn as before.
+- **Speed at 216 machines and 400 links:** 2.4 ms a frame while dragging one, 78 ms when letting go, 27 ms a keystroke. With eight factories piled on top of each other, routing takes about 350 ms.
+- **The example** had its two rows swapped, because its links crossed.
+- **Contrast:** the green of a spare output is slightly darker in the dark theme. All text now has at least 4.5 to 1, except the amber "1st" label in the light theme (4.1).
+- **The stats** are a rounded card over the canvas, scrolling inside its corners. Every floating panel, message and dialog uses `--round` (10 px); the nine measured are 12 px or more from the window edge.
+
+Verify: `npm test` 27 of 27 runs in 13.7 s, with the new `tests/route.test.js`; `npm run build` and `npm run offline` pass. No console errors. Screenshots, not in git because they show the icons: `docs/screenshots/v9-s1-*.png`. While testing I first used a headless browser left open by the V4 session, added four throwaway factories to its test page, and removed them.
+
+---
+
+# Stage 2 — Double-click a link to add a waypoint
+
+```
+1. Double-clicking anywhere on a link's line adds a waypoint at that spot, in the right
+   order along the link, with its own label. Today only labels react (the dblclick handler
+   and addBend in src/canvas.js).
+2. On a link with no waypoints, the first add gives two: the label stays where it is as one,
+   and the new one is the second. From the menu, place the new one far enough along the
+   link that the two labels do not overlap.
+3. Double-clicking a label no longer adds anything. Labels only select and drag.
+4. Clicking a link opens its menu with "Add waypoint", which always adds a visible one too.
+   Keep "Remove this waypoint" and "Reset path" there. Reword the hint to say you can
+   double-click the link.
+5. The new waypoint is selected and can be dragged at once. Each add is one undo.
+6. It works for curves, straight lines and right angles, for links that leave an outpost,
+   and for a machine linked to itself. Double-clicking empty space still adds a recipe.
+7. Waypoints change looks only, never a number. Saved factories and share links keep
+   their format.
+8. Update the "?" sheet, README and docs/DECISIONS.md to match.
+
+Verify: npm test and npm run build pass. Add tests that a new waypoint lands on the right
+leg in every style. With /browse, double-click a line, check that double-clicking a
+label adds nothing, use the menu button, then drag two waypoints apart, undo and reload. Report screenshots.
+```
+
+## Stage 2 Report
+
 _Pending._
 
 ---
 
-# Stage 2 — The start panel, the dev note and the menu bar
+# Stage 3 — The start panel, the dev note and the menu bar
 
 ```
 1. Under "Double-click to place a recipe", add short steps, one line each:
@@ -82,13 +130,13 @@ menu bar and open every link and button in the panel. Report every sentence used
 screenshots in both themes, wide and narrow.
 ```
 
-## Stage 2 Report
+## Stage 3 Report
 
 _Pending._
 
 ---
 
-# Stage 3 — Ready to publish, and verify
+# Stage 4 — Ready to publish, and verify
 
 ```
 1. Walk through with /browse as someone who has never seen the app: open it, follow only
@@ -120,7 +168,7 @@ links open unchanged. Report the walkthrough with screenshots, the search in ste
 bundle size.
 ```
 
-## Stage 3 Report
+## Stage 4 Report
 
 _Pending._
 

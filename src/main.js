@@ -1,7 +1,7 @@
 import './style.css';
 import { D, app, canRedo, canUndo, change, current, doc, level, listen, onTrouble, redo, seal, setApp, setGame, undo } from './store.js';
 import { GRID, clean, things } from './doc.js';
-import { addAt, addNote, busy, copy, draw, duplicate, enter, fit, flipCount, focusNode, groupPicked, leave, nudge, onPick, paste, pick, picked, picturedBend, picturedLink, remove, roundAll, say, splitHere, tidy, typeLimit, ungroupPicked, writeNote, zoom } from './canvas.js';
+import { addAt, addNote, busy, copy, draw, duplicate, enter, fit, flipCount, focusNode, groupPicked, leave, nudge, onPick, paste, pick, picked, picturedBend, picturedLink, remove, roundAll, say, splitHere, stageBox, tidy, typeLimit, ungroupPicked, writeNote, zoom } from './canvas.js';
 import { openBuild } from './build.js';
 import { openSettings, showPanel } from './panel.js';
 import { copyLoad, pasteLoad } from './fitting.js';
@@ -16,7 +16,7 @@ function bar() {
   for (const [id, v] of [['mode', app.mode], ['unit', app.unit]]) for (const b of $('#' + id).children) b.setAttribute('aria-pressed', b.dataset.v === String(v));
 }
 const panes = () => { showSide(); showPanel(); }, all = () => { draw(); bar(); showTabs(); panes(); }; listen(all); onPick(panes); addEventListener('resize', showPanel); onTrouble(() => say('Your browser refused to save this, so it is lost when you close the page. Use File, then Save as a file.'));
-const middle = () => { const b = $('#stage').getBoundingClientRect(); return [b.left + b.width / 2 - 150, b.top + b.height / 3]; };
+const middle = () => { const b = stageBox(); return [b.left + b.width / 2 - 150, b.top + b.height / 3]; };
 const clear = () => { pick([]); change(d => { d.nodes = []; d.links = []; d.outposts = []; d.notes = []; }); seal(); };
 const KEYS = [['N or double-click', 'Add a recipe'], ['B', 'Auto-build'], ['S', 'Splitter, or put one into the selected link'], ['0 to 9', 'Type a limit for the selected machine'], ['M', 'Count the limit in machines or items'], ['Enter', 'Edit the limit, open an outpost, write in a note'], ['R, Shift+R', 'Round up the selection or everything, or undo it'], ['G, Shift+G', 'Group into an outpost, ungroup'], ['Esc', 'Clear the selection, then leave the outpost'], ['L, A', 'Add a note, add an area around the selection'], ['T', 'Tidy the selection or everything'], ['I', 'Open or close the stats'], ['F, +, −', 'Fit, zoom in, zoom out'], ['Right-drag, Shift+drag', 'Draw a box to select. Shift with the right button adds'], ['Ctrl+A', 'Select all'], ['Arrows, Shift+arrows', 'Move the selection'], ['Ctrl+C, X, V, D', 'Copy, cut, paste, duplicate'], ['Shift+C, Shift+V', 'Copy a loadout, paste it onto the selection'], ['Drag a link’s label', 'Bend the link there. Double-click adds a waypoint'], ['Delete', 'Delete the selection, link or waypoint'], ['Ctrl+Z, Ctrl+Y', 'Undo, redo'], ['?', 'This list']];
 const openKeys = () => { $('#keys').replaceChildren(h('form', { method: 'dialog' }, h('h2', {}, 'Shortcuts'), h('dl', {}, KEYS.map(([k, t]) => [h('dt', {}, k), h('dd', {}, t)])), h('button', { class: 'main' }, 'Done'))); $('#keys').showModal(); };

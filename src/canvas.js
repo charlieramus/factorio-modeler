@@ -5,6 +5,7 @@ import { CELL, MID, layout, size } from './layout.js';
 import { COLOURS, GRID, countBy, deep, drop, freshId, grab, group, newSplitter, ports, roundUp, setBends, slots, snap, survey, things, trail, ungroup } from './doc.js';
 import { configure, lockedFor } from './solver.js';
 import { trace } from './paths.js';
+import { route as wayRound } from './route.js';
 import { evaluate, isSplitter, limitFor, nodeConfig, recipe, settings } from './flow.js';
 import { $, fmt, h, parseLimit, per, power, rate } from './format.js';
 import { supplied } from './build.js';
@@ -22,15 +23,18 @@ const hears = []; export const onPick = f => hears.push(f); const told = () => h
 const portAt = (v, side, key) => { const l = side === 'in' ? v.p.ins : v.p.outs, k = Math.max(0, l.findIndex(c => c.key === key)); return [v.x + (side === 'in' ? 0 : v.s.w), v.y + (k + 0.5) * v.s.body / Math.max(1, l.length)]; };
 
 /* ---- view ---- */
-const showView = () => { const v = seeView(); world.style.transform = `translate(${v.x}px,${v.y}px) scale(${v.k})`; stage.style.setProperty('--k', v.k); stage.style.backgroundPosition = `${v.x}px ${v.y}px`; };
+/* The sidebar lies over the left of the canvas, `inset` wide. A view is measured from its right edge, so opening it covers nothing. */
+let inset = 0; export function setInset(w) { if (w === inset) return; inset = w; document.documentElement.style.setProperty('--inset', w + 'px'); showView(); }
+export const stageBox = () => { const b = stage.getBoundingClientRect(); return new DOMRect(b.left + inset, b.top, b.width - inset, b.height); };
+const showView = () => { const v = seeView(); world.style.transform = `translate(${v.x + inset}px,${v.y}px) scale(${v.k})`; stage.style.setProperty('--k', v.k); };
 const moveView = o => { Object.assign(seeView(), o); showView(); saveSoon(); };
-const toWorld = (cx, cy) => { const v = seeView(), b = stage.getBoundingClientRect(); return [(cx - b.left - v.x) / v.k, (cy - b.top - v.y) / v.k]; };
-export function zoom(by, cx = stage.getBoundingClientRect().left + stage.clientWidth / 2, cy = stage.getBoundingClientRect().top + stage.clientHeight / 2) { const v = seeView(), b = stage.getBoundingClientRect(), k = Math.min(2.5, Math.max(0.1, v.k * by)), px = cx - b.left, py = cy - b.top; moveView({ k, x: px - (px - v.x) * k / v.k, y: py - (py - v.y) * k / v.k }); }
+const toWorld = (cx, cy) => { const v = seeView(), b = stageBox(); return [(cx - b.left - v.x) / v.k, (cy - b.top - v.y) / v.k]; };
+export function zoom(by, cx = stageBox().left + stageBox().width / 2, cy = stageBox().top + stageBox().height / 2) { const v = seeView(), b = stageBox(), k = Math.min(2.5, Math.max(0.1, v.k * by)), px = cx - b.left, py = cy - b.top; moveView({ k, x: px - (px - v.x) * k / v.k, y: py - (py - v.y) * k / v.k }); }
 export function fit(ids) {
   const vs = [...views].filter(([id]) => !ids || ids.includes(id)).map(v => v[1]); if (!vs.length) return moveView({ x: 0, y: 0, k: 1 }); let a = 1 / 0, b = 1 / 0, c = -1 / 0, d = -1 / 0; for (const v of vs) { a = Math.min(a, v.x); b = Math.min(b, v.y); c = Math.max(c, v.x + v.s.w); d = Math.max(d, v.y + v.s.h); } if (!ids) for (const w of wires.values()) for (const [x, y] of w.bends) { a = Math.min(a, x); b = Math.min(b, y); c = Math.max(c, x); d = Math.max(d, y); }
-  const W = stage.clientWidth - (picked.size && stage.clientWidth > 700 ? 316 : 0), H = stage.clientHeight, m = Math.min(70, W * 0.1), k = Math.min(1.25, Math.max(0.1, Math.min((W - 2 * m) / (c - a), (H - 2 * m) / (d - b)))); moveView({ k, x: (W - (a + c) * k) / 2, y: (H - (b + d) * k) / 2 });
+  const wide = stageBox().width, W = wide - (picked.size && wide > 700 ? 316 : 0), H = stage.clientHeight, m = Math.min(70, W * 0.1), k = Math.min(1.25, Math.max(0.1, Math.min((W - 2 * m) / (c - a), (H - 2 * m) / (d - b)))); moveView({ k, x: (W - (a + c) * k) / 2, y: (H - (b + d) * k) / 2 });
 }
-function reveal(id) { const v = views.get(id), s = seeView(); if (!v) return; const l = v.x * s.k + s.x, t = v.y * s.k + s.y, r = l + v.s.w * s.k, b = t + v.s.h * s.k; const dx = l < 20 ? 20 - l : r > stage.clientWidth - 20 ? stage.clientWidth - 20 - r : 0, dy = t < 20 ? 20 - t : b > stage.clientHeight - 20 ? stage.clientHeight - 20 - b : 0; if (dx || dy) moveView({ x: s.x + dx, y: s.y + dy }); }
+function reveal(id) { const v = views.get(id), s = seeView(), wide = stageBox().width; if (!v) return; const l = v.x * s.k + s.x, t = v.y * s.k + s.y, r = l + v.s.w * s.k, b = t + v.s.h * s.k; const dx = l < 20 ? 20 - l : r > wide - 20 ? wide - 20 - r : 0, dy = t < 20 ? 20 - t : b > stage.clientHeight - 20 ? stage.clientHeight - 20 - b : 0; if (dx || dy) moveView({ x: s.x + dx, y: s.y + dy }); }
 
 /* ---- drawing ---- */
 export const sceneParts = () => ({ views, wires });
@@ -95,10 +99,22 @@ export function addNote(area, cx, cy) {
 const place = v => { v.el.style.transform = `translate(${v.x}px,${v.y}px)`; };
 /* A wire to something outside the open outpost ends in the air beside its machine. Its labels sit on its waypoints, or in the middle when it has none. */
 function route(w) {
-  const a = views.get(w.w.from), b = views.get(w.w.to); if (!a && !b) return;
+  const a = views.get(w.w.from), b = views.get(w.w.to); if ((!a && !b) || unbent(w)) return;
   const shape = [w.w.style || app.lines, a && portAt(a, 'out', w.w.fromKey), b && portAt(b, 'in', w.w.toKey), w.bends, a === b ? a.y + a.s.h : undefined], same = JSON.stringify(shape); if (w.shape === same) return; w.shape = same;
-  const { d, mids, legs } = trace(...shape);
+  show(w, trace(...shape));
+}
+function show(w, { d, mids, legs }) {
   w.line.setAttribute('d', d); w.hit.setAttribute('d', d); w.mids = mids; w.legs = legs; w.tags.forEach((t, k) => { t.at = w.bends[k] || mids[0]; t.el.style.transform = `translate(${t.at[0]}px,${t.at[1]}px) translate(-50%,-50%)`; });
+}
+/* Right-angle links without waypoints find their own way round the machines, so they are drawn together. While something is dragged, only `some` are. */
+const unbent = w => (w.w.style || app.lines) === 'angle' && !w.bends.length && w.w.from !== w.w.to && views.has(w.w.from) && views.has(w.w.to), MANY = 30; let routed = '';
+function routeUnbent(some = null) {
+  const list = [...wires.values()].filter(unbent), boxes = [...views].filter(v => v[1].kind !== 'note').map(([id, v]) => ({ id, l: v.x, t: v.y, r: v.x + v.s.w, b: v.y + v.s.h }));
+  const links = (some || list).map(({ w: l }) => ({ key: l.key, from: l.from, to: l.to, out: l.from + '>' + l.fromKey, in: l.to + '<' + l.toKey, a: portAt(views.get(l.from), 'out', l.fromKey), b: portAt(views.get(l.to), 'in', l.toKey), wide: D().items[l.item].f ? 74 : 112 }));
+  if (some) { routed = ''; if (links.length > MANY) return links.forEach(l => show(wires.get(l.key), trace('angle', l.a, l.b))); }
+  else { const now = JSON.stringify([links, boxes]); if (now === routed) return; routed = now; }
+  const moving = new Set(links.map(l => l.key)), found = wayRound(links, boxes, some ? list.filter(w => !moving.has(w.w.key) && w.way).map(w => w.way) : []);
+  for (const [key, way] of found) { const w = wires.get(key); w.way = way; w.shape = ''; show(w, { d: 'M' + way.pts.join('L'), legs: [way.pts], mids: [way.at] }); }
 }
 /* One label for each waypoint, or one in all. */
 function labels(w) {
@@ -119,7 +135,7 @@ export const resetPath = () => { const w = pictured(); if (!w) return; setPath(w
 export const setStyle = style => { const w = pictured(); if (w) change(d => { for (const l of d.links) if (w.w.ids.includes(l.id)) { if (style) l.style = style; else delete l.style; } }); seal(); };
 export const pathOf = key => { const w = wires.get(key); return w ? w.bends.length : 0; };
 /* Wires whose visible ends are all among these: their waypoints move along. */
-const whole = has => [...wires.values()].filter(w => w.bends.length && (!w.w.from || has(w.w.from)) && (!w.w.to || has(w.w.to)));
+const inside = has => [...wires.values()].filter(w => (!w.w.from || has(w.w.from)) && (!w.w.to || has(w.w.to))), whole = has => inside(has).filter(w => w.bends.length);
 /* While all of a link moves its shape stays the same, so the drawing is only pushed along. */
 const shift = (w, x, y) => { w.g.style.transform = x || y ? `translate(${x}px,${y}px)` : ''; w.tags.forEach(t => { t.el.style.transform = `translate(${t.at[0] + x}px,${t.at[1] + y}px) translate(-50%,-50%)`; }); };
 const slide = (d, list) => list.forEach(w => setBends(d, w.w.ids, level(), w.bends));
@@ -153,6 +169,7 @@ export function draw() {
   for (const [key, l] of seen.wires) { let w = wires.get(key);
     if (!w) { const g = document.createElementNS(SVG, 'g'), line = document.createElementNS(SVG, 'path'), hit = document.createElementNS(SVG, 'path'); line.setAttribute('class', 'line'); hit.setAttribute('class', 'hit'); g.dataset.link = key; g.append(line, hit); lines.append(g); wires.set(key, w = { g, line, hit, tags: [] }); }
     w.w = l; w.bends = l.bends; labels(w); w.g.classList.toggle('first', l.first); w.g.classList.toggle('stub', !l.from || !l.to); route(w); }
+  routeUnbent();
   $('#empty').hidden = here.length > 0 || !!at; say(said, offer); showPicked(); showView();
 }
 function showPicked() { const along = new Set(picked.size > 1 ? whole(i => picked.has(i)) : []); for (const [id, v] of views) { const on = picked.has(id); v.el.classList.toggle('on', on); v.el.classList.toggle('lit', lit.has(id)); const t = on && picked.size === 1 ? 0 : -1; if (v.input) v.input.tabIndex = v.how.tabIndex = t; for (const k in v.tags) v.tags[k][0].tabIndex = t; } for (const [id, w] of wires) { w.g.classList.toggle('on', id === picturedLink); w.tags.forEach((t, k) => { t.el.classList.toggle('on', id === picturedLink); t.el.classList.toggle('held', id === picturedLink && k === picturedBend); t.el.classList.toggle('along', along.has(w)); }); } }
@@ -253,14 +270,14 @@ export function nudge(dx, dy) {
 export function roundAll(on = true, ids = picked.size ? deep(doc(), picked) : new Set(doc().nodes.map(n => n.id))) { const R = results; change(d => roundUp(d, R, ids, on)); seal(); }
 /* Point out some nodes, or the outposts they are in, until the next click on the canvas. The selection stays, because the sidebar may be counting it. */
 export function light(ids) {
-  const here = [...new Set(ids.map(seen.rep).filter(Boolean))]; lit.clear(); here.forEach(i => lit.add(i)); showPicked(); told(); if (!ids.length) return; if (!here.length) return say('Those are outside this outpost.'); const b = stage.getBoundingClientRect();
+  const here = [...new Set(ids.map(seen.rep).filter(Boolean))]; lit.clear(); here.forEach(i => lit.add(i)); showPicked(); told(); if (!ids.length) return; if (!here.length) return say('Those are outside this outpost.'); const b = stageBox();
   if (here.some(i => { const r = views.get(i).el.getBoundingClientRect(); return r.right < b.left || r.left > b.right || r.bottom < b.top || r.top > b.bottom; })) fit();
 }
 
 /* ---- pointer ---- */
 let act = null, boxed = false; export const busy = () => !!act;
-/* Window rectangle of a node, so the panel can keep out of its way. */
-export const stageBox = () => stage.getBoundingClientRect(), nodeBox = id => views.has(id) ? views.get(id).el.getBoundingClientRect() : null;
+/* Window rectangle of a node, so the panel can keep out of its way. stageBox is the part of the canvas in view. */
+export const nodeBox = id => views.has(id) ? views.get(id).el.getBoundingClientRect() : null;
 const portOf = t => { const b = t.closest && t.closest('.port'); if (!b) return null; const id = b.closest('.node').dataset.id, side = b.dataset.side, key = b.dataset.key; return { id, side, key, item: views.get(id).p[side + 's'].find(c => c.key === key).item }; };
 /* The cell of a node that would take a link from `from`: the same item, or a free slot of a splitter. */
 const takes = (v, id, from) => { const side = from.side === 'out' ? 'in' : 'out', c = v.p[side + 's'].filter(q => v.kind === 'splitter' ? !q.linked && (from.item || q.item) : q.item === from.item); return id === from.id && v.kind === 'splitter' ? [] : c; };
@@ -284,9 +301,9 @@ stage.addEventListener('pointerdown', e => {
 });
 stage.addEventListener('pointermove', e => {
   mouse = [e.clientX, e.clientY]; if (!act || e.pointerId !== act.id) return; const dx = e.clientX - act.cx, dy = e.clientY - act.cy, k = seeView().k; if (!act.moved && Math.hypot(dx, dy) < 4) return;
-  if (!act.moved) { act.moved = true; stage.classList.add(act.kind); if (act.kind === 'move') { act.wires = [...wires.values()].filter(w => act.at.has(w.w.from) || act.at.has(w.w.to)); act.along = whole(i => act.at.has(i)).map(w => [w, w.bends]); const slid = new Set(act.along.map(q => q[0])); act.wires = act.wires.filter(w => !slid.has(w)); } if (act.kind === 'bend') stage.setPointerCapture(e.pointerId); if (act.kind === 'link') for (const [id, v] of views) for (const c of takes(v, id, act.from)) v.tags[(act.from.side === 'out' ? 'in' : 'out') + c.key][0].classList.add('fits'); }
+  if (!act.moved) { act.moved = true; stage.classList.add(act.kind); if (act.kind === 'move') { const has = i => act.at.has(i); act.along = whole(has).map(w => [w, w.bends]); act.carried = inside(has).filter(w => !w.bends.length); const slid = new Set(inside(has)), part = [...wires.values()].filter(w => (has(w.w.from) || has(w.w.to)) && !slid.has(w)); act.free = part.filter(unbent); act.wires = part.filter(w => !unbent(w)); } if (act.kind === 'bend') stage.setPointerCapture(e.pointerId); if (act.kind === 'link') for (const [id, v] of views) for (const c of takes(v, id, act.from)) v.tags[(act.from.side === 'out' ? 'in' : 'out') + c.key][0].classList.add('fits'); }
   if (act.kind === 'pan') moveView({ x: act.x + dx, y: act.y + dy });
-  else if (act.kind === 'move') { for (const [i, [x, y]] of act.at) { const v = views.get(i); v.x = snap(x + dx / k); v.y = snap(y + dy / k); place(v); } const X = snap(dx / k), Y = snap(dy / k); act.along.forEach(([w, was]) => { w.bends = by(was, X, Y); shift(w, X, Y); }); act.wires.forEach(route); }
+  else if (act.kind === 'move') { for (const [i, [x, y]] of act.at) { const v = views.get(i); v.x = snap(x + dx / k); v.y = snap(y + dy / k); place(v); } const X = snap(dx / k), Y = snap(dy / k); act.along.forEach(([w, was]) => { w.bends = by(was, X, Y); shift(w, X, Y); }); act.carried.forEach(w => shift(w, X, Y)); act.wires.forEach(route); if (act.free.length) routeUnbent(act.free); }
   else if (act.kind === 'bend') { const w = wires.get(act.key), p = [snap(act.from[0] + dx / k), snap(act.from[1] + dy / k)]; w.bends = w.bends.length ? w.bends.map((q, j) => j === act.k ? p : q) : [p]; route(w); }
   else if (act.kind === 'size') { const v = views.get(act.node); v.s = { w: Math.max(60, snap(act.was.w + dx / k)), h: Math.max(30, snap(act.was.h + dy / k)) }; v.el.style.width = v.s.w + 'px'; v.el.style.height = v.s.h + 'px'; }
   else if (act.kind === 'link') { const v = views.get(act.from.id), p = portAt(v, act.from.side, act.from.key), [x, y] = toWorld(e.clientX, e.clientY); draft.setAttribute('d', (act.from.side === 'out' ? trace(app.lines, p, [x, y]) : trace(app.lines, [x, y], p)).d); }
@@ -295,8 +312,8 @@ stage.addEventListener('pointermove', e => {
 });
 function finish(e) {
   if (!act || e.pointerId !== act.id) return; const a = act; act = null; stage.classList.remove('pan', 'move', 'link', 'box', 'size', 'bend'); band.hidden = true; draft.setAttribute('d', ''); document.querySelectorAll('.fits').forEach(b => b.classList.remove('fits'));
-  if (a.along) a.along.forEach(([w]) => { shift(w, 0, 0); w.shape = ''; }); if (e.type === 'pointercancel') return draw();
-  if (a.kind === 'move') { if (a.moved) { change(d => { movable(d).forEach(n => { if (a.at.has(n.id)) { const v = views.get(n.id); n.x = v.x; n.y = v.y; } }); slide(d, a.along.map(q => q[0])); }); seal(); } else if (!a.shift && a.ids.length > 1) pick([a.node]); }
+  if (a.along) { a.along.forEach(([w]) => { shift(w, 0, 0); w.shape = ''; }); a.carried.forEach(w => { shift(w, 0, 0); w.shape = ''; }); routed = ''; } if (e.type === 'pointercancel') return draw();
+  if (a.kind === 'move') { if (a.moved) { change(d => { movable(d).forEach(n => { if (a.at.has(n.id)) { const v = views.get(n.id); n.x = v.x; n.y = v.y; } }); slide(d, a.along.map(q => q[0])); }); seal(); routeUnbent(); } else if (!a.shift && a.ids.length > 1) pick([a.node]); }
   else if (a.kind === 'bend') { if (a.moved) { const w = wires.get(a.key); setPath(w, w.bends); seal(); pick([], a.key, a.k); } }
   else if (a.kind === 'size') { if (a.moved) { const v = views.get(a.node); change(d => { const n = d.notes.find(t => t.id === a.node); n.w = v.s.w; n.h = v.s.h; }); seal(); } }
   else if (a.kind === 'pan') { if (!a.moved && (picked.size || picturedLink)) pick([]); } else if (a.kind === 'box') { boxed = a.moved && e.button === 2; told(); }

@@ -20,7 +20,8 @@ Draw a factory on a canvas and see how many machines each step needs, what flows
 - `src/store.js`, `src/tabs.js`: the open factories, with undo, redo and saving in the browser, and the tab strip and File menu
 - `src/share.js`, `src/picture.js`: files, share links and the PNG
 - `src/canvas.js`, `src/picker.js`, `src/panel.js`: the canvas, the recipe picker, and the selection panel with Settings
-- `src/paths.js`: how a link is drawn, with no page code
+- `src/paths.js`, `src/route.js`: how a link is drawn, and how right-angle links find their way round the machines, with no page code
+- `src/prefs.js`: how the app looks to someone new, with no page code
 - `src/loadout.js`, `src/fitting.js`: the modules, beacons and quality on a machine, with no page code, and the part of the panel that sets them
 - `src/stats.js`, `src/raw.js`, `src/side.js`: the sums behind the stats sidebar and working back to raw items, with no page code, and the sidebar itself
 - `src/icons.js`: item and machine icons, or text tiles without them
