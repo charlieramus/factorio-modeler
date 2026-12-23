@@ -3,6 +3,7 @@ import { clean, object } from './doc.js';
 import { MOST as BUILDINGS, clean as cleanBuild } from './builddoc.js';
 import { settings } from './flow.js';
 import { STYLES } from './paths.js';
+import { isPack } from './games.js';
 
 const APP = 'factorio-modeler', VERSION = 7, MOST = 5000, LINK = 400000, FILE = 8e6, BUILD = 64e6;
 const list = v => Array.isArray(v) ? v : [];
@@ -33,22 +34,22 @@ export function unpack(p) {
 async function all(stream, most) { const got = [], r = stream.getReader(); let n = 0; for (;;) { const { done, value } = await r.read(); if (done) break; n += value.length; if (n > most) { r.cancel().catch(() => {}); throw new Error(BIG); } got.push(value); } const out = new Uint8Array(n); let at = 0; for (const g of got) { out.set(g, at); at += g.length; } return out; }
 export const through = (bytes, t, most) => all(new Blob([bytes]).stream().pipeThrough(t), most);
 
-/* Check the counts, rebuild, and say how much this version did not recognise. */
-function rebuild(DATA, name, mode, raw) {
-  if (!Object.hasOwn(DATA, mode)) return { error: BAD }; const d = object(raw), had = list(d.nodes).length; if (!Array.isArray(d.nodes) || !Array.isArray(d.links)) return { error: BAD };
+/* Check the counts, rebuild, and say how much this version did not recognise. { needs } names a mod pack to fetch into DATA before asking again. */
+function rebuild(DATA, name, mode, raw, v) {
+  if (typeof mode !== 'string' || !Object.hasOwn(DATA, mode)) return isPack(mode) ? { needs: mode } : { error: v === 7 && mode && typeof mode === 'string' ? NEW : BAD }; const d = object(raw), had = list(d.nodes).length; if (!Array.isArray(d.nodes) || !Array.isArray(d.links)) return { error: BAD };
   if (had > MOST || d.links.length > MOST * 4 || list(d.outposts).length > MOST || list(d.notes).length > MOST) return { error: BIG };
   const doc = clean(DATA[mode], mode, d); if (had && !doc.nodes.length) return { error: BAD }; return { name: typeof name === 'string' ? name.slice(0, 60) : '', mode, doc, lost: had - doc.nodes.length };
 }
 function rebuildBuild(DATA, name, mode, raw) {
-  const b = object(raw).blueprint; if (!Object.hasOwn(DATA, mode) || !b || typeof b !== 'object' || Array.isArray(b)) return { error: BAD }; if (list(b.entities).length > BUILDINGS) return { error: BIG };
+  const b = object(raw).blueprint; if ((mode !== 'base' && mode !== 'sa') || !b || typeof b !== 'object' || Array.isArray(b)) return { error: BAD }; if (list(b.entities).length > BUILDINGS) return { error: BIG };
   const doc = cleanBuild(raw); return doc.blueprint === b ? { kind: 'build', name: typeof name === 'string' ? name.slice(0, 60) : '', mode, doc, lost: 0 } : { error: BAD };
 }
 export async function toLink(f) { const bytes = await through(new TextEncoder().encode(JSON.stringify(pack(f))), new CompressionStream('deflate-raw'), Infinity); let s = ''; for (let k = 0; k < bytes.length; k += 8192) s += String.fromCharCode(...bytes.subarray(k, k + 8192)); return btoa(s).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, ''); }
 export async function fromLink(DATA, text) {
   if (typeof text !== 'string' || !/^[\w-]+$/.test(text)) return { error: BAD }; if (text.length > LINK) return { error: BIG }; let p;
   try { const bytes = Uint8Array.from(atob(text.replace(/-/g, '+').replace(/_/g, '/')), c => c.charCodeAt(0)); p = object(JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(await through(bytes, new DecompressionStream('deflate-raw'), FILE)))); } catch (e) { return { error: e && e.message === BIG ? BIG : BAD }; }
-  return p.v > VERSION ? { error: NEW } : isBuild(p) ? rebuildBuild(DATA, p.n, p.m, { blueprint: p.b, said: p.s, rates: p.r, set: p.w }) : ![1, 2, 3, 4, 7].includes(p.v) ? { error: BAD } : rebuild(DATA, p.n, p.m, unpack(p));
+  return p.v > VERSION ? { error: NEW } : isBuild(p) ? rebuildBuild(DATA, p.n, p.m, { blueprint: p.b, said: p.s, rates: p.r, set: p.w }) : ![1, 2, 3, 4, 7].includes(p.v) ? { error: BAD } : rebuild(DATA, p.n, p.m, unpack(p), p.v);
 }
 /* A build is written without line breaks, since it can be many times larger than a factory. */
 export const toFile = ({ name, mode, doc }) => JSON.stringify({ app: APP, v: written(doc, mode), name, mode, doc }, null, doc.blueprint ? 0 : 1);
-export function fromFile(DATA, text) { if (typeof text !== 'string') return { error: BAD }; if (text.length > ([5, 6].some(v => text.startsWith(`{"app":"${APP}","v":${v},`)) ? BUILD : FILE)) return { error: BIG }; let p; try { p = object(JSON.parse(text)); } catch (e) { return { error: BAD }; } return p.app !== APP ? { error: BAD } : p.v > VERSION ? { error: NEW } : isBuild(p) ? rebuildBuild(DATA, p.name, p.mode, p.doc) : rebuild(DATA, p.name, p.mode, p.doc); }
+export function fromFile(DATA, text) { if (typeof text !== 'string') return { error: BAD }; if (text.length > ([5, 6].some(v => text.startsWith(`{"app":"${APP}","v":${v},`)) ? BUILD : FILE)) return { error: BIG }; let p; try { p = object(JSON.parse(text)); } catch (e) { return { error: BAD }; } return p.app !== APP ? { error: BAD } : p.v > VERSION ? { error: NEW } : isBuild(p) ? rebuildBuild(DATA, p.name, p.mode, p.doc) : rebuild(DATA, p.name, p.mode, p.doc, p.v); }

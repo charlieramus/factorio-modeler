@@ -17,7 +17,8 @@ import { STYLES } from './paths.js';
 import { called, nameFor, toggleSide } from './side.js';
 import { startBuild } from './beside.js';
 import { flown, stats } from './stats.js';
-import { WUBE } from './words.js';
+import { WUBE, packData } from './words.js';
+import { isPack } from './games.js';
 import { placeAt, ruledOut, whyGrounded } from './place.js';
 
 const panel = $('#panel'), dialog = $('#settings');
@@ -54,7 +55,7 @@ function outpost(g) {
   const cross = (l, word, end, way) => l.map(p => { const far = fly.filter(e => e.id === p.item && e[end].site !== site).map(e => called(e[end])); return [p.item, p.rate + p.amount, [far.length > 0 && `${way} ${far.join(', ')}`, p.amount > 0 && (p.rate > 0 ? rate(p.amount) + ' ' + word : p.linked ? word : 'no link')].filter(Boolean).join(', ')]; });
   return [h('h2', {}, g.name), field('Name', h('input', { type: 'text', value: g.name, maxlength: NAME, 'aria-label': 'Outpost name', oninput: e => change(d => { d.outposts.find(x => x.id === g.id).name = e.target.value || 'Outpost'; }, 'name ' + g.id), onblur: () => seal() })),
     app.mode === 'sa' && field('Planet', select('Planet', g.planet || '', [['', `As outside, ${D().planets[placeAt(doc(), g.in).planet].n}`], ...Object.entries(D().planets).map(([id, p]) => [id, p.n])], v => setSection(g.id, v))),
-    h('div', { class: 'acts' }, button('Open', () => enter(g.id)), button('Ungroup', ungroupPicked), button('Start a build', () => { if (startBuild(g.id)) toggleSide(true); })), b.unsized > 0 && h('p', { class: 'warn' }, `${b.unsized} inside ${b.unsized > 1 ? 'have' : 'has'} no size yet.`), ...powers(t), ...items('Takes in ' + per(), cross(b.ins, 'missing', 'from', 'from')), ...items('Sends out ' + per(), cross(b.outs, 'spare', 'to', 'to')), ...toBuild(t), actions()];
+    h('div', { class: 'acts' }, button('Open', () => enter(g.id)), button('Ungroup', ungroupPicked), !isPack(app.mode) && button('Start a build', () => { if (startBuild(g.id)) toggleSide(true); })), b.unsized > 0 && h('p', { class: 'warn' }, `${b.unsized} inside ${b.unsized > 1 ? 'have' : 'has'} no size yet.`), ...powers(t), ...items('Takes in ' + per(), cross(b.ins, 'missing', 'from', 'from')), ...items('Sends out ' + per(), cross(b.outs, 'spare', 'to', 'to')), ...toBuild(t), actions()];
 }
 function splitter(n) {
   const R = results.nodes.get(n.id), all = carried(n, doc().links), side = [['', 'None'], ['0', 'Top'], ['1', 'Bottom']], set = (k, f) => v => { change(d => f(d.nodes.find(x => x.id === n.id), v)); seal(); }, text = v => v === null ? '' : String(v), slot = v => v === '' ? null : +v;
@@ -100,8 +101,8 @@ export function openSettings() {
   dialog.replaceChildren(h('form', { method: 'dialog' }, h('h2', {}, 'Settings'),
     h('h3', {}, 'Links and belts'), field('Link style', select('Link style', app.lines, STYLES, v => setApp({ lines: v }))), h('p', { class: 'why' }, 'Changes how links are drawn, never a number.'), field('Belt tier', select('Belt tier', app.belt[app.mode], [['-1', 'Do not count'], ...d.belts.map(([n, v], k) => [String(k), `${n}, ${fmt(v)}/s`])], v => setApp({ belt: { ...app.belt, [app.mode]: +v } }))), h('p', { class: 'why' }, 'Changes how many belts each link says it needs.'),
     app.mode === 'sa' && [h('h3', {}, 'Planet'), field('Planet', select('Planet', s.planet, Object.keys(d.planets).map(i => [i, d.planets[i].n]), v => setPlanet(v, ''))), h('p', { class: 'why' }, doc().outposts.some(g => g.planet) ? 'Where the main factory is. The other planets keep their own, on the badge at the top right of the canvas.' : 'Also on the badge at the top right of the canvas.'), h('h3', {}, 'Quality of your gear'), q('Machines', 'machineQ'), q('Modules', 'moduleQ'), q('Beacons', 'beaconQ'), q('Beacon modules', 'beaconModQ')],
-    ...counting(), h('h3', {}, 'Research and mining'), field('Mining productivity %', number('Mining productivity', s.mining, 1e5, set('mining', 'mining'))), field('Fluid field yield %', number('Fluid field yield', s.yield, 1e6, v => { if (v >= 1) set('yield', 'yield')(v); })),
+    ...counting(), h('h3', {}, 'Research and mining'), field('Mining productivity %', number('Mining productivity', s.mining, 1e5, set('mining', 'mining'))), d.recipes.some(r => r.c.includes('mine:basic-fluid')) && field('Fluid field yield %', number('Fluid field yield', s.yield, 1e6, v => { if (v >= 1) set('yield', 'yield')(v); })),
     Object.keys(d.research).map(t => field(pretty(t) + ' level', number(pretty(t) + ' level', s.research[t] || 0, 1000, v => change(x => { if (v) x.settings.research[t] = v; else delete x.settings.research[t]; }, 'research ' + t)))),
-    h('p', { class: 'fine' }, `Recipe data: Factorio ${d.version}. ${WUBE}`), h('button', { class: 'main', value: 'ok' }, 'Done'))); dialog.showModal();
+    h('p', { class: 'fine' }, `${isPack(app.mode) ? packData(d) : `Recipe data: Factorio ${d.version}.`} ${WUBE}`), h('button', { class: 'main', value: 'ok' }, 'Done'))); dialog.showModal();
 }
 dialog.addEventListener('close', seal); dialog.addEventListener('click', e => { if (e.target === dialog) dialog.close(); });

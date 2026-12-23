@@ -66,6 +66,9 @@ dl{display:grid;grid-template-columns:auto 1fr;gap:4px 16px;margin:0 0 14px}dt{f
 #msg{position:fixed;left:calc(50% + var(--inset)/2);bottom:12px;transform:translateX(-50%);width:max-content;max-width:min(560px,calc(100vw - 24px - var(--inset)));background:var(--bar);border:1px solid var(--dim);border-radius:var(--round);padding:8px 14px;z-index:2}#msg.bad{border-color:var(--warn);color:var(--warn)}#msg:empty{display:none}dialog{width:min(420px,94vw);border:1px solid var(--rule);border-radius:var(--round);background:var(--bar);color:var(--ink);padding:18px 20px}dialog::backdrop{background:rgb(0 0 0/.4)}.fine{color:var(--dim);font-size:12px;margin:16px 0 12px}.main{width:100%;background:var(--ink);color:var(--ground)}
 @media(max-width:640px){h1{display:none}header{gap:5px;padding:5px 8px}.tools{margin-left:0}button{padding:4px 7px}#panel{top:auto;right:8px;left:8px;bottom:8px;width:auto;max-height:42vh}#stats{left:8px;bottom:8px}#panel:not([hidden])~#stats{display:none}}
 @media(max-width:800px){#side{left:8px;top:8px;bottom:8px;width:min(340px,calc(100vw - 16px));z-index:4;box-shadow:0 0 28px rgb(0 0 0/.35)}}
+.brief{display:none}@media(max-width:640px){#packs .full{display:none}#packs .brief{display:inline}}
+#held{position:absolute;inset:0;display:grid;place-content:center;justify-items:center;gap:10px;padding:20px;text-align:center}#held[hidden]{display:none}#held p{margin:0;max-width:440px;color:var(--dim)}#held .late{animation:late .5s}@keyframes late{0%,60%{opacity:0}}
+#found+.foot{margin:6px 0 0;padding:6px 6px 0;border-top:1px solid var(--rule);font-size:12px;line-height:1.35;min-height:46px;color:var(--dim);overflow-wrap:anywhere}#tip{white-space:pre-line}
 /* Where the start panel would reach the planet badge, it starts below it. */
 @media(max-width:860px),(max-height:560px){:root[data-game=sa] #empty{padding-top:54px}}@media(max-width:640px){#planet{right:8px;top:8px}}
 .links{align-items:center}.site a{display:inline-flex;align-items:baseline;gap:8px;padding:8px 14px;border-radius:6px;background:var(--ink);color:var(--ground);text-decoration:none}.site a:hover{background:color-mix(in srgb,var(--ink) 85%,var(--ground))}
@@ -82,3 +85,5 @@ dl{display:grid;grid-template-columns:auto 1fr;gap:4px 16px;margin:0 0 14px}dt{f
 #side .takes{display:flex;flex-wrap:wrap;gap:4px 6px;margin:0 0 4px 32px}#side .takes .fix{margin:2px 0 4px}#side .line small{display:block}
 .start .bps{border-top:1px solid var(--rule);margin:0 0 14px;padding-top:12px}.start h3{font-size:15px;margin:0 0 6px}
 .builds ul{margin:6px 0 10px}
+/* A pack has no builds and its blueprints cannot be read, so its start panel does not offer them. */
+:root:is([data-game=aai],[data-game=kr2]) .bps{display:none}

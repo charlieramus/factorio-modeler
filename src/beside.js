@@ -2,6 +2,7 @@
 import L from './data/layout-sa.json';
 import { DATA, app, current, doc, level, newTab, openTab, setApp, setLink } from './store.js';
 import { NAME } from './doc.js';
+import { isPack } from './games.js';
 import { beaconFor, beaconsLeft, brushFor, compare, counts, differs, partAt, partOf, partsOf } from './compare.js';
 import { planFrom } from './planfrom.js';
 import { buildsOf, linked, plansFor, setOf } from './link.js';
@@ -72,7 +73,7 @@ export function planSection(before) {
 }
 /* On a plan: the button that starts a build, and the builds there are. */
 export function buildsSection() {
-  const t = current(), d = doc(); if (!d.nodes.length) return null; const part = partOf(D(), d, partAt(D(), d, level())), l = buildsOf(t);
+  const t = current(), d = doc(); if (!d.nodes.length || isPack(t.mode)) return null; const part = partOf(D(), d, partAt(D(), d, level())), l = buildsOf(t);
   return h('section', { class: 'builds' }, h('div', { class: 'acts' }, h('button', { type: 'button', onclick: () => startBuild() }, part.name ? `Start a build for ${part.name}` : 'Start a build from this')), l.length > 0 && h('ul', {}, l.map(b => h('li', {}, h('button', { type: 'button', class: 'line', 'aria-label': `Open build ${b.name}`, onclick: () => { announce(''); openTab(b.id); } }, h('span', { class: 'pic', 'aria-hidden': 'true' }, '▦'), h('span', {}, b.name, partOf(D(), d, b.link.at).name && h('small', {}, partOf(D(), d, b.link.at).name)))))));
 }
 export const planNameOf = () => { const l = linked(); return l && calls(l.t, l.at); };

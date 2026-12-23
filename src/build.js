@@ -10,8 +10,8 @@ import { face, planetName } from './planets.js';
 import { $, fmt, h, parseLimit, per, rate, select, field } from './format.js';
 import { icon } from './icons.js';
 
-const dialog = $('#build'), chosen = { base: { item: '', given: [] }, sa: { item: '', given: [] } }; let amount = '60';
-export const supplied = () => chosen[app.mode].given;
+const dialog = $('#build'), chosen = {}, mine = () => chosen[app.mode] ||= { item: '', given: [] }; let amount = '60';
+export const supplied = () => mine().given;
 
 /* A text box that finds items by name. Arrows and Enter choose. */
 function finder(label, placeholder, onpick) {
@@ -42,7 +42,7 @@ export function openBuild() {
   const instead = a => { const key = [a.item, planet, ...a.given].join(); if (key !== tried) { tried = key; other = elsewhere(D(), { ...s, planet }, a); } return other; };
   const cannot = () => near.filter(n => !isSplitter(n) && nodeConfig(D(), n, s) && !nodeConfig(D(), n, { ...s, planet })).length;
   const where = app.mode === 'sa' && select('Planet', planet, Object.keys(planets).map(i => [i, planets[i].n]), v => { home = planet = v; byHand = true; check(); });
-  const c = chosen[app.mode], note = h('p', { class: 'why', role: 'status' }), go = h('button', { class: 'main', type: 'submit' }, 'Build it'), chips = h('div', { class: 'chips' });
+  const c = mine(), note = h('p', { class: 'why', role: 'status' }), go = h('button', { class: 'main', type: 'submit' }, 'Build it'), chips = h('div', { class: 'chips' });
   const ask = () => { const v = parseLimit(speed.value); return c.item && v ? { item: c.item, rate: v / app.unit, given: c.given, last: app.last } : null; };
   const check = (now = false) => { clearTimeout(timer); over = null; const a = ask(); let P = a && plan(D(), { ...s, planet }, a), to = null, nowhere = ''; turn.replaceChildren();
     if (app.mode === 'sa' && a && !a.given.includes(a.item) && !alone(P, a)) {

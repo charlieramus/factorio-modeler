@@ -114,7 +114,23 @@ must be close to nothing. Base game and Space Age plans saved before this open u
 
 ## Stage 2 Report
 
-_Pending._
+AAI Industry and Krastorio 2 can be planned in the app. `npm test` passes (56 of 56 runs), and so do `npm run build` and `npm run offline`.
+
+**Choosing one.** The menu bar has a third choice beside Base game and Space Age, "Mod packs ▾", which opens a menu of the two and then shows the open pack's name. On a phone it says "Mods", "AAI" or "K2", so at 375 pixels the bar is as tall as before (104.6 px). Builds are offered for the base game and Space Age only. A pack's start panel leaves out the blueprint part, and its File menu, stats and outposts leave out "Start a build".
+
+**Loading.** `src/packs.js` fetches a pack as a file of its own, and `src/games.js` names the games. The first load of the page grew from 215.88 to 218.07 kB of script and 7.64 to 7.81 kB of styles, both gzipped, so 2.4 kB. In the browser no pack was fetched at the start, even with a Krastorio 2 plan in another tab. A pack is then 9.8 kB (AAI) or 26.5 kB (K2). While it loads the canvas says so. If it fails it says why, that what was saved is safe, and offers "Try again". A share link that needs a pack keeps its address until the pack has arrived. The offline page grew from about 1.72 to 2.05 MB and opened both packs from `file://`.
+
+**Unknown games.** `make()` no longer turns them into Space Age. A tab that cannot be read yet is *held*: it shows empty, refuses edits, and is saved again exactly as it came. An unknown game says it needs a newer version. A link or file for one says the same. A second window that switched a plan's game used to be read with the old game's data; that is fixed too.
+
+**Places that asked for "sa" or "base".** Packs have no planet badge, no quality and no spaceport. Tabs are marked AAI and K2 as Space Age is marked SA. The fluid field yield setting is hidden in Krastorio 2, which has no such fields. "Load an example" in a pack uses Auto-build for a green circuit, because the drawn example's recipes differ there. Krastorio 2 has two kinds of beacon, so its beacon rows have a choice of kind: one Singularity beacon with two speed modules takes the Advanced furnace from ×12 to ×22.8, as the numbers in the pack say.
+
+**Tiles.** `icon()`, `drawn()` and `paintIcon()` give tiles for everything in a pack, vanilla things too. With and without `src/generated/` the canvas had 0 pictures and the PNG was the same size to the byte. A machine's hover text now also names the machine. In the recipe list a line under the list spells out the marked recipe, by pointer or arrow keys. On the canvas and in the panel, keyboard focus shows the same name that hovering does.
+
+**Disposal recipes** show only when their name is typed ("crush lamp"), after everything else.
+
+**Checked in the browser**, on the site with icons, the site without and the offline page: in each pack Auto-build, reload and PNG. On the two sites also a machine placed by hand, modules, beacons, settings, a share link copied and opened. Saved base game and Space Age plans opened and were still the same text afterwards, byte for byte. Opening a file was tested in `tests/share.test.js` only, not through the browser's file dialog. 19 new checks in `tests/store.test.js` and 3 in `tests/share.test.js` cover the loading, failure and unknown games.
+
+**Left for Stage 3, and bad:** Auto-build in Krastorio 2 picks matter machines and the latest assembler for a green circuit. The numbers are right and no player would build it.
 
 ---
 

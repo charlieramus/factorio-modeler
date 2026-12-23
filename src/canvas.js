@@ -5,13 +5,14 @@ import { buildOver, sectionName } from './across.js';
 import { makers, spread } from './spread.js';
 import { CELL, MID, layout, size } from './layout.js';
 import { BENDS, COLOURS, GRID, NAME, countBy, deep, drop, freshId, grab, group, newSplitter, ports, roundUp, setBends, slots, snap, survey, things, trail, ungroup } from './doc.js';
-import { configure, lockedFor } from './solver.js';
+import { beaconOf, configure, lockedFor } from './solver.js';
 import { neighbours, ruledOut, placeAt, places, settle, settled, whyGrounded } from './place.js';
 import { told as shifted } from './moves.js';
 import { nearest, roomy, trace } from './paths.js';
 import { fitted, wheelBy, zoomed } from './view.js';
 import { route as wayRound } from './route.js';
-import { evaluate, isSplitter, limitFor, nodeConfig, recipe, settings } from './flow.js';
+import { evaluate, isSplitter, limitFor, mainItem, nodeConfig, recipe, settings } from './flow.js';
+import { isPack } from './games.js';
 import { $, fmt, h, parseLimit, per, power, rate } from './format.js';
 import { supplied } from './build.js';
 import { gem, icon } from './icons.js';
@@ -57,7 +58,7 @@ export const nameOf = id => { const d = doc(); if (id[0] === 't') return d.notes
 function badges(cfg) {
   const l = cfg && cfg.load; if (!l) return null; const kinds = []; for (const m of l.mods) if (m) { const k = kinds.find(v => v.id === m.id && v.at === m.at); k ? k.n++ : kinds.push({ id: m.id, at: m.at, n: 1 }); }
   if (!kinds.length && !cfg.nbeacon && !l.at) return null; const q = at => at ? D().quality.find(v => v[1] === at)?.[0].toLowerCase() + ' ' : '';
-  return { kinds: kinds.slice(0, kinds.length > 3 ? 2 : 3), more: kinds.length > 3 ? kinds.length - 2 : 0, beacons: cfg.nbeacon, at: l.at, said: [l.at && q(l.at) + 'machine', ...kinds.map(v => `${v.n} ${q(v.at)}${D().modules[v.id].n.toLowerCase()}`), cfg.nbeacon && `${cfg.nbeacon} beacon${cfg.nbeacon > 1 ? 's' : ''}`].filter(Boolean).join(', ') };
+  return { kinds: kinds.slice(0, kinds.length > 3 ? 2 : 3), more: kinds.length > 3 ? kinds.length - 2 : 0, beacons: cfg.nbeacon, at: l.at, said: [l.at && q(l.at) + 'machine', ...kinds.map(v => `${v.n} ${q(v.at)}${D().modules[v.id].n.toLowerCase()}`), ...(D().beacons ? l.beacons.map(g => `${g.n} ${(beaconOf(D(), g.b).n || 'Beacon').toLowerCase()}${g.n > 1 ? 's' : ''}`) : [cfg.nbeacon && `${cfg.nbeacon} beacon${cfg.nbeacon > 1 ? 's' : ''}`])].filter(Boolean).join(', ') };
 }
 const drawBadges = b => b && [b.at > 0 && h('span', { class: 'grade' }, gem(b.at)), b.beacons > 0 && h('span', { class: 'ring' }, icon('beacon', 'Beacon'), String(b.beacons)), (b.kinds.length > 0) && h('span', { class: 'fitted' }, b.kinds.map(k => h('span', {}, b.kinds.length < 3 && k.n > 1 && String(k.n), icon(k.id, D().modules[k.id].n), gem(k.at))), b.more > 0 && '+' + b.more)];
 const machineFree = n => !recipe(D(), n.recipe).c.length;
@@ -67,7 +68,7 @@ export const limitText = n => { const R = results.nodes.get(n.id), v = !n.aim ? 
 export const setLimit = (id, v) => change(d => { const n = d.nodes.find(q => q.id === id), t = v === null ? null : v / (n.aim || machineFree(n) ? app.unit : 1); if (n.aim) n.rate = t; else n.limit = t; delete n.up; delete n.was; }, 'limit ' + id);
 /* Count these nodes' limits in machines (aim '') or as a rate: of `aim`, or of each one's first output when aim is null. Returns how many changed. */
 export function countIn(ids, aim) {
-  let n = 0; change(d => { const here = places(d); for (const v of d.nodes) if (ids.has(v.id) && !isSplitter(v) && !(aim === null && v.aim)) { const was = v.aim; countBy(v, nodeConfig(D(), v, here(v.in).s), aim === null ? recipe(D(), v.recipe).o[0][0] : aim); if (v.aim !== was) n++; } }); seal(); return n;
+  let n = 0; change(d => { const here = places(d); for (const v of d.nodes) if (ids.has(v.id) && !isSplitter(v) && !(aim === null && v.aim)) { const was = v.aim; countBy(v, nodeConfig(D(), v, here(v.in).s), aim === null ? recipe(D(), v.recipe).o[0]?.[0] || '' : aim); if (v.aim !== was) n++; } }); seal(); return n;
 }
 /* Switch the selected machines between the two, following the first. */
 export function flipCount(ids = picked.size ? deep(doc(), picked) : new Set()) { const first = doc().nodes.find(n => ids.has(n.id) && !isSplitter(n)); if (first) countIn(ids, first.aim ? '' : null); }
@@ -89,7 +90,7 @@ function build(kind, n, p, cfg) {
   const cell = (c, side, k, l) => { const tag = h('span', { class: 'amt' }), b = h('button', { class: 'port ' + side, 'data-side': side, 'data-key': c.key, tabindex: -1, type: 'button' }, c.item ? icon(c.item, itemName(c.item)) : h('span', { class: 'hole' }), tag); b.style.top = k * s.body / l.length + 'px'; b.style.height = s.body / l.length + 'px'; v.tags[side + c.key] = [b, tag]; return b; };
   v.count = h('div', { class: 'count' }); let mid;
   if (kind === 'outpost') { v.title = h('span', { class: 'name' }); mid = h('div', { class: 'mid' }, n.planet && pictureOf(n.planet), v.title, n.planet && (v.on = h('span', { class: 'on-planet' }))); }
-  else { const item = kind === 'splitter' ? 'splitter' : cfg && cfg.mid ? cfg.mid : recipe(D(), n.recipe).o[0][0], face = icon(item, (D().machines[item] || { n: itemName(item) }).n); face.classList.add('face'); v.face = item; v.badges = badges(cfg); mid = h('div', { class: 'mid' }, face, drawBadges(v.badges)); }
+  else { const item = kind === 'splitter' ? 'splitter' : cfg && cfg.mid ? cfg.mid : mainItem(recipe(D(), n.recipe)), face = icon(item, (D().machines[item] || { n: itemName(item) }).n); face.classList.add('face'); v.face = item; v.badges = badges(cfg); mid = h('div', { class: 'mid' }, face, drawBadges(v.badges)); }
   mid.style.cssText = `left:${p.ins.length ? CELL : 0}px;width:${s.mid}px;height:${s.body}px`; if (kind === 'node') { v.input = limitBox(n, v); v.how = h('button', { class: 'how', type: 'button', tabindex: -1, onclick: () => { if (!picked.has(n.id) || picked.size > 1) pick([n.id]); flipCount(new Set([n.id])); } }); v.unit = h('span', { class: 'unit' }); v.strip = h('div', { class: 'strip' }, v.how, v.input, v.unit); }
   v.el = h('div', { class: 'node ' + kind + (n.planet ? ' section ' + n.planet : ''), 'data-id': n.id, tabindex: 0, role: 'group' }, p.ins.map((c, k) => cell(c, 'in', k, p.ins)), mid, p.outs.map((c, k) => cell(c, 'out', k, p.outs)), v.count, v.strip);
   v.el.style.width = s.w + 'px'; v.el.style.height = s.h + 'px'; return v;
@@ -178,7 +179,7 @@ export function draw() {
     if (n.id[0] === 't') { drawNote(n); continue; } const kind = n.id[0] === 'g' ? 'outpost' : isSplitter(n) ? 'splitter' : 'node', R = results.nodes.get(n.id), cfg = R && R.cfg, p = cells(kind, n), sig = [app.mode, kind, n.planet, n.recipe, cfg && cfg.mid, JSON.stringify(badges(cfg)), ...p.ins.map(c => c.key + c.item), '>', ...p.outs.map(c => c.key + c.item)].join('|'); let v = views.get(n.id);
     if (!v || v.sig !== sig) { const nv = build(kind, n, p, cfg), had = v && v.el === document.activeElement; if (v) v.el.replaceWith(nv.el); else $('#nodes').append(nv.el); nv.sig = sig; views.set(n.id, v = nv); if (had) v.el.focus({ preventScroll: true }); }
     v.p = p; v.x = n.x; v.y = n.y; place(v); const name = nameOf(n.id), box = seen.boxes.get(n.id), free = kind === 'node' && machineFree(n), flag = box ? box.unsized ? box.unsized + ' without a size' : '' : R.problem && (kind === 'node' || n.id && R.ins.length) ? WHY[R.problem] : '', stray = kind === 'node' && (!R.cfg || !!ruledOut(D(), recipe(D(), n.recipe), planet)), shown = stray ? 'not here' : box ? power(box.kw) : kind === 'splitter' || free ? rate(R.crafts) : fmt(R.machines), under = kind === 'node' && R.cap !== null && !R.problem && (free ? R.crafts : R.machines) < R.cap * (1 - 1e-6), short = under && n.aim;
-    v.count.classList.toggle('stray', stray); v.count.textContent = stray ? shown : short && !free ? `${shown} of ${fmt(R.cap)}` : shown; const has = v.badges ? v.badges.said : ''; v.el.title = kind === 'outpost' ? name + ' (double-click to open)' : name + (has ? '\n' + has : ''); v.el.classList.toggle('flag', !!flag); if (v.title) v.title.textContent = name; if (v.on) { const on = planetName(n.planet); v.on.textContent = name.startsWith(on) ? '' : on; v.el.title = `${name}, on ${on} (double-click to open)`; }
+    v.count.classList.toggle('stray', stray); v.count.textContent = stray ? shown : short && !free ? `${shown} of ${fmt(R.cap)}` : shown; const has = [isPack(app.mode) && kind === 'node' && cfg && cfg.mid && D().machines[cfg.mid].n, v.badges && v.badges.said].filter(Boolean).join(', '); v.el.title = kind === 'outpost' ? name + ' (double-click to open)' : name + (has ? '\n' + has : ''); v.el.classList.toggle('flag', !!flag); if (v.title) v.title.textContent = name; if (v.on) { const on = planetName(n.planet); v.on.textContent = name.startsWith(on) ? '' : on; v.el.title = `${name}, on ${on} (double-click to open)`; }
     if (v.input) { v.input.placeholder = R.problem === 'needs-limit' ? 'how many?' : flag; v.input.classList.toggle('under', under); showUnit(n, v, free); if (document.activeElement !== v.input) v.input.value = limitText(n); }
     v.el.setAttribute('aria-label', `${name}, ${n.planet ? `on ${planetName(n.planet)}, ` : box ? 'outpost, ' : ''}${shown}${kind === 'node' && !free ? ' machines' : ''}${has ? ', ' + has : ''}${flag ? ', ' + flag : ''}${short ? `, held back from ${limitText(n)} ${itemName(n.aim).toLowerCase()} ${per()}` : ''}`);
     for (const [side, l] of [['in', p.ins], ['out', p.outs]]) for (const c of l) { const [b, tag] = v.tags[side + c.key], amount = c.open && c.amount > 0 ? rate(c.amount) : '', what = c.item ? itemName(c.item) : 'Nothing yet';
@@ -220,7 +221,7 @@ export const typeLimit = first => { const v = views.get([...picked][0]); if (!v 
 function newNode(d, r, x, y) {
   const { s } = placeAt(d, level()), o = { ...settings(app.mode), ...s, machine: {}, rowModule: {}, module: '', fallback: '', beacon: '', beaconN: 0, fuel: 'coal' }, best = off => configure(D(), { ...o, off }, r), wanted = preferred(D(), s, r, app.last);
   let c = best(app.mode === 'sa' ? lockedFor(s.planet) : {}) || best({}); if (wanted) c = configure(D(), { ...o, off: {}, machine: { [r.id]: wanted } }, r);
-  const n = { id: freshId(d.nodes), recipe: r.id, machine: (c && c.mid) || '', module: '', beacon: '', beaconN: 0, fuel: 'coal', limit: null, ...(app.count === 'rate' ? { aim: r.o[0][0], rate: null } : {}), x: snap(x), y: snap(y), in: level() }; d.nodes.push(n); return n;
+  const n = { id: freshId(d.nodes), recipe: r.id, machine: (c && c.mid) || '', module: '', beacon: '', beaconN: 0, fuel: 'coal', limit: null, ...(app.count === 'rate' && r.o.length ? { aim: r.o[0][0], rate: null } : {}), x: snap(x), y: snap(y), in: level() }; d.nodes.push(n); return n;
 }
 /* The real nodes behind one end of a link. For an outpost: those still open for this item, or else those it already crosses to. */
 function ends({ id, side, key, item }) {
