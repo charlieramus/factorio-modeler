@@ -39,7 +39,7 @@ Draw a factory on a canvas and see how many machines each step needs, what flows
 - **Splitters** (S) take up to two links in and two out, with input priority, output priority and a filter.
 - **Outposts** (G) turn a selection into one box. Double-click to go in, Esc to come out.
 - **Links** show how many belts they need, in red above one. Settings has the belt tier.
-- **Bend a link** by dragging its label. Double-click a waypoint to add another. Links can be curves, straight lines or right angles, for all of them in Settings or for one in its panel.
+- **Bend a link** by dragging its label. Double-click its line to add a waypoint there. Links can be curves, straight lines or right angles, for all of them in Settings or for one in its panel.
 - **Modules, beacons and quality** are set per machine, slot by slot, in its panel, which compares the result with nothing fitted. Shift+C copies a loadout, Shift+V pastes it onto the selection, and Apply to gives it to every machine that can take it.
 - **Stats** (I) is a sidebar for everything, one outpost or the selection: power, what is made and left over, what comes in, raw inputs, machines and what they cost in parts or raw items, and modules and beacons. Click a row to see which machines are behind it. Customize hides and reorders the sections.
 - **File** copies a share link, saves a file or a picture, and opens files. A link holds the whole factory, so nothing is uploaded. Links and files always open in a new tab.

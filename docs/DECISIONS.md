@@ -126,3 +126,9 @@ Source: the developer's release notes: [1.3.1 summary panel](https://store.steam
 - **Dark, right angles, per minute, stats open.** The computer's light or dark setting is ignored. Preferences from before version 3 get these once; the first script in `index.html` checks the same version number, so change both together.
 - **The stats lie over the canvas**, and a view is measured from their right edge. Opening them moves the drawing along, as it did when they were a column.
 - **Right-angle links without waypoints are placed together**, round machines and in lanes of their own, because the way each one goes depends on the rest. Links that share a port carry one item and may share a line. Where they go is worked out from the drawing each time and never saved.
+
+## 2026-12-23: Adding waypoints
+
+- **Double-clicking a link's line adds one there.** Labels are only for selecting and dragging, unlike in Satisfactory Modeler.
+- **The first add gives two**, one of them where the label already is, because a single point can only pull the link one way.
+- **Waypoints are kept in whole units**, not on the 10-unit grid, so one placed on a right-angle line does not put a small kink in it. They still move in steps of 10. Files and links keep their format.

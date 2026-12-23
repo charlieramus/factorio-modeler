@@ -2,9 +2,9 @@
 import { D, app, change, current, doc, itemName, level, saveSoon, seal, seeView, setLevel } from './store.js';
 import { autobuild, preferred } from './autobuild.js';
 import { CELL, MID, layout, size } from './layout.js';
-import { COLOURS, GRID, countBy, deep, drop, freshId, grab, group, newSplitter, ports, roundUp, setBends, slots, snap, survey, things, trail, ungroup } from './doc.js';
+import { BENDS, COLOURS, GRID, countBy, deep, drop, freshId, grab, group, newSplitter, ports, roundUp, setBends, slots, snap, survey, things, trail, ungroup } from './doc.js';
 import { configure, lockedFor } from './solver.js';
-import { trace } from './paths.js';
+import { nearest, roomy, trace } from './paths.js';
 import { route as wayRound } from './route.js';
 import { evaluate, isSplitter, limitFor, nodeConfig, recipe, settings } from './flow.js';
 import { $, fmt, h, parseLimit, per, power, rate } from './format.js';
@@ -103,8 +103,8 @@ function route(w) {
   const shape = [w.w.style || app.lines, a && portAt(a, 'out', w.w.fromKey), b && portAt(b, 'in', w.w.toKey), w.bends, a === b ? a.y + a.s.h : undefined], same = JSON.stringify(shape); if (w.shape === same) return; w.shape = same;
   show(w, trace(...shape));
 }
-function show(w, { d, mids, legs }) {
-  w.line.setAttribute('d', d); w.hit.setAttribute('d', d); w.mids = mids; w.legs = legs; w.tags.forEach((t, k) => { t.at = w.bends[k] || mids[0]; t.el.style.transform = `translate(${t.at[0]}px,${t.at[1]}px) translate(-50%,-50%)`; });
+function show(w, shape) {
+  const { d, mids } = shape; w.drawn = shape; w.line.setAttribute('d', d); w.hit.setAttribute('d', d); w.mids = mids; w.tags.forEach((t, k) => { t.at = w.bends[k] || mids[0]; t.el.style.transform = `translate(${t.at[0]}px,${t.at[1]}px) translate(-50%,-50%)`; });
 }
 /* Right-angle links without waypoints find their own way round the machines, so they are drawn together. While something is dragged, only `some` are. */
 const unbent = w => (w.w.style || app.lines) === 'angle' && !w.bends.length && w.w.from !== w.w.to && views.has(w.w.from) && views.has(w.w.to), MANY = 30; let routed = '';
@@ -120,15 +120,20 @@ function routeUnbent(some = null) {
 function labels(w) {
   const l = w.w, many = Math.max(1, w.bends.length), tier = D().belts[app.belt[app.mode]], belts = tier && l.rate > 0 && !D().items[l.item].f ? l.rate / tier[1] : 0, over = belts > 1 + 1e-6; while (w.tags.length > many) w.tags.pop().el.remove();
   while (w.tags.length < many) { const num = h('b'), belt = h('small'), el = h('div', { class: 'tag', 'data-link': l.key, 'data-k': w.tags.length }, icon(l.item, itemName(l.item)), num, belt); $('#tags').append(el); w.tags.push({ el, num, belt, at: null }); }
-  w.tags.forEach((t, k) => { t.num.textContent = rate(l.rate); t.belt.textContent = belts ? `${fmt(belts)} belt${belts === 1 ? '' : 's'}` : ''; t.belt.classList.toggle('over', over); t.el.title = itemName(l.item) + (over ? `, more than one ${tier[0].toLowerCase()}` : '') + (w.bends.length ? '' : ' (drag to bend)'); t.el.classList.toggle('first', l.first); t.el.classList.toggle('on', l.key === picturedLink); t.el.classList.toggle('held', l.key === picturedLink && k === picturedBend && w.bends.length > 0); });
+  w.tags.forEach((t, k) => { t.num.textContent = rate(l.rate); t.belt.textContent = belts ? `${fmt(belts)} belt${belts === 1 ? '' : 's'}` : ''; t.belt.classList.toggle('over', over); t.el.title = itemName(l.item) + (over ? `, more than one ${tier[0].toLowerCase()}` : '') + (w.bends.length ? '' : ' (drag to bend the link)'); t.el.classList.toggle('first', l.first); t.el.classList.toggle('on', l.key === picturedLink); t.el.classList.toggle('held', l.key === picturedLink && k === picturedBend && w.bends.length > 0); });
 }
 /* ---- waypoints ---- */
 const pictured = () => picturedLink ? wires.get(picturedLink) : null, setPath = (w, list, tag = null) => change(d => setBends(d, w.w.ids, level(), list), tag);
-/* Put a waypoint in the middle of a leg: the one after waypoint `after`, else the longest. Without waypoints that anchors the label where it is. */
-export function addBend(after = null) {
-  const w = pictured(); if (!w) return; const skip = w.bends.length && !w.w.from ? 1 : 0, long = l => l.reduce((s, p, i) => i ? s + Math.hypot(p[0] - l[i - 1][0], p[1] - l[i - 1][1]) : 0, 0);   // a link from outside has no leg before its first waypoint
-  const leg = after === null ? w.legs.reduce((best, l, i) => long(l) > long(w.legs[best]) + 1 ? i : best, 0) : Math.min(w.mids.length - 1, after + 1 - skip), k = w.bends.length ? leg + skip : 0, at = w.mids[Math.min(leg, w.mids.length - 1)].map(snap); if (w.bends.some(p => p[0] === at[0] && p[1] === at[1])) at[1] += GRID * 4;
-  setPath(w, [...w.bends.slice(0, k), at, ...w.bends.slice(k)]); seal(); pick([], picturedLink, k);
+/* Add a waypoint to the open link: where it passes nearest to `spot`, or, from the menu, where one more label has the most room. A link without any gets two,
+   the first of them where its label is, so that the link can be shaped at once. */
+export function addBend(spot = null) {
+  const w = pictured(); if (!w) return; if (w.bends.length > BENDS - 2) return say('This link has as many waypoints as it can hold.');
+  const none = !w.bends.length, had = none ? [w.tags[0].at.map(Math.round)] : w.bends, wide = Math.max(...w.tags.map(t => t.el.offsetWidth)) + 8, off = at => had.every(p => Math.abs(p[0] - at[0]) >= wide || Math.abs(p[1] - at[1]) >= 28);
+  const bare = at => off(at) && ![...views.values()].some(v => v.kind !== 'note' && at[0] + wide / 2 > v.x && at[0] - wide / 2 < v.x + v.s.w && at[1] + 12 > v.y && at[1] - 12 < v.y + v.s.h);
+  const q = spot ? nearest(w.drawn, spot) : roomy(w.drawn, had, bare) || roomy(w.drawn, had, off); let at, k;
+  if (q) { at = q.at.map(Math.round); k = none ? +(q.far >= nearest(w.drawn, had[0]).far) : q.leg + (w.w.from ? 0 : 1); }   // a link from outside has no leg before its first waypoint
+  else { const i = picturedBend ?? had.length - 1; at = had[i].slice(); while (!off(at)) at[1] += GRID * 2; k = i + 1; }   // too short for two labels, so beside it
+  setPath(w, [...had.slice(0, k), at, ...had.slice(k)]); seal(); pick([], picturedLink, k);
 }
 export function dropBend(k = picturedBend) { const w = pictured(); if (!w || k === null) return; setPath(w, w.bends.filter((_, i) => i !== k)); seal(); pick([], picturedLink); }
 export const resetPath = () => { const w = pictured(); if (!w) return; setPath(w, []); seal(); pick([], picturedLink); };
@@ -304,7 +309,7 @@ stage.addEventListener('pointermove', e => {
   if (!act.moved) { act.moved = true; stage.classList.add(act.kind); if (act.kind === 'move') { const has = i => act.at.has(i); act.along = whole(has).map(w => [w, w.bends]); act.carried = inside(has).filter(w => !w.bends.length); const slid = new Set(inside(has)), part = [...wires.values()].filter(w => (has(w.w.from) || has(w.w.to)) && !slid.has(w)); act.free = part.filter(unbent); act.wires = part.filter(w => !unbent(w)); } if (act.kind === 'bend') stage.setPointerCapture(e.pointerId); if (act.kind === 'link') for (const [id, v] of views) for (const c of takes(v, id, act.from)) v.tags[(act.from.side === 'out' ? 'in' : 'out') + c.key][0].classList.add('fits'); }
   if (act.kind === 'pan') moveView({ x: act.x + dx, y: act.y + dy });
   else if (act.kind === 'move') { for (const [i, [x, y]] of act.at) { const v = views.get(i); v.x = snap(x + dx / k); v.y = snap(y + dy / k); place(v); } const X = snap(dx / k), Y = snap(dy / k); act.along.forEach(([w, was]) => { w.bends = by(was, X, Y); shift(w, X, Y); }); act.carried.forEach(w => shift(w, X, Y)); act.wires.forEach(route); if (act.free.length) routeUnbent(act.free); }
-  else if (act.kind === 'bend') { const w = wires.get(act.key), p = [snap(act.from[0] + dx / k), snap(act.from[1] + dy / k)]; w.bends = w.bends.length ? w.bends.map((q, j) => j === act.k ? p : q) : [p]; route(w); }
+  else if (act.kind === 'bend') { const w = wires.get(act.key), p = [Math.round(act.from[0]) + snap(dx / k), Math.round(act.from[1]) + snap(dy / k)]; w.bends = w.bends.length ? w.bends.map((q, j) => j === act.k ? p : q) : [p]; route(w); }
   else if (act.kind === 'size') { const v = views.get(act.node); v.s = { w: Math.max(60, snap(act.was.w + dx / k)), h: Math.max(30, snap(act.was.h + dy / k)) }; v.el.style.width = v.s.w + 'px'; v.el.style.height = v.s.h + 'px'; }
   else if (act.kind === 'link') { const v = views.get(act.from.id), p = portAt(v, act.from.side, act.from.key), [x, y] = toWorld(e.clientX, e.clientY); draft.setAttribute('d', (act.from.side === 'out' ? trace(app.lines, p, [x, y]) : trace(app.lines, [x, y], p)).d); }
   else { const b = stage.getBoundingClientRect(); band.hidden = false; band.style.cssText = `left:${Math.min(act.cx, e.clientX) - b.left}px;top:${Math.min(act.cy, e.clientY) - b.top}px;width:${Math.abs(dx)}px;height:${Math.abs(dy)}px`;
@@ -323,7 +328,7 @@ function finish(e) {
 /* The right button draws a box, so its menu stays away, except on text that was clicked and not dragged from. */
 addEventListener('contextmenu', e => { if (boxed || (stage.contains(e.target) && !e.target.closest('.limit, .writing textarea'))) e.preventDefault(); boxed = false; });
 stage.addEventListener('pointerup', finish); stage.addEventListener('pointercancel', finish);
-stage.addEventListener('dblclick', e => { const tag = e.target.closest('.tag'); if (tag) return addBend(picturedBend); const box = e.target.closest('.node.outpost'); const note = e.target.closest('.node.note'); if (note) writeNote(note.dataset.id); else if (box && !e.target.closest('.port')) enter(box.dataset.id); else if (!e.target.closest('.node, [data-link], #empty button, #crumbs')) addAt(e.clientX, e.clientY); });
+stage.addEventListener('dblclick', e => { if (e.target.closest('.tag')) return; const wire = e.target.closest('[data-link]'); if (wire) { pick([], wire.dataset.link); return addBend(toWorld(e.clientX, e.clientY)); } const box = e.target.closest('.node.outpost'); const note = e.target.closest('.node.note'); if (note) writeNote(note.dataset.id); else if (box && !e.target.closest('.port')) enter(box.dataset.id); else if (!e.target.closest('.node, #empty button, #crumbs')) addAt(e.clientX, e.clientY); });
 stage.addEventListener('wheel', e => { e.preventDefault(); if (pickerOpen()) closePicker(false); zoom(Math.exp(-Math.max(-120, Math.min(120, e.deltaY * (e.deltaMode ? 30 : 1))) * 0.0016), e.clientX, e.clientY); }, { passive: false });
 stage.addEventListener('pointerleave', () => { if (!act) mouse = null; });
 stage.addEventListener('click', e => { if (e.detail === 0) { const p = portOf(e.target); if (p) { const b = e.target.closest('.port').getBoundingClientRect(), [px, py] = portAt(views.get(p.id), p.side, p.key); addFrom({ ...p, tidy: true }, b.right, b.top, px + (p.side === 'out' ? 110 : -110), py); } } });   // keyboard press on an icon

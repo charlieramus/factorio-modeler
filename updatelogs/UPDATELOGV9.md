@@ -92,7 +92,17 @@ label adds nothing, use the menu button, then drag two waypoints apart, undo and
 
 ## Stage 2 Report
 
-_Pending._
+Done. Double-clicking a link's line adds a waypoint there; double-clicking a label adds nothing.
+
+- **Finding the spot:** `nearest()` in `src/paths.js` gives the closest point on the drawn link and the leg it is on, so the order is right in every style. `addBend()` in `src/canvas.js` uses it for the double-click.
+- **A link without waypoints gets two**, one where its label was. In the browser the label moved by at most 0.5 px and the new one was within 0.7 px of the click.
+- **"Add waypoint" in the link's menu** uses `roomy()`: the point on the link farthest from its other labels and its ends, clear of machines if possible. A link too short for two labels gets the new one just below. The labels never overlapped, on a long and a short link, once and twice each, in all three styles. A double-click goes exactly where you click, so close to a label the two can overlap until one is dragged.
+- **One undo each**, and the new waypoint is selected and can be dragged at once.
+- **Whole units, not the 10-unit grid.** Machine icons sit at heights such as 17 or 34, so a waypoint on a straight run was rounded off it when the factory was opened again, leaving a small kink. `clean()` in `src/doc.js` now keeps whole numbers, and dragging still moves in steps of 10. Waypoints saved before are already multiples of 10, so nothing old changes and share links keep their formats.
+- **Thin links are easier to hit** when zoomed out: the clickable strip stays 14 px wide on screen.
+- The link's menu, "?" sheet, README and `docs/DECISIONS.md` say the same.
+
+Verify: `npm test` passes, with new checks in `tests/paths.test.js` that a new waypoint lands on the right leg in every style, that room is found for its label, and that a straight run gets no kink. `npm run build` and `npm run offline` pass. In the browser: all three styles, a machine linked to itself, a link leaving an outpost seen from both sides, dragging two waypoints apart, undo, redo and a reload that drew the same path. Pointer events were sent by script, not by a real mouse. Screenshots: `docs/screenshots/v9-s2-*.png`.
 
 ---
 

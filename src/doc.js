@@ -7,7 +7,7 @@ import { STYLES } from './paths.js';
 import { readLoad } from './loadout.js';
 
 export const GRID = 10, NAME = 60, COLOURS = 6;
-const NOTE = 2000, BENDS = 50;
+const NOTE = 2000; export const BENDS = 50;
 export const snap = v => Math.round(v / GRID) * GRID;
 const num = (v, lo, hi, or) => typeof v === 'number' && Number.isFinite(v) ? Math.min(hi, Math.max(lo, v)) : or;
 const list = v => Array.isArray(v) ? v : [];
@@ -58,7 +58,7 @@ export function clean(D, mode, raw) {
   /* An outpost inside itself, or inside one that is not there, moves to the top. */
   const box = new Map(outposts.map(g => [g.id, g])); for (const v of [...outposts, ...nodes, ...notes]) if (!box.has(v.in)) v.in = '';
   for (const g of outposts) { const seen = new Set([g.id]); for (let p = g; p.in; p = box.get(p.in)) { if (seen.has(p.in)) { p.in = ''; break; } seen.add(p.in); } }
-  const paths = v => { const o = object(v), out = {}; for (const at of ['', ...box.keys()]) if (Object.hasOwn(o, at)) out[at] = list(o[at]).slice(0, BENDS).filter(p => Array.isArray(p) && [0, 1].every(k => Number.isFinite(p[k]))).map(p => [0, 1].map(k => snap(num(p[k], -1e6, 1e6, 0)))); return out; };
+  const paths = v => { const o = object(v), out = {}; for (const at of ['', ...box.keys()]) if (Object.hasOwn(o, at)) out[at] = list(o[at]).slice(0, BENDS).filter(p => Array.isArray(p) && [0, 1].every(k => Number.isFinite(p[k]))).map(p => [0, 1].map(k => Math.round(num(p[k], -1e6, 1e6, 0)))); return out; };
   const research = {}; for (const k in D.research) { const v = num(object(s.research)[k], 0, 1000, 0); if (v) research[k] = v; }
   const known = { mode, planet: pickKey(D.planets, s.planet) || std.planet, moduleQ: num(s.moduleQ, 0, top, 0), machineQ: num(s.machineQ, 0, top, 0), beaconQ: num(s.beaconQ, 0, top, 0), beaconModQ: num(s.beaconModQ, 0, top, 0), mining: num(s.mining, 0, 1e5, 0), yield: num(s.yield, 1, 1e6, 100), research };
   for (const n of nodes) if (!isSplitter(n)) readLoad(D, n, had.get(n), known);
@@ -143,6 +143,6 @@ export function drop(d, set, dx, dy, at) {
   for (const [name, prefix] of [['outposts', 'g'], ['nodes', 'n'], ['notes', 't']]) for (const v of set[name]) { const id = freshId(d[name], prefix); ids.set(v.id, id); d[name].push({ ...structuredClone(v), id }); }
   for (const v of things(set)) { const c = things(d).find(z => z.id === ids.get(v.id)); if (top.has(v.id)) { c.in = at; c.x = snap(v.x + dx); c.y = snap(v.y + dy); } else c.in = ids.get(v.in); }
   const home = (things(set).find(v => top.has(v.id)) || {}).in;
-  for (const l of set.links) { const bends = {}; for (const k in l.bends) if (k === home) bends[at] = l.bends[k].map(([x, y]) => [snap(x + dx), snap(y + dy)]); else if (ids.has(k)) bends[ids.get(k)] = l.bends[k].map(p => p.slice()); d.links.push({ ...l, from: ids.get(l.from), to: ids.get(l.to), bends }); }
+  for (const l of set.links) { const bends = {}; for (const k in l.bends) if (k === home) bends[at] = l.bends[k].map(([x, y]) => [x + snap(dx), y + snap(dy)]); else if (ids.has(k)) bends[ids.get(k)] = l.bends[k].map(p => p.slice()); d.links.push({ ...l, from: ids.get(l.from), to: ids.get(l.to), bends }); }
   return set.top.map(i => ids.get(i)).filter(Boolean);
 }
