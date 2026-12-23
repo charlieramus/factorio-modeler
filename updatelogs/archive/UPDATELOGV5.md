@@ -166,7 +166,26 @@ give no errors. Report the problems found in three real blueprints, each checked
 
 ## Stage 4 Report
 
-_Pending._
+**`src/check.js` finds placement mistakes**, with no page code. It has the seven rules asked for as nine names: recipes and modules are separate, and "no poles at all" is said once on its own. Each problem is an error, or worth a look when what was left out of the blueprint could explain it.
+
+**`src/problems.js` lists them in the sidebar**, grouped by rule with counts. Clicking one selects its buildings and zooms to them, and a building's panel says what is wrong with it. On the build an error has a solid outline and a triangle with "!", and the rest a dashed outline and a disc with "?". A tick hides the marks. The sidebar always lists what was not checked.
+
+**Tests** (`tests/check.test.js`, 296 checks): every rule has layouts that catch the mistake and layouts that stay quiet, nearly all facing four ways, and the test fails if a rule lacks either. A generated layout of 4,500 correct buildings gives no errors, and takes about 40 ms to check.
+
+**Real blueprints:** of 576 public ones, 573 give no errors. The other 3 have 6 between them, all solar panels outside every pole's area. Working out the distances by hand agrees: the panels are 0 to 1 tile short, so those blueprints do have the mistake.
+
+**Three checked by eye:**
+1. *Diagonal 4-way Intersection*, 693 buildings: 4 errors, solar panels one tile outside the nearest substation. Right.
+2. *2 express belt Balanced*, 60 buildings: 8 worth a look, inserters that take from an empty strip two tiles wide. It is a train station saved without its track, so nothing is wrong. These were errors at first, and led to the rule about gaps.
+3. *Whirlpool 2.0*, 4,005 buildings: 2 worth a look, medium poles standing alone. Right, no copper wire leads to them. They may be there on purpose: one of them only carries circuit wires.
+
+**Not tried:** a 2.x factory made by a player. The public strings are all 1.1 and mostly rails, so most rules have only met made-up mistakes.
+
+**Speed with many marks:** 1,495 marked buildings out of about 4,500 still give a median of 16.6 ms a frame, but when zoomed out at least one frame in twenty takes twice that. Clicking a problem takes 10 ms.
+
+**Pole areas and quality**, noted in stage 3 as from memory, are now confirmed on the wiki. No code from FBE was used, so there is no notice to add.
+
+`npm test` passes, all 33 runs in 17.7 s. `npm run build` and `npm run offline` pass. /browse shows no console errors in both themes and a narrow window. Nothing was deployed.
 
 ---
 

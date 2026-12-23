@@ -5,6 +5,7 @@ import { light, lit, picked, results, roundAll, say, setInset } from './canvas.j
 import { $, fmt, h, per, power, rate } from './format.js';
 import { gem, icon } from './icons.js';
 import { buildSections, summary } from './buildside.js';
+import { problemSection } from './problems.js';
 import { costOf, stats } from './stats.js';
 import { addUp, rawDrawn, rawItems, stillNeeded, workBack } from './raw.js';
 
@@ -94,7 +95,7 @@ export function showSide() {
   clearTimeout(timer); waiting.clear();
   const open = sideOpen(), build = building(), d = doc(), R = results; side.hidden = !open; side.setAttribute('aria-label', build ? 'Build' : 'Stats'); setInset(open && !narrow.matches ? side.offsetLeft + side.offsetWidth : 0); opener.hidden = open || (!build && !d.nodes.length); opener.title = `Open the ${build ? 'build' : 'stats'} (I)`;
   if (!opener.hidden) { let l; if (build) l = summary(); else { const t = stats(D(), d, R); l = ['▸ Stats', `${fmt(t.count)} machine${t.count === 1 ? '' : 's'}, ${power(t.kw)}`]; } opener.replaceChildren(h('span', {}, l[0]), h('b', {}, l[1])); } if (!open) return side.replaceChildren();
-  if (build) return put(h('div', { class: 'top' }, h('h2', {}, 'Build'), closer('the build')), buildSections());
+  if (build) return put(h('div', { class: 'top' }, h('h2', {}, 'Build'), closer('the build')), buildSections(problemSection(showSide, () => { if (narrow.matches) { over = false; setApp({}); } })));
   const ids = scoped(), t = stats(D(), d, R, ids), scope = app.scope === 'here' && !level() ? 'all' : app.scope, shown = app.parts.filter(k => !app.hide[k]);
   const body = !t.nodes ? [why(scope === 'picked' ? 'Select some machines to see their numbers.' : 'Nothing here yet.')] : [t.unsized > 0 && h('p', { class: 'warn' }, `${t.unsized} here ${t.unsized > 1 ? 'have' : 'has'} no size yet and count${t.unsized > 1 ? '' : 's'} as nothing. Type a number under a machine to set how many.`),
     ...shown.map(k => section(k, t, ids, { all: '', here: ', this outpost', picked: ', selection' }[scope])), !shown.length && why('Every section is hidden. Customize brings them back.')];

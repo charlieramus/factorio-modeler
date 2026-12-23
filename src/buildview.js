@@ -1,7 +1,8 @@
 /* Draws the open build on one canvas, and handles looking around it. Nothing here changes a build. */
 import { DATA, OUT, app, building, current, doc, saveLater, seeView } from './store.js';
 import { bounds } from './builddoc.js';
-import { faceOf, nameOf, recipeOf, seen } from './buildside.js';
+import { poleReach } from './check.js';
+import { faceOf, nameOf, problems, recipeOf, seen } from './buildside.js';
 import { inset, say, stageBox } from './canvas.js';
 import { paintIcon, sheetReady } from './icons.js';
 import { $, h } from './format.js';
@@ -63,13 +64,11 @@ function paint(c, s, { x, y, t, w, h: high, dpr = 1, lines = true, marks = null 
     if (t >= 26) for (const { v } of hands) face(faceOf(v.name), nameOf(v.name), X(v.x), Y(v.y), t * 0.62);
   } else for (const { v } of hands) { c.fillStyle = ink('b-hand'); c.fillRect(X(v.box[0]), Y(v.box[1]), t, t); }
   const area = (list, k) => { c.fillStyle = c.strokeStyle = ink(k); c.lineWidth = 1.5; for (const [p, q, z, o] of list) { c.globalAlpha = 0.13; c.fillRect(X(p), Y(q), (z - p) * t, (o - q) * t); c.globalAlpha = 0.8; c.strokeRect(X(p), Y(q), (z - p) * t, (o - q) * t); } c.globalAlpha = 1; };
-  if (app.over.poles) area(s.list.filter(v => v.b && v.b.t === 'electric-pole').map(v => { const a = v.b.area + levelOf(v.q); return [v.x - a, v.y - a, v.x + a, v.y + a]; }), 'b-power');
+  if (app.over.poles) area(s.list.filter(v => v.b && v.b.t === 'electric-pole').map(v => { const a = poleReach(DATA, v).area; return [v.x - a, v.y - a, v.x + a, v.y + a]; }), 'b-power');
   if (app.over.beacons) area(s.list.filter(v => v.b && v.b.t === 'beacon').map(v => { const a = v.b.area; return [v.box[0] - a, v.box[1] - a, v.box[2] + a, v.box[3] + a]; }), 'sel');
   if (app.over.pipes && t >= 5) { c.fillStyle = ink('first'); c.strokeStyle = ink('ground'); c.lineWidth = 1; c.beginPath(); for (const { v } of some) for (const e of pipeEnds(v)) { const [dx, dy] = turn([0, -1], e.d), cx = e.x + dx * 0.5, cy = e.y + dy * 0.5, s = e.f === 'in' ? -1 : 1, z = 0.24; if (e.f === 'both') { c.rect(X(cx) - z * 0.7 * t, Y(cy) - z * 0.7 * t, z * 1.4 * t, z * 1.4 * t); continue; } c.moveTo(X(cx + dx * z * s), Y(cy + dy * z * s)); c.lineTo(X(cx - dx * z * s + dy * z), Y(cy - dy * z * s + dx * z)); c.lineTo(X(cx - dx * z * s - dy * z), Y(cy - dy * z * s - dx * z)); c.closePath(); } c.fill(); c.stroke(); }
   if (marks) marks(c, X, Y, t);
 }
-/* Pole areas grow with quality, by one tile to each side for a level. From the wiki: a legendary medium pole covers 17 by 17 where a normal one covers 7 by 7. */
-const LEVELS = new Map(DATA.sa.quality.map(([n, at]) => [n.toLowerCase(), at])); export const levelOf = q => LEVELS.get(q) || 0;
 /* Where a building joins pipes, on the ground, as { x, y, d, f }. Not for mirrored ones, whose ends we cannot place yet, and only the ends its recipe uses where the others go away. */
 export function pipeEnds(v) {
   if (!v.b || !v.b.pipes || v.e.mirror) return []; const uses = v.b.po ? recipeOf(v.recipe).fluids : null;
@@ -77,22 +76,34 @@ export function pipeEnds(v) {
 }
 
 /* ---- the open build ---- */
-let chosen = null, asked = false; const hears = []; export const onChoose = f => hears.push(f);
+let chosen = null, group = [], asked = false; const hears = []; export const onChoose = f => hears.push(f);
 /* The selected building, or null. */
 export const picked = () => chosen && building() && chosen.doc === doc() ? seen().list.find(v => v.i === chosen.i) || null : null;
-export function choose(v) { chosen = v ? { doc: doc(), i: v.i } : null; ask(); hears.forEach(f => f()); }
+/* Select a building. `all` are the ones outlined with it, such as the others in a problem. */
+export function choose(v, all = v ? [v] : []) { chosen = v ? { doc: doc(), i: v.i } : null; group = all; ask(); hears.forEach(f => f()); }
+export const flagged = () => picked() ? group : [];
+/* What to mark: each building with a problem once, by the worst it has. */
+const worst = new WeakMap(); function marked() { const l = problems(); let m = worst.get(l); if (!m) { m = new Map(); for (const p of l) for (const v of p.of) if (m.get(v) !== 'error') m.set(v, p.level); worst.set(l, m); } return m; }
+/* An error has a solid outline and a triangle with "!", something worth a look a dashed one and a disc with "?", so that neither the colour nor the sign is needed to tell them apart. */
+function signs(c, X, Y, t, w, high) {
+  const s = Math.max(7, Math.min(18, t * 0.62)), by = { look: [], error: [] }; for (const [v, k] of marked()) if (X(v.box[2]) > -s && X(v.box[0]) < w + s && Y(v.box[3]) > -s && Y(v.box[1]) < high + s) by[k].push(v);
+  c.font = `700 ${s * 0.72}px Verdana,sans-serif`; c.textAlign = 'center'; c.textBaseline = 'middle';
+  for (const k in by) { const l = by[k]; if (!l.length) continue; c.fillStyle = c.strokeStyle = ink(k === 'error' ? 'warn' : 'first'); c.lineWidth = 2; if (t >= 7) { c.setLineDash(k === 'look' ? [4, 3] : []); c.beginPath(); for (const v of l) c.rect(X(v.box[0]) + 1, Y(v.box[1]) + 1, (v.box[2] - v.box[0]) * t - 2, (v.box[3] - v.box[1]) * t - 2); c.stroke(); c.setLineDash([]); }
+    const at = l.map(v => [X(v.box[2]) - s * 0.2, Y(v.box[1]) + s * 0.2]); c.beginPath(); for (const [x, y] of at) if (k === 'look') { c.moveTo(x + s / 2, y); c.arc(x, y, s / 2, 0, 7); } else { c.moveTo(x, y - s * 0.62); c.lineTo(x + s * 0.68, y + s * 0.5); c.lineTo(x - s * 0.68, y + s * 0.5); c.closePath(); }
+    c.strokeStyle = ink('ground'); c.stroke(); c.fill(); if (s >= 11) { c.fillStyle = ink('ground'); for (const [x, y] of at) c.fillText(k === 'look' ? '?' : '!', x, y + s * (k === 'look' ? 0.04 : 0.08)); } }
+}
 export function ask() { if (!asked && building()) { asked = true; requestAnimationFrame(show); } }
 function show() {
   asked = false; if (!building()) return; const w = site.clientWidth, high = site.clientHeight, dpr = devicePixelRatio || 1, v = seeView(); if (!w || !high) return;
   if (ground.width !== Math.round(w * dpr) || ground.height !== Math.round(high * dpr)) { ground.width = Math.round(w * dpr); ground.height = Math.round(high * dpr); }
-  PEN.setTransform(dpr, 0, 0, dpr, 0, 0); const p = picked(); paint(PEN, seen(), { x: v.x + inset, y: v.y, t: TILE * v.k, w, h: high, dpr, marks: (c, X, Y, t) => { if (!p) return; const [a, b, z, o] = p.box; for (const [k, wide] of [['ground', 6], ['sel', 3]]) { c.strokeStyle = ink(k); c.lineWidth = wide; c.strokeRect(X(a) - 2, Y(b) - 2, (z - a) * t + 4, (o - b) * t + 4); } } });
+  PEN.setTransform(dpr, 0, 0, dpr, 0, 0); const p = picked(); paint(PEN, seen(), { x: v.x + inset, y: v.y, t: TILE * v.k, w, h: high, dpr, marks: (c, X, Y, t) => { if (p) for (const { box: [a, b, z, o] } of group) for (const [k, wide] of [['ground', 6], ['sel', 3]]) { c.strokeStyle = ink(k); c.lineWidth = wide; c.strokeRect(X(a) - 2, Y(b) - 2, (z - a) * t + 4, (o - b) * t + 4); } if (app.over.marks) signs(c, X, Y, t, w, high); } });
 }
-let shown = null; export function drawBuild() { if (shown !== current()) { shown = current(); chosen = null; hover.hidden = true; } ask(); }
+let shown = null; export function drawBuild() { if (shown !== current()) { shown = current(); chosen = null; group = []; hover.hidden = true; } ask(); }
 const look = o => { Object.assign(seeView(), o); hover.hidden = true; ask(); saveLater(); };
 export function zoomBuild(by, cx, cy) { const b = stageBox(); look(zoomed(seeView(), by, cx === undefined ? b.width / 2 : cx - b.left, cy === undefined ? b.height / 2 : cy - b.top, OUT.build)); }
 export const panBuild = (dx, dy) => { const v = seeView(); look({ x: v.x + dx, y: v.y + dy }); };
-/* Show these buildings, or all of them. */
-export function fitBuild(list = seen().list) { const b = stageBox(); if (!list.length) return look({ x: b.width / 2, y: b.height / 2, k: 1 }); const wide = b.width - (picked() && b.width > 700 ? 316 : 0); look(fitted(bounds(list).map(v => v * TILE), wide, b.height - (picked() && innerWidth <= 640 ? innerHeight * 0.42 + 8 : 0), OUT.build)); }
+/* Show these buildings, or all of them, with some tiles to spare around them. */
+export function fitBuild(list = seen().list, spare = 0) { const b = stageBox(); if (!list.length) return look({ x: b.width / 2, y: b.height / 2, k: 1 }); const wide = b.width - (picked() && b.width > 700 ? 316 : 0); look(fitted(bounds(list).map((v, k) => (v + (k < 2 ? -spare : spare)) * TILE), wide, b.height - (picked() && innerWidth <= 640 ? innerHeight * 0.42 + 8 : 0), OUT.build)); }
 /* Where a building is on screen, so the panel can keep out of its way. */
 export const boxOf = v => { const s = seeView(), b = stageBox(), t = TILE * s.k; return new DOMRect(b.left + s.x + v.box[0] * t, b.top + s.y + v.box[1] * t, (v.box[2] - v.box[0]) * t, (v.box[3] - v.box[1]) * t); };
 

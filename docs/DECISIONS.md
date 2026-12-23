@@ -151,3 +151,15 @@ Source: the developer's release notes: [1.3.1 summary panel](https://store.steam
 - **The share picture and the README's picture use text tiles** until the artwork is decided.
 - **Paths in the build are relative**, so the site works from any folder.
 - **Mod packs:** suggestions are collected with an issue form on GitHub and not mentioned in the app.
+
+## 2026-12-23: Checking a build
+
+- **A false alarm is worse than a missed mistake.** A rule that cannot be sure stays quiet, and the sidebar always lists what was not checked.
+- **Error or worth a look.** An error is wrong whatever surrounds the blueprint. Worth a look may be explained by what was left out: an inserter or an underground at the edge, separate pole networks, a machine with no recipe.
+- **A gap two tiles wide that runs out of the blueprint counts as an edge**, because train stations are often saved without their track. Without this, 34 inserters in 4 public station blueprints were called errors.
+- **Overlaps** use the game's own collision boxes and layers. Rails are left out: the game lets them cross each other, gates and signals, as `core/PositionGrid.ts` in Factorio Blueprint Editor lists, and a curve's exact ground is not in our data. No FBE code was used.
+- **Pole networks** follow the copper wires in the blueprint. With none, poles in reach count as joined, by the smaller of the two reaches. The half tile added to that reach keeps large poles from false alarms.
+- **Quality on poles** adds one tile to each side of the area and two to the wire for each level ([wiki](https://wiki.factorio.com/Quality)).
+- **No power check** on space platforms, which need no poles, or when an unknown building may be a pole.
+- **A recipe or module is refused only if both games refuse it.** A build does not say which game it is for.
+- **Marks differ by shape:** a solid outline and a triangle with "!" for errors, a dashed one and a disc with "?" for the rest. They are not in the saved picture.

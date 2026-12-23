@@ -17,8 +17,11 @@ Draw a factory on a canvas and see how many machines each step needs, what flows
 - `src/autobuild.js`, `src/build.js`, `src/layout.js`: turning a plan into machines on the canvas, its dialog, and where everything goes
 - `src/doc.js`: the rules for a factory document: checking, outposts, copying, rounding
 - `src/data/`: generated data, for each game one file of recipes and one of building sizes and reaches (`layout-*.json`)
-- `src/blueprint.js`, `src/tiles.js`: reading and writing Factorio blueprint strings, and where a building stands. Not in the app yet. `node tools/read_blueprint.js file.txt` lists what a string holds
-- `src/trace.js`: follows the belts of a blueprint, lane by lane, with no page code. Not in the app yet
+- `src/blueprint.js`, `src/builddoc.js`, `src/tiles.js`: reading and writing Factorio blueprint strings, a build as the app keeps it, and where a building stands, with no page code. `node tools/read_blueprint.js file.txt` lists what a string holds
+- `src/check.js`, `src/problems.js`: finding placement mistakes in a build, with no page code, and the list of them in the sidebar
+- `src/trace.js`: follows the belts of a blueprint, lane by lane, with no page code. So far the app uses it only to pair undergrounds
+- `src/open.js`, `src/buildview.js`, `src/buildside.js`: opening a blueprint, drawing it, and what the sidebar and panel say about it
+- `src/view.js`: zooming and fitting, the same for plans and builds, with no page code
 - `src/store.js`, `src/tabs.js`: the open factories, with undo, redo and saving in the browser, and the tab strip and File menu
 - `src/share.js`, `src/picture.js`: files, share links and the PNG
 - `src/canvas.js`, `src/picker.js`, `src/panel.js`: the canvas, the recipe picker, and the selection panel with Settings
@@ -48,6 +51,14 @@ Draw a factory on a canvas and see how many machines each step needs, what flows
 - **File** copies a share link, saves a file or a picture, and opens files. A link holds the whole factory, so nothing is uploaded. Links and files always open in a new tab.
 - **Point at** anything in the menu bar to read what it does. Press **?** for every shortcut, and for who made this.
 - **Drag** pans, **scroll** zooms, **right-drag** or **Shift-drag** selects several. Ctrl+C, X, V, D, A, Z and Y do what you expect; F fits everything on screen; arrow keys move the selection.
+
+## Looking at a blueprint
+
+This is the first part of Freebuild. A build can be looked at and checked, but not changed yet.
+
+- **Paste a blueprint string** anywhere (Ctrl+V), or use File. It opens in a tab of its own. A book asks which blueprint to open.
+- **Click a building** for its recipe, modules, direction and position. Ticks in the sidebar show the areas of poles and beacons and where pipes connect.
+- **Problems** lists placement mistakes: overlaps, undergrounds without a partner, inserters with nothing to take from or put into, buildings without power, separate pole networks, and recipes or modules a building does not allow. Click one to go to it. A triangle is an error; a disc is worth a look, often because the blueprint is part of something bigger. It also says what was not checked.
 
 ## Where the numbers come from
 
