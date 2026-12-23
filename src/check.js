@@ -17,6 +17,9 @@ export const RULES = {
   science: ['Lab without science', 'A lab only takes science packs.'],
   stuck: ['Nothing takes what it makes', 'Once it is full, it stops.'],
   clog: ['Item that blocks a belt', 'Nothing on the way takes it, so it fills the lane and the rest waits behind it.'],
+  hungry: ['Too little comes in', 'This is slower than what needs it, so what comes after stands still part of the time.'],
+  jammed: ['Too little is taken out', 'The machine fills up and stops part of the time.'],
+  crowded: ['Full belt', 'It carries all it can, and more could be used.'],
   mixed: ['Several items in one lane', 'If one of them backs up, the others stop too.'],
   fluids: ['Two fluids in the same pipes', 'Fluids do not mix, and the wrong one blocks the way.'],
   dry: ['Fluid that cannot get in', 'The machine waits for it and never starts.'],
@@ -208,5 +211,5 @@ export function check(L, DATA, seen, doc, mode = 'sa') {
 /* What was not looked at in this build, in plain words. */
 export function unchecked(seen, doc, DATA) {
   const c = { list: seen.list, blueprint: doc.blueprint }, has = f => seen.list.some(f), wired = v => v.e.control_behavior || v.e.connections, type = (...l) => has(v => v.b && l.includes(v.b.t)), spoils = DATA && (type('agricultural-tower') || DATA.sa.recipes.some(r => [...r.i, ...r.o].some(([i]) => i === 'spoilage' || DATA.sa.items[i]?.sp) && has(v => v.recipe === r.id)));
-  return ['How fast anything runs.', type('reactor', 'heat-pipe') && 'Heat, and whether it reaches what needs it.', spoils && 'Spoiling, and what things turn into.', type('asteroid-collector') && 'Asteroids, and what is caught.', type('roboport', 'logistic-container') && 'What robots bring and take away.', has(v => v.b && (RAIL.test(v.b.t) || TRAIN.test(v.b.t) || v.b.t === 'train-stop')) && 'Rails, signals and trains.', has(v => v.b && (/combinator/.test(v.b.t) || wired(v))) && 'Circuit wires and what they switch.', seen.unknown.size > 0 && 'Anything about buildings that are not in the game’s own data.', (platform(c) || oddPole(c)) && (platform(c) ? 'Power, because a space platform needs no poles.' : 'Power, because one of the unknown buildings may be a pole.')].filter(Boolean);
+  return [type('reactor', 'heat-pipe') && 'Heat, and whether it reaches what needs it.', spoils && 'Spoiling, and what things turn into.', type('asteroid-collector') && 'Asteroids, and what is caught.', type('roboport', 'logistic-container') && 'What robots bring and take away.', has(v => v.b && (RAIL.test(v.b.t) || TRAIN.test(v.b.t) || v.b.t === 'train-stop')) && 'Rails, signals and trains.', has(v => v.b && (/combinator/.test(v.b.t) || wired(v))) && 'Circuit wires and what they switch.', seen.unknown.size > 0 && 'Anything about buildings that are not in the game’s own data.', (platform(c) || oddPole(c)) && (platform(c) ? 'Power, because a space platform needs no poles.' : 'Power, because one of the unknown buildings may be a pole.')].filter(Boolean);
 }

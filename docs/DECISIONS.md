@@ -237,3 +237,37 @@ Source: the developer's release notes: [1.3.1 summary panel](https://store.steam
 - **Format 5 is a build:** its blueprint as it is, and what the user said comes in. Older copies of the app say it is from a newer version.
 - **A link stops at 64,000 characters.** Browsers cut addresses at different lengths. Above it the app offers the blueprint string or a file. 5,000 buildings in regular rows take 36,589.
 - **An export changes nothing but what was edited.** It gets the tab's name, and icons only if it had none. Problems are mentioned and never stop it.
+
+## 2026-12-23: How fast a build runs
+
+- **Steady running only.** What a build does once it has settled, with everything it needs. Not a tick by tick simulation.
+- **Belts are not links.** On a real belt the first machine takes first, so nothing of `src/flow.js` is used. A lane carries half of what its belt does. What goes straight on comes first, then what joins from the side, then what inserters put down.
+- **Inserter speeds are estimates.** The turning speed in the game's data gives all 30 values of [the wiki's chest to chest table](https://wiki.factorio.com/Inserters) once rounded down to whole, even ticks. Putting down on a belt is within 2.5% of its other table, except for the long-handed inserter, where the wiki has up to 4.3% less. Picking up from a belt has no table for 2.x, so we use the same rule there.
+- **Hand size and belt stacking are settings of a build,** none at first. So are mining productivity and the planet.
+- **Fluids have no limit** inside joined pipes. The pumps' own limit is left out.
+- **A way in is a full lane** unless a rate is typed. A mixed lane whose items are not used in the proportion they come in stops, as in the game.
+- **No answer is better than a wrong one.** A part that does not settle, or where what goes in is not what is used, gets no numbers. About 9% of 193 real blueprints have such a part, nearly always belts with several things on them or belts in a ring.
+- **Format 6 is a build with a typed rate or its own settings.** Builds without them are still written as format 5, so older copies of the app can open them.
+
+## 2026-12-23: What holds a build back
+
+- **The bottleneck is what helps most when it is no limit.** It is found by working the build out again without each limit that is reached, not by following the belts back. So what it promises is always what the same sums give.
+- **A promise is the most there is to get.** A faster inserter can still be too slow, and then it is named again.
+- **Being full is not wrong.** A belt or machine at its limit is only mentioned when changing it brings 5% more.
+- **A fluid can go into any slot on its side, and passes through a machine whose pipe ends go both ways,** such as an electromagnetic plant. Real blueprints depend on it.
+
+## 2026-12-23: A plan beside a build
+
+- **The link belongs to the build's tab,** not to either document. It is not undoable and does not travel in a file or a share link, because the other end would not be there.
+- **A plan that is gone leaves the link in place.** The build says so and works on, and undoing the deletion brings it back.
+- **A linked build takes its planet and the mining and recipe research from the plan.** Inserter research and belt stacking stay its own, as a plan has neither.
+- **Only what a recipe is there for is a goal.** By-products and what is left over from the plan's own use are not, unless the plan names them or another planet needs them.
+- **A machine that differs still counts as placed,** and the difference is named beside it.
+- **A plan made from a build has a machine limit on every node,** so its counts are those of the build.
+
+## 2026-12-23: Plans and builds, in words
+
+- **Two words for two things.** A plan says how many machines you need. A build is a blueprint, tile by tile. New tabs are called "Plan 1" and "Build 1". Inside a plan, "factory" is still what is drawn, and "the main factory" is the part outside the planet sections.
+- **Research is offered as a cure.** A build starts with no inserter research, and most published blueprints expect all of it. So where an inserter limits a build and research would help, the app says so beside it and opens the setting.
+- **A plan that is met is met.** What is slower than it could be is still listed under Problems, and the comparison says that it only matters if you want more.
+- **The post for r/factorio** is a draft in `docs/REDDIT-POST.md`. It must not say that exports work in the game before someone has tried one.

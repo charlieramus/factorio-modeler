@@ -4,14 +4,17 @@ import { DATA, app, building, doc, setApp } from './store.js';
 import { see, tally } from './builddoc.js';
 import { RULES, check } from './check.js';
 import { around, beltsOf, plumbOf } from './trace.js';
+import { slowed } from './rates.js';
 import { gem, icon } from './icons.js';
 import { h } from './format.js';
 
-export const seen = () => see(L, doc()), problems = () => check(L, DATA, seen(), doc(), app.mode), plumbed = () => plumbOf(L, DATA, seen(), doc(), app.mode);
+export const seen = () => see(L, doc()), faults = () => check(L, DATA, seen(), doc(), app.mode), plumbed = () => plumbOf(L, DATA, seen(), doc(), app.mode);
+/* Everything against the build: what is placed wrong, and then what is too slow. */
+let whole = null; export function problems() { const a = faults(), b = slowed(); if (!b.length) return a; if (whole?.a !== a || whole.b !== b) { const quiet = a.filter(p => p.level === 'quiet'); whole = { a, b, l: [...a.filter(p => p.level !== 'quiet'), ...b, ...quiet] }; } return whole.l; }
 /* Checking a large build takes longer than drawing it. So it is drawn first, and checked right after, but never while a drag goes on. Until then ready() is false, and whoever shows results shows that they are being worked out. */
 const SMALL = 800, settled = new WeakSet(), hears = []; let due = false, wait = () => false; export const onSettled = f => hears.push(f), holdOff = f => { wait = f; };
 export function ready() { const s = seen(); if (settled.has(s)) return true; if (s.list.length <= SMALL) { settled.add(s); return true; } if (!due) { due = true; requestAnimationFrame(() => setTimeout(settle)); } return false; }
-function settle() { if (building() && wait()) return setTimeout(settle, 40); due = false; if (!building()) return; const s = seen(); if (!settled.has(s)) { problems(); plumbed(); settled.add(s); } hears.forEach(f => f()); }
+function settle() { if (building() && wait()) return setTimeout(settle, 40); due = false; if (!building()) return; const s = seen(); if (!settled.has(s)) { faults(); plumbed(); settled.add(s); } hears.forEach(f => f()); }
 const n = v => v.toLocaleString('en-US');
 export const nameOf = k => Object.hasOwn(L.buildings, k) ? L.buildings[k].n : k;
 /* The icon for a building: that of the item that places it. */
@@ -22,11 +25,11 @@ export function recipeOf(id) { let v = known.get(id); if (!v) { const r = RECIPE
 export const itemOf = item, summary = () => { const c = seen().list.length; return ['▸ Build', `${n(c)} building${c === 1 ? '' : 's'}`]; };
 const rows = l => h('ul', {}, l.map(([k, c]) => h('li', {}, h('div', { class: 'line' }, h('span', { class: 'pic' }, icon(faceOf(k), nameOf(k))), h('span', {}, nameOf(k)), h('b', {}, n(c))))));
 const head = (t, v) => h('h3', {}, h('div', { class: 'sum' }, h('span', {}, t), h('b', {}, v)));
-const SHOW = [['marks', 'Problems'], ['poles', 'Pole areas'], ['beacons', 'Beacon areas'], ['pipes', 'Pipe connections']];
-/* `faults` is the Problems section, from problems.js, and `outside` what comes in, from carried.js. */
-export function buildSections(faults, outside) {
+const SHOW = [['marks', 'Problems'], ['poles', 'Pole areas'], ['beacons', 'Beacon areas'], ['pipes', 'Pipe connections'], ['busy', 'How busy']];
+/* `plan` is the plan beside it, from beside.js. `making` is what it makes and what holds it back, from making.js, with `key` for the colours of how busy it is. `faults` is the Problems section, from problems.js, and `outside` what comes in, from carried.js. */
+export function buildSections(plan, making, key, faults, outside) {
   const s = seen(), all = tally(s), known = all.filter(([k]) => !s.unknown.has(k)), odd = all.filter(([k]) => s.unknown.has(k));
-  return [h('div', { class: 'ticks' }, SHOW.map(([k, t]) => h('label', {}, h('input', { type: 'checkbox', 'aria-label': 'Show ' + t.toLowerCase(), ...(app.over[k] ? { checked: true } : {}), onchange: e => setApp({ over: { ...app.over, [k]: e.target.checked } }) }), t))), s.version && h('p', { class: 'why' }, `Made in Factorio ${s.version.join('.')}.${s.updated ? ' Shown with today’s names.' : ''}`), faults, outside,
+  return [h('div', { class: 'ticks' }, SHOW.map(([k, t]) => h('label', {}, h('input', { type: 'checkbox', 'aria-label': 'Show ' + t.toLowerCase(), ...(app.over[k] ? { checked: true } : {}), onchange: e => setApp({ over: { ...app.over, [k]: e.target.checked } }) }), t))), key, plan.top && plan.e, making, !plan.top && plan.e, s.version && s.list.length > 0 && h('p', { class: 'why' }, `Made in Factorio ${s.version.join('.')}.${s.updated ? ' Shown with today’s names.' : ''}`), faults, outside,
     odd.length > 0 && h('section', {}, head('Not known', n(odd.reduce((t, v) => t + v[1], 0))), h('p', { class: 'why' }, 'Not in the game’s own data, so probably from a mod. They are kept, and their size is a guess.'), rows(odd)),
     s.odd > 0 && h('p', { class: 'warn' }, `${n(s.odd)} ${s.odd > 1 ? 'entries' : 'entry'} in this blueprint cannot be read as a building. Kept, but not shown.`),
     h('section', {}, head('Buildings', n(s.list.length - odd.reduce((t, v) => t + v[1], 0))), known.length ? rows(known) : h('p', { class: 'why' }, 'Nothing here.'))].filter(Boolean);

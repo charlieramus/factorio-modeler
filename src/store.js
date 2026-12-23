@@ -21,7 +21,7 @@ const freshTab = () => Array.from(crypto.getRandomValues(new Uint8Array(6)), b =
 
 /* ---- loading ---- */
 /* A saved tab that does not say its kind is a plan. */
-const make = (id, t) => { t = object(t); const mode = t.mode === 'base' ? 'base' : 'sa', kind = t.kind === 'build' ? 'build' : 'plan'; return { id, kind, name: typeof t.name === 'string' && t.name.trim() ? t.name.slice(0, NAME) : 'Factory', mode, order: num(t.order, -1e9, 1e9, 0), at: String(t.at || ''), view: view(t.view, kind), doc: kind === 'build' ? t.doc ? cleanBuild(t.doc) : emptyBuild() : clean(DATA[mode], mode, t.doc), past: [], future: [], dirty: false }; };
+const make = (id, t) => { t = object(t); const mode = t.mode === 'base' ? 'base' : 'sa', kind = t.kind === 'build' ? 'build' : 'plan'; return { id, kind, name: typeof t.name === 'string' && t.name.trim() ? t.name.slice(0, NAME) : 'Factory', mode, order: num(t.order, -1e9, 1e9, 0), at: String(t.at || ''), view: view(t.view, kind), doc: kind === 'build' ? t.doc ? cleanBuild(t.doc) : emptyBuild() : clean(DATA[mode], mode, t.doc), past: [], future: [], dirty: false, ...(kind === 'build' && typeof t.link?.to === 'string' ? { link: { to: t.link.to.slice(0, 40), at: String(t.link.at || '').slice(0, 12) } } : {}) }; };
 const byOrder = (a, b) => a.order - b.order || (a.id < b.id ? -1 : 1);
 let tabs = []; try { tabs = Object.keys(localStorage).filter(k => k.startsWith(PRE)).map(k => make(k.slice(PRE.length), read(k))).sort(byOrder); } catch (e) {}
 const prefs = upgrade(localStorageHas(PREFS) ? read(PREFS) : read(OLD)); let opened = ''; try { opened = sessionStorage.getItem(PREFS) || ''; } catch (e) {}
@@ -29,12 +29,12 @@ function localStorageHas(k) { try { return localStorage.getItem(k) !== null; } c
 if (!tabs.length && !localStorageHas(PREFS)) { const docs = object(prefs.docs); for (const [m, name] of [['base', 'Base game'], ['sa', 'Space Age']]) if (docs[m] && Array.isArray(docs[m].nodes) && docs[m].nodes.length) { const t = make(freshTab(), { name, mode: m, order: tabs.length, doc: docs[m], view: object(prefs.views)[m] }); t.dirty = true; tabs.push(t); if (m === prefs.mode) opened = t.id; } }
 const blankTab = (mode, name, kind) => ({ ...make(freshTab(), { name, mode, kind, order: tabs.length ? Math.max(...tabs.map(t => t.order)) + 1 : 0 }) });
 const newName = what => { for (let k = 1; ; k++) if (!tabs.some(t => t.name === what + ' ' + k)) return what + ' ' + k; };
-if (!tabs.length) tabs.push(blankTab(prefs.mode === 'base' ? 'base' : 'sa', 'Factory 1'));
+if (!tabs.length) tabs.push(blankTab(prefs.mode === 'base' ? 'base' : 'sa', 'Plan 1'));
 let tab = tabs.find(t => t.id === opened) || tabs.find(t => t.id === prefs.open) || tabs[0];
 
 /* The quick bar of a build until the user fills it. */
 const SLOTS = ['transport-belt', 'underground-belt', 'splitter', 'inserter', 'long-handed-inserter', 'assembling-machine-2', 'small-electric-pole', 'pipe', 'pipe-to-ground', 'iron-chest'];
-export const app = { get mode() { return tab.mode; }, unit: prefs.unit === 1 ? 1 : 60, theme: prefs.theme === 'light' ? 'light' : 'dark', last: object(prefs.last), side: prefs.side !== false, scope: ['planet', 'here', 'picked'].includes(prefs.scope) ? prefs.scope : 'all', out: prefs.out === 'net' ? 'net' : 'all', shut: object(prefs.shut), parts: sections(prefs.parts), hide: object(prefs.hide), over: Object.fromEntries(['poles', 'beacons', 'pipes', 'marks'].map(k => [k, k === 'marks' ? object(prefs.over)[k] !== false : object(prefs.over)[k] === true])), show: Object.fromEntries(['spare', 'sent', 'missing', 'brought', 'mined'].map(k => [k, object(prefs.show)[k] !== false])), raw: prefs.raw === 'deep' ? 'deep' : 'drawn', cost: prefs.cost === 'raw' ? 'raw' : 'direct', count: prefs.count === 'rate' ? 'rate' : 'machines', slots: Object.fromEntries(['base', 'sa'].map(m => [m, Array.from({ length: 10 }, (_, k) => { const l = object(prefs.slots)[m], v = Array.isArray(l) ? l[k] : SLOTS[k]; return typeof v === 'string' ? v.slice(0, 200) : ''; })])), lines: STYLES.some(s => s[0] === prefs.lines) ? prefs.lines : DEFAULTS.lines, belt: { base: num(object(prefs.belt).base, -1, base.belts.length - 1, 0), sa: num(object(prefs.belt).sa, -1, sa.belts.length - 1, 0) } };
+export const app = { get mode() { return tab.mode; }, unit: prefs.unit === 1 ? 1 : 60, theme: prefs.theme === 'light' ? 'light' : 'dark', last: object(prefs.last), side: prefs.side !== false, scope: ['planet', 'here', 'picked'].includes(prefs.scope) ? prefs.scope : 'all', out: prefs.out === 'net' ? 'net' : 'all', shut: object(prefs.shut), parts: sections(prefs.parts), hide: object(prefs.hide), over: Object.fromEntries(['poles', 'beacons', 'pipes', 'marks', 'busy'].map(k => [k, k === 'marks' ? object(prefs.over)[k] !== false : object(prefs.over)[k] === true])), show: Object.fromEntries(['spare', 'sent', 'missing', 'brought', 'mined'].map(k => [k, object(prefs.show)[k] !== false])), raw: prefs.raw === 'deep' ? 'deep' : 'drawn', cost: prefs.cost === 'raw' ? 'raw' : 'direct', count: prefs.count === 'rate' ? 'rate' : 'machines', slots: Object.fromEntries(['base', 'sa'].map(m => [m, Array.from({ length: 10 }, (_, k) => { const l = object(prefs.slots)[m], v = Array.isArray(l) ? l[k] : SLOTS[k]; return typeof v === 'string' ? v.slice(0, 200) : ''; })])), lines: STYLES.some(s => s[0] === prefs.lines) ? prefs.lines : DEFAULTS.lines, belt: { base: num(object(prefs.belt).base, -1, base.belts.length - 1, 0), sa: num(object(prefs.belt).sa, -1, sa.belts.length - 1, 0) } };
 /* What players call things. Only used for searching. */
 const NICK = { 'automation-science-pack': 'red science', 'logistic-science-pack': 'green science', 'military-science-pack': 'black science', 'chemical-science-pack': 'blue science', 'production-science-pack': 'purple science', 'utility-science-pack': 'yellow science', 'space-science-pack': 'white science', 'electronic-circuit': 'green circuit', 'advanced-circuit': 'red circuit', 'processing-unit': 'blue circuit' };
 export const names = i => [itemName(i).toLowerCase(), ...(NICK[i] ? [NICK[i]] : [])];
@@ -52,7 +52,7 @@ let trouble = null; export const onTrouble = f => { trouble = f; };
 /* One tab that does not fit must not keep the others from being saved. It is tried again each time. */
 let timer = 0; function flush() {
   clearTimeout(timer); timer = 0; let lost = null;
-  for (const t of tabs) if (t.dirty) { try { localStorage.setItem(PRE + t.id, JSON.stringify({ ...(t.kind === 'build' ? { kind: t.kind } : {}), name: t.name, mode: t.mode, order: t.order, at: t.at, view: t.view, doc: t.doc })); t.dirty = t.lost = false; } catch (e) { if (!t.lost) lost = t; t.lost = true; } }
+  for (const t of tabs) if (t.dirty) { try { localStorage.setItem(PRE + t.id, JSON.stringify({ ...(t.kind === 'build' ? { kind: t.kind } : {}), name: t.name, mode: t.mode, order: t.order, at: t.at, view: t.view, ...(t.link ? { link: t.link } : {}), doc: t.doc })); t.dirty = t.lost = false; } catch (e) { if (!t.lost) lost = t; t.lost = true; } }
   try { const { mode, ...rest } = app; localStorage.setItem(PREFS, JSON.stringify({ v: VERSION, open: tab.id, ...rest })); } catch (e) { lost ||= tab; } if (lost && trouble) trouble(lost);
   try { sessionStorage.setItem(PREFS, tab.id); } catch (e) {}
 }
@@ -64,16 +64,17 @@ addEventListener('pagehide', flush);
 addEventListener('storage', e => {
   if (!e.key || !e.key.startsWith(PRE)) return; const id = e.key.slice(PRE.length), had = tabs.find(t => t.id === id);
   if (e.newValue === null) { if (had && had !== tab) { tabs = tabs.filter(t => t !== had); tell(); } return; } if (had && had.dirty) return;
-  const now = make(id, read(e.key)); if (!had) tabs.push(now); else { if (JSON.stringify(had.doc) !== JSON.stringify(now.doc)) { had.past.push(had.doc); had.future = []; had.doc = now.doc; } had.name = now.name; had.order = now.order; } tabs.sort(byOrder); tell();
+  const now = make(id, read(e.key)); if (!had) tabs.push(now); else { if (JSON.stringify(had.doc) !== JSON.stringify(now.doc)) { had.past.push(had.doc); had.future = []; had.doc = now.doc; } had.name = now.name; had.order = now.order; if (now.link) had.link = now.link; else delete had.link; } tabs.sort(byOrder); tell();
 });
 
 /* ---- editing ---- */
 /* Every edit goes through here. Edits sharing a tag, such as each key typed into one field, become one undo step until seal(). */
+const told = ({ blueprint, ...rest }) => rest;
 let open = null; export const seal = () => { open = null; };
 export function change(edit, tag = null) {
   /* A build can hold thousands of buildings, so its edits put new objects in place of old ones and share the rest with the undo history. */
   const b = building(), next = b ? { ...tab.doc } : structuredClone(tab.doc); edit(next); if (!b) prune(D(), next);
-  if (b ? next.blueprint === tab.doc.blueprint && JSON.stringify(next.said) === JSON.stringify(tab.doc.said) : JSON.stringify(next) === JSON.stringify(tab.doc)) return false;
+  if (b ? next.blueprint === tab.doc.blueprint && JSON.stringify(told(next)) === JSON.stringify(told(tab.doc)) : JSON.stringify(next) === JSON.stringify(tab.doc)) return false;
   if (!tag || tag !== open) { tab.past.push(tab.doc); if (tab.past.length > KEEP) tab.past.shift(); }
   open = tag; tab.future = []; tab.doc = next; saveSoon(); tell(); return true;
 }
@@ -86,14 +87,16 @@ export function setLevel(id) { seal(); tab.at = id; saveSoon(); tell(); }
 /* ---- tabs ---- */
 const touch = () => { seal(); tabs.forEach((t, k) => { if (t.order !== k) { t.order = k; t.dirty = true; } }); saveSoon(); tell(); };
 export function openTab(id) { const t = tabs.find(v => v.id === id); if (!t || t === tab) return; tab = t; touch(); }
-export function newTab({ mode = tab.mode, kind = 'plan', name, doc } = {}) { const t = blankTab(mode, (name || '').trim().slice(0, NAME) || newName(kind === 'build' ? 'Build' : 'Factory'), kind); if (doc) t.doc = doc; t.dirty = true; tabs.push(t); tab = t; touch(); flush(); return t; }
+export function newTab({ mode = tab.mode, kind = 'plan', name, doc, link } = {}) { const t = blankTab(mode, (name || '').trim().slice(0, NAME) || newName(kind === 'build' ? 'Build' : 'Plan'), kind); if (doc) t.doc = doc; if (link) t.link = link; t.dirty = true; tabs.push(t); tab = t; touch(); flush(); return t; }
 export function renameTab(id, name) { const t = tabs.find(v => v.id === id); name = name.trim().slice(0, NAME); if (!t || !name || t.name === name) return; t.name = name; t.dirty = true; touch(); }
+/* Which part of which plan a build belongs to, as link.js has it, or null. A choice about the tab, so it is not undoable. */
+export function setLink(id, link) { const t = tabs.find(v => v.id === id); if (!t || t.kind !== 'build') return; if (link) t.link = link; else delete t.link; t.dirty = true; touch(); }
 export function duplicateTab(id) { const t = tabs.find(v => v.id === id), c = { ...make(freshTab(), { ...t, name: (t.name.slice(0, NAME - 5) + ' copy') }), dirty: true }; tabs.splice(tabs.indexOf(t) + 1, 0, c); tab = c; touch(); }
 /* One place to the left (-1) or right (1). A factory's planets are part of it, so they go along. */
 export function moveTab(id, by) { const at = tabs.findIndex(v => v.id === id), to = at + by; if (at < 0 || to < 0 || to >= tabs.length) return; tabs.splice(to, 0, ...tabs.splice(at, 1)); touch(); }
 /* Returns a function that puts it back, undo history and all. */
 export function deleteTab(id) {
-  const at = tabs.findIndex(v => v.id === id), t = tabs[at]; if (!t) return null; tabs.splice(at, 1); let stand = null; if (!tabs.length) tabs.push(stand = blankTab(t.mode, 'Factory 1')); if (t === tab) tab = tabs[Math.min(at, tabs.length - 1)];
+  const at = tabs.findIndex(v => v.id === id), t = tabs[at]; if (!t) return null; tabs.splice(at, 1); let stand = null; if (!tabs.length) tabs.push(stand = blankTab(t.mode, 'Plan 1')); if (t === tab) tab = tabs[Math.min(at, tabs.length - 1)];
   try { localStorage.removeItem(PRE + id); } catch (e) {} touch();
   return () => { if (tabs.includes(t)) return; if (stand && tabs.includes(stand) && !stand.doc.nodes.length && !stand.past.length) { tabs = tabs.filter(v => v !== stand); try { localStorage.removeItem(PRE + stand.id); } catch (e) {} } t.dirty = true; tabs.splice(Math.min(at, tabs.length), 0, t); tab = t; touch(); };
 }

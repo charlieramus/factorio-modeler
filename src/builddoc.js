@@ -1,7 +1,8 @@
 /* What a build is: real buildings on the ground, as a blueprint holds them. No page code.
    A build is { blueprint }, kept exactly as it came from the string, so that nothing in it is lost, understood or not. see() makes a separate, checked reading of it to
    draw and check. Nothing else should read the blueprint itself: it is untrusted.
-   `said` is there once the user has said what comes in somewhere: by spot, such as "4.5,0.5", a list of item names for each lane, or null for a lane not spoken of. */
+   `said` is there once the user has said what comes in somewhere: by spot, such as "4.5,0.5", a list of item names for each lane, or null for a lane not spoken of.
+   `rates` is the same for how much comes in: by spot, items a second for each lane, or null for as much as fits. `set` is what the rates are worked out with, as in SET, holding only what differs. */
 import { object } from './doc.js';
 import { CURRENT, isOld, modernOne, shallow, versionOf } from './blueprint.js';
 import { rail, size } from './tiles.js';
@@ -13,11 +14,21 @@ function told(raw) {
   const out = {}; for (const [k, v] of Object.entries(object(raw)).slice(0, SPOTS)) { if (!SPOT.test(k)) continue; const l = list(v).slice(0, 2).map(x => Array.isArray(x) ? [...new Set(x.filter(i => typeof i === 'string' && i && i.length <= LONG && !/^[?~]/.test(i)))].slice(0, ITEMS) : null); if (l.some(Boolean)) out[k] = l; }
   return out;
 }
+/* `hand` is the level of inserter capacity research, 0 to 7, `pile` how many things stack on one place of a belt, 1 to 4, and `mining` the mining productivity in percent. */
+export const SET = { planet: 'nauvis', hand: 0, pile: 1, mining: 0 };
+const whole = (v, lo, hi) => Number.isInteger(v) && v >= lo && v <= hi, FITS = { planet: v => typeof v === 'string' && /^[a-z-]{1,40}$/.test(v), hand: v => whole(v, 0, 7), pile: v => whole(v, 1, 4), mining: v => typeof v === 'number' && v >= 0 && v <= 1e5 };
+const tuned = raw => { const s = object(raw), out = {}; for (const k in SET) if (Object.hasOwn(s, k) && FITS[k](s[k]) && s[k] !== SET[k]) out[k] = s[k]; return out; };
+const fast = v => typeof v === 'number' && v >= 0 && v <= 1e4 ? v : null;
+function rated(raw) { const out = {}; for (const [k, v] of Object.entries(object(raw)).slice(0, SPOTS)) { if (!SPOT.test(k)) continue; const l = list(v).slice(0, 2).map(fast); if (l.some(x => x !== null)) out[k] = l; } return out; }
+const some = (k, o) => Object.keys(o).length ? { [k]: o } : {};
 /* A build with nothing in it. */
 export const blank = () => ({ blueprint: { item: 'blueprint', version: CURRENT, entities: [] } });
-export const clean = raw => { const b = object(object(raw).blueprint), said = told(object(raw).said); return { blueprint: shallow(b) ? b : {}, ...(Object.keys(said).length ? { said } : {}) }; };
+export const clean = raw => { const b = object(object(raw).blueprint), r = object(raw); return { blueprint: shallow(b) ? b : {}, ...some('said', told(r.said)), ...some('rates', rated(r.rates)), ...some('set', tuned(r.set)) }; };
 /* Change what comes in at a spot, on a build being edited. Null for a lane takes back what was said. */
 export function tell(d, key, lanes) { const said = { ...d.said }; if (lanes && lanes.some(Boolean)) said[key] = lanes; else delete said[key]; if (Object.keys(said).length) d.said = said; else delete d.said; }
+/* The same for how much comes in there a second, and for one of the settings. */
+export function tellRate(d, key, lane, v) { const l = [...(d.rates?.[key] || [null, null])]; l[lane] = fast(v); const rates = rated({ ...d.rates, [key]: l }); if (Object.keys(rates).length) d.rates = rates; else delete d.rates; }
+export function tune(d, k, v) { const set = tuned({ ...d.set, [k]: v }); if (Object.keys(set).length) d.set = set; else delete d.set; }
 
 /* A name on its own, or { name, quality } as 2.x writes it. Null when it is neither. */
 const named = v => { const n = typeof v === 'string' ? v : object(v).name, q = object(v).quality; return typeof n === 'string' && n && n.length <= LONG ? { name: n, q: typeof q === 'string' && q.length <= LONG ? q : 'normal' } : null; };

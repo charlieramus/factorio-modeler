@@ -102,7 +102,7 @@ o={}
 for ty in types:
     if raw[ty] is not None: o[ty]={n:small(raw[ty][n]) for n in raw[ty].keys()}
 # Every building a player can place, for the build view: anything an item places, the rails a rail item lays, and the old rails that blueprints from 1.1 hold
-keep=['collision_box','collision_mask','tile_width','tile_height','flags','has_direction','hidden','energy_source','burner','module_slots','allowed_effects','allowed_module_categories','pickup_position','insert_position','speed','max_distance','maximum_wire_distance','supply_area_distance','resource_searching_radius','vector_to_place_result','radius','fluid_boxes_off_when_no_fluid_recipe','fast_replaceable_group','next_upgrade','filter_count','forced_symmetry']
+keep=['collision_box','collision_mask','tile_width','tile_height','flags','has_direction','hidden','energy_source','burner','module_slots','allowed_effects','allowed_module_categories','pickup_position','insert_position','speed','max_distance','maximum_wire_distance','supply_area_distance','resource_searching_radius','vector_to_place_result','radius','fluid_boxes_off_when_no_fluid_recipe','fast_replaceable_group','next_upgrade','filter_count','forced_symmetry','rotation_speed','bulk','stack_size_bonus','max_belt_stack_size','drops_full_belt_stacks','researching_speed']
 def bare(v): return {k:bare(x) for k,x in v.items() if not re.search('picture|light|smoke|sound|visuali|sprite|pipe_covers',k)} if isinstance(v,dict) else [bare(x) for x in v] if isinstance(v,list) else v
 placed={}
 for ty in raw.keys():

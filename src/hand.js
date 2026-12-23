@@ -8,6 +8,8 @@ import { asEnd, idle, locked, mirrored, partner, planMove, planPut, planRemove, 
 import { apply, blueprintOf, boxOf, clipOf, converted, flip, itemsAt, layLine, layPairs, layPoles, lineFrom, lineTo, moveBy, pivotOf, planItems, planPaste, planTier, spin } from './buildgroup.js';
 import { poleReach } from './check.js';
 import { holdOff, nameOf, recipeOf, seen } from './buildside.js';
+import { busyOf } from './rates.js';
+import { linked } from './link.js';
 import { choose, ask, chosenAll, chooseMany, ghost, look, onPaint, picked, spotAt, TILE, under } from './buildview.js';
 import { allowed, pickBuilding, setSlot, showBar, slotAt, tellHeld } from './buildings.js';
 import { copySettings, hasSettings, openRecipe, pasteSettings } from './buildfit.js';
@@ -138,7 +140,7 @@ site.addEventListener('pointermove', e => {
   if (act && !act.moved) { if (Math.hypot(e.clientX - act.cx, e.clientY - act.cy) >= 4) act.moved = true; else if (act.kind !== 'lay' && act.kind !== 'erase') return; }
   if (act?.kind === 'pan') { site.classList.add('pan'); return look({ x: act.x + e.clientX - act.cx, y: act.y + e.clientY - act.cy }); }
   if (act?.kind === 'lift') { const from = act.from; act.kind = 'drop'; act.lifted = true; carry(from); } if (act) { if (act.kind === 'box') act.last = to; else if (act.kind !== 'drop') extend(to); return refresh(); }
-  const v = e.target === ground && e.pointerType !== 'touch' && !brush ? under(p) : null; hover.hidden = !v; if (brush) refresh(); if (!v) return; const b = site.getBoundingClientRect(); hover.textContent = nameOf(v.name) + (v.recipe ? ', ' + recipeOf(v.recipe).name : ''); hover.style.left = Math.min(e.clientX - b.left + 14, b.width - hover.offsetWidth - 8) + 'px'; hover.style.top = Math.min(e.clientY - b.top + 16, b.height - hover.offsetHeight - 8) + 'px';
+  const v = e.target === ground && e.pointerType !== 'touch' && !brush ? under(p) : null; hover.hidden = !v; if (brush) refresh(); if (!v) return; const b = site.getBoundingClientRect(); hover.textContent = nameOf(v.name) + (v.recipe ? ', ' + recipeOf(v.recipe).name : '') + ((e_ => e_ ? ': ' + e_.says.join(', ') : '')(busyOf(v))); hover.style.left = Math.min(e.clientX - b.left + 14, b.width - hover.offsetWidth - 8) + 'px'; hover.style.top = Math.min(e.clientY - b.top + 16, b.height - hover.offsetHeight - 8) + 'px';
 });
 const end = e => {
   if (!act || e.pointerId !== act.id) return; const a = act, up = e.type === 'pointerup', p = spotAt(e.clientX, e.clientY); site.classList.remove('pan'); if (up) at = p;
@@ -174,10 +176,10 @@ export const deeds = () => { const l = chosenAll(); return [h('div', { class: 'a
 function words() {
   if (brush?.items) { const { p } = here() ? plan() : {}, by = p?.blocked[0]?.by[0]; return `${brush.from ? 'Moving' : 'Pasting'} ${count(brush.items.length)}${key ? `, at ${key.join(', ')}` : ''}${by ? `. ${nameOf(by.name)} is in the way` : p?.why ? '. ' + p.why : ''}`; }
   if (brush) { const b = L.buildings[brush.name], { p, l } = here() ? plan() : { l: [] }, n = l.length, by = p?.blocked[0]?.by[0], d = n > 1 && LINES.has(b.t) ? l.at(-1).d : brush.d, faces = b.d >= 4 && WAYS[d]; return `${nameOf(brush.name)}${brush.mirror ? ', mirrored' : ''}${faces && !(n > 1 && UNDER.has(b.t)) ? b.t === 'inserter' ? `, from ${faces} to ${WAYS[(d + 8) % 16]}` : ', facing ' + faces : ''}${n > 1 ? `, ${n} of them` : ''}${key ? `, at ${key.join(', ')}` : ''}${by ? `. ${nameOf(by.name)} is in the way` : p?.why ? '. ' + p.why : ''}`; }
-  if (act?.kind === 'erase') return act.gone.size ? `Remove ${act.gone.size === 1 ? lower([...act.gone.values()][0].name) : count(act.gone.size)}` : 'Drag over what should go'; if (act?.kind === 'box' && act.moved) return `Select ${count(boxed().length)}`; if (key) { const v = under(middle(key)), n = chosenAll().length; return `${key.join(', ')}: ${v ? nameOf(v.name) : 'nothing'}${n > 1 ? `, ${n} selected` : ''}`; } return '';
+  if (act?.kind === 'erase') return act.gone.size ? `Remove ${act.gone.size === 1 ? lower([...act.gone.values()][0].name) : count(act.gone.size)}` : 'Drag over what should go'; if (act?.kind === 'box' && act.moved) return `Select ${count(boxed().length)}`; if (key) { const v = under(middle(key)), n = chosenAll().length; return `${key.join(', ')}: ${v ? nameOf(v.name) + ((e_ => e_ ? ', ' + e_.says.join(', ') : '')(busyOf(v))) : 'nothing'}${n > 1 ? `, ${n} selected` : ''}`; } return '';
 }
 export function refresh() {
-  if (!building()) return; tellHeld(words()); if (brush || act) hover.hidden = true; const none = !seen().list.length && !brush && !key; if (hint.hidden === none) { hint.hidden = !none; if (none) hint.replaceChildren(h('div', { class: 'start' }, h('h2', {}, 'Pick a building to place'), h('p', { class: 'or' }, h('button', { type: 'button', onclick: list }, 'Every building'), 'or a slot in the bar below'), h('ul', {}, h('li', {}, h('kbd', {}, 'R'), ' turns it, ', h('kbd', {}, 'Q'), ' puts it away or takes up what you point at.'), h('li', {}, 'Click to place, or drag to lay a line. Drag with the right button to remove.'), h('li', {}, 'Or paste a blueprint string from the game.')))); }
+  if (!building()) return; tellHeld(words()); if (brush || act) hover.hidden = true; const none = !seen().list.length && !brush && !key; if (hint.hidden === none) { hint.hidden = !none; if (none) hint.replaceChildren(h('div', { class: 'start' }, h('h2', {}, 'Pick a building to place'), h('p', { class: 'or' }, h('button', { type: 'button', onclick: list }, 'Every building'), 'or a slot in the bar below'), h('ul', {}, h('li', {}, h('kbd', {}, 'R'), ' turns it, ', h('kbd', {}, 'Q'), ' puts it away or takes up what you point at.'), h('li', {}, 'Click to place, or drag to lay a line. Drag with the right button to remove.'), h('li', {}, linked() ? 'What your plan still needs is listed under Plan, each with a Place button.' : 'Or paste a blueprint string from the game.')))); }
   if (shownBrush !== (brush?.name || '')) { shownBrush = brush?.name || ''; bar(); } ask();
 }
 let shownBrush = null; const bar = () => showBar(doc(), { use, list, held: brush?.name });

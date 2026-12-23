@@ -127,6 +127,9 @@ def layout(d):
           **({'e':e} if e!='void' else {}),**({'g':1} if e=='electric' and ('output' in es.get('usage_priority','') or es.get('usage_priority')=='solar') else {}),**({'fuel':sorted(es.get('fuel_categories') or ['chemical'])} if e=='burner' else {}),
           **({'m':p['module_slots']} if p.get('module_slots') else {}),**({'ae':sorted(p['allowed_effects'] if isinstance(p['allowed_effects'],list) else [p['allowed_effects']])} if p.get('module_slots') and p.get('allowed_effects') else {}),**({'mc':sorted(p['allowed_module_categories'])} if p.get('allowed_module_categories') else {}),
           **({'pick':[num(v) for v in p['pickup_position']],'drop':[num(v) for v in p['insert_position']]} if t=='inserter' else {}),
+          # How fast an inserter turns, whether it has the larger hand, what that adds, and how high it piles things on a belt
+          **({'rot':p['rotation_speed'],**({'bulk':1} if p.get('bulk') else {}),**({'hand':p['stack_size_bonus']} if p.get('stack_size_bonus') else {}),**({'pile':1} if p.get('max_belt_stack_size',1)>1 else {})} if t=='inserter' else {}),
+          **({'pile':1} if p.get('drops_full_belt_stacks') else {}),**({'look':p['researching_speed']} if t=='lab' else {}),
           **({'s':num(p['speed']*480)} if t in('transport-belt','underground-belt','splitter','lane-splitter','loader','linked-belt') else {}),**({'reach':p['max_distance']} if t=='underground-belt' else {}),
           **({'wire':num(p['maximum_wire_distance'])} if t=='electric-pole' else {}),**({'area':num(p['supply_area_distance'])} if t in('electric-pole','beacon') else {}),
           **({'area':num(p['resource_searching_radius'])} if t=='mining-drill' else {}),**({'area':num(p['radius'])} if t=='agricultural-tower' else {}),

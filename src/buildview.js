@@ -1,9 +1,9 @@
 /* Draws the open build on one canvas, and handles looking around it. Nothing here changes a build: that is hand.js. */
-import { DATA, OUT, app, building, current, doc, saveLater, seeView } from './store.js';
+import { DATA, OUT, app, building, current, saveLater, seeView } from './store.js';
 import { bounds, groundOf } from './builddoc.js';
 import { poleReach } from './check.js';
 import { faceOf, lineOf, nameOf, problems, recipeOf, seen, ready } from './buildside.js';
-import { inset, say, stageBox } from './canvas.js';
+import { inset, stageBox } from './canvas.js';
 import { paintIcon, sheetReady } from './icons.js';
 import { $, h } from './format.js';
 import { rail, turn } from './tiles.js';

@@ -1,4 +1,5 @@
 /* The small panel for whatever is selected, and the Settings dialog. */
+import { busyRows } from './making.js';
 import { D, app, building, change, doc, itemName, level, seal, setApp } from './store.js';
 import { COLOURS, NAME, deep } from './doc.js';
 import { carried, isSplitter, recipe } from './flow.js';
@@ -13,7 +14,8 @@ import { about, aboutMany, ready } from './buildside.js';
 import { holds } from './carried.js';
 import { effect, fitting } from './fitting.js';
 import { STYLES } from './paths.js';
-import { called, nameFor } from './side.js';
+import { called, nameFor, toggleSide } from './side.js';
+import { startBuild } from './beside.js';
 import { flown, stats } from './stats.js';
 import { WUBE } from './words.js';
 import { placeAt, ruledOut, whyGrounded } from './place.js';
@@ -52,7 +54,7 @@ function outpost(g) {
   const cross = (l, word, end, way) => l.map(p => { const far = fly.filter(e => e.id === p.item && e[end].site !== site).map(e => called(e[end])); return [p.item, p.rate + p.amount, [far.length > 0 && `${way} ${far.join(', ')}`, p.amount > 0 && (p.rate > 0 ? rate(p.amount) + ' ' + word : p.linked ? word : 'no link')].filter(Boolean).join(', ')]; });
   return [h('h2', {}, g.name), field('Name', h('input', { type: 'text', value: g.name, maxlength: NAME, 'aria-label': 'Outpost name', oninput: e => change(d => { d.outposts.find(x => x.id === g.id).name = e.target.value || 'Outpost'; }, 'name ' + g.id), onblur: () => seal() })),
     app.mode === 'sa' && field('Planet', select('Planet', g.planet || '', [['', `As outside, ${D().planets[placeAt(doc(), g.in).planet].n}`], ...Object.entries(D().planets).map(([id, p]) => [id, p.n])], v => setSection(g.id, v))),
-    h('div', { class: 'acts' }, button('Open', () => enter(g.id)), button('Ungroup', ungroupPicked)), b.unsized > 0 && h('p', { class: 'warn' }, `${b.unsized} inside ${b.unsized > 1 ? 'have' : 'has'} no size yet.`), ...powers(t), ...items('Takes in ' + per(), cross(b.ins, 'missing', 'from', 'from')), ...items('Sends out ' + per(), cross(b.outs, 'spare', 'to', 'to')), ...toBuild(t), actions()];
+    h('div', { class: 'acts' }, button('Open', () => enter(g.id)), button('Ungroup', ungroupPicked), button('Start a build', () => { if (startBuild(g.id)) toggleSide(true); })), b.unsized > 0 && h('p', { class: 'warn' }, `${b.unsized} inside ${b.unsized > 1 ? 'have' : 'has'} no size yet.`), ...powers(t), ...items('Takes in ' + per(), cross(b.ins, 'missing', 'from', 'from')), ...items('Sends out ' + per(), cross(b.outs, 'spare', 'to', 'to')), ...toBuild(t), actions()];
 }
 function splitter(n) {
   const R = results.nodes.get(n.id), all = carried(n, doc().links), side = [['', 'None'], ['0', 'Top'], ['1', 'Bottom']], set = (k, f) => v => { change(d => f(d.nodes.find(x => x.id === n.id), v)); seal(); }, text = v => v === null ? '' : String(v), slot = v => v === '' ? null : +v;
@@ -76,7 +78,7 @@ function seat(b) {
   panel.style.cssText = innerWidth > 640 ? `top:${s.top + 12 + below}px;max-height:${s.height - 24 - below}px;${left ? `left:${s.left + 12}px` : ''}` : '';
 }
 let held = '';
-const aBuilding = v => { const c = controls([v]), [title, ...rest] = about(v, followed(), c.shows, fixButton); return [title, ...c.out, ...rest, ...(ready() ? holds(v) : []), ...deeds()]; };
+const aBuilding = v => { const c = controls([v]), [title, ...rest] = about(v, followed(), c.shows, fixButton); return [title, ...c.out, ...rest, ...busyRows(v), ...(ready() ? holds(v) : []), ...deeds()]; };
 let seated = -1; export function showPanel() {
   if (building()) { held = ''; const v = chosenBuilding(), l = v ? [] : chosenAll(), on = panel.contains(document.activeElement) ? document.activeElement.getAttribute('aria-label') : null, top = panel.scrollTop, same = v && seated === v.i; seated = v ? v.i : -1; panel.hidden = !v && !l.length; panel.replaceChildren(...(v ? aBuilding(v) : l.length ? [...aboutMany(l), ...controls(l).out, ...deeds()] : [])); if (l.length) seat(null); if (v) seat(boxOf(v)); if (same) panel.scrollTop = top; if (on && !panel.hidden) [...panel.querySelectorAll('button, input, select')].find(e => e.getAttribute('aria-label')?.split(',')[0] === on.split(',')[0])?.focus({ preventScroll: true }); return; }
   const d = doc(), l = picturedLink && seen.wires.get(picturedLink), n = picked.size === 1 && [...d.nodes, ...d.outposts, ...d.notes].find(x => picked.has(x.id)), who = l ? l.key : n ? n.id : picked.size ? 'many' : '';
