@@ -12,17 +12,17 @@ const n = v => v.toLocaleString('en-US');
 export const nameOf = k => Object.hasOwn(L.buildings, k) ? L.buildings[k].n : k;
 /* The icon for a building: that of the item that places it. */
 export const faceOf = k => Object.hasOwn(L.buildings, k) && L.buildings[k].i || k;
-const RECIPES = new Map([...DATA.base.recipes, ...DATA.sa.recipes].map(r => [r.id, r])), item = i => (DATA.sa.items[i] || DATA.base.items[i] || { n: i }), known = new Map();
+const RECIPES = new Map([...DATA.base.recipes, ...DATA.sa.recipes].map(r => [r.id, r])), item = i => (Object.hasOwn(DATA.sa.items, i) && DATA.sa.items[i] || Object.hasOwn(DATA.base.items, i) && DATA.base.items[i] || { n: i }), known = new Map();
 /* A recipe's name, its icon with that item's name, and which sides have a fluid, or just its id when we do not know it. */
 export function recipeOf(id) { let v = known.get(id); if (!v) { const r = RECIPES.get(id), wet = l => l.some(([i]) => item(i).f); known.set(id, v = r ? { name: r.n, icon: (r.o[0] || [id])[0], made: item((r.o[0] || [id])[0]).n, fluids: { in: wet(r.i), out: wet(r.o) } } : { name: id, icon: id, made: id, fluids: {} }); } return v; }
-export const summary = () => { const c = seen().list.length; return ['▸ Build', `${n(c)} building${c === 1 ? '' : 's'}`]; };
+export const itemOf = item, summary = () => { const c = seen().list.length; return ['▸ Build', `${n(c)} building${c === 1 ? '' : 's'}`]; };
 const rows = l => h('ul', {}, l.map(([k, c]) => h('li', {}, h('div', { class: 'line' }, h('span', { class: 'pic' }, icon(faceOf(k), nameOf(k))), h('span', {}, nameOf(k)), h('b', {}, n(c))))));
 const head = (t, v) => h('h3', {}, h('div', { class: 'sum' }, h('span', {}, t), h('b', {}, v)));
 const SHOW = [['marks', 'Problems'], ['poles', 'Pole areas'], ['beacons', 'Beacon areas'], ['pipes', 'Pipe connections']];
-/* `faults` is the Problems section, from problems.js. */
-export function buildSections(faults) {
+/* `faults` is the Problems section, from problems.js, and `outside` what comes in, from carried.js. */
+export function buildSections(faults, outside) {
   const s = seen(), all = tally(s), known = all.filter(([k]) => !s.unknown.has(k)), odd = all.filter(([k]) => s.unknown.has(k));
-  return [h('div', { class: 'ticks' }, SHOW.map(([k, t]) => h('label', {}, h('input', { type: 'checkbox', 'aria-label': 'Show ' + t.toLowerCase(), ...(app.over[k] ? { checked: true } : {}), onchange: e => setApp({ over: { ...app.over, [k]: e.target.checked } }) }), t))), s.version && h('p', { class: 'why' }, `Made in Factorio ${s.version.join('.')}.${s.updated ? ' Shown with today’s names.' : ''}`), faults,
+  return [h('div', { class: 'ticks' }, SHOW.map(([k, t]) => h('label', {}, h('input', { type: 'checkbox', 'aria-label': 'Show ' + t.toLowerCase(), ...(app.over[k] ? { checked: true } : {}), onchange: e => setApp({ over: { ...app.over, [k]: e.target.checked } }) }), t))), s.version && h('p', { class: 'why' }, `Made in Factorio ${s.version.join('.')}.${s.updated ? ' Shown with today’s names.' : ''}`), faults, outside,
     odd.length > 0 && h('section', {}, head('Not known', n(odd.reduce((t, v) => t + v[1], 0))), h('p', { class: 'why' }, 'Not in the game’s own data, so probably from a mod. They are kept, and their size is a guess.'), rows(odd)),
     s.odd > 0 && h('p', { class: 'warn' }, `${n(s.odd)} ${s.odd > 1 ? 'entries' : 'entry'} in this blueprint cannot be read as a building. Kept, but not shown.`),
     h('section', {}, head('Buildings', n(s.list.length - odd.reduce((t, v) => t + v[1], 0))), known.length ? rows(known) : h('p', { class: 'why' }, 'Nothing here.'))].filter(Boolean);
@@ -35,7 +35,7 @@ export function lineOf(v) { if (lines.has(v)) return lines.get(v); const s = see
 const key = (c, t) => [h('i', { class: 'key ' + c, 'aria-hidden': 'true' }), t], count = (l, none) => l.length ? `${n(l.length)} piece${l.length > 1 ? 's' : ''}` : none;
 const line = v => { const l = lineOf(v); return l ? [row(key('up', 'Before it'), count(l.up, 'Starts here')), row(key('down', 'After it'), count(l.down, 'Ends here'))] : []; };
 const WAYS = ['North', 'North-northeast', 'Northeast', 'East-northeast', 'East', 'East-southeast', 'Southeast', 'South-southeast', 'South', 'South-southwest', 'Southwest', 'West-southwest', 'West', 'West-northwest', 'Northwest', 'North-northwest'];
-const row = (label, v) => h('div', { class: 'kv' }, h('span', {}, label), h('span', {}, v)), grade = q => q === 'normal' ? '' : q[0].toUpperCase() + q.slice(1), LEVEL = new Map(DATA.sa.quality.map(([k, at]) => [k.toLowerCase(), at]));
+export const row = (label, v) => h('div', { class: 'kv' }, h('span', {}, label), h('span', {}, v)), grade = q => q === 'normal' ? '' : q[0].toUpperCase() + q.slice(1), LEVEL = new Map(DATA.sa.quality.map(([k, at]) => [k.toLowerCase(), at]));
 const things = (title, l, name) => l.length ? [h('h3', {}, title), h('ul', {}, l.map(m => h('li', {}, h('span', { class: 'pic' }, icon(m.name, name(m.name)), gem(LEVEL.get(m.q))), h('span', {}, [grade(m.q), name(m.name)].filter(Boolean).join(' ')), h('b', {}, n(m.n)))))] : [];
 /* What the panel says about a building. Everything here comes from the blueprint and is only ever set as text. */
 export function about(v) {

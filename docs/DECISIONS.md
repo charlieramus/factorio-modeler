@@ -194,3 +194,11 @@ Source: the developer's release notes: [1.3.1 summary panel](https://store.steam
 - **One planet's numbers count what it sends as used elsewhere and what it receives as brought in.** Everything counts neither. The planets add up to everything, which is tested on random factories.
 - **Raw inputs are worked back where a thing is made.** For one planet, what is flown in is left out, because it counts on the planet that sends it. What nobody supplies is worked back on this planet if it can be made here, otherwise on one that can.
 - **Crops count as raw** as soon as the farm is drawn, and so does what a mine digs up where the game has no such ground. Both used to be left out.
+
+## 2026-12-23: What belts carry
+
+- **Where inserters drop:** the far lane, or the right one when the belt runs along the inserter, or the inside of a bend. They take from both lanes ([wiki](https://wiki.factorio.com/Inserters)). Drills drop at the point in the game's data, which is the near lane.
+- **We trace what can arrive.** A machine always counts as making its product, so one that lacks something does not make everything after it look wrong too.
+- **A belt that starts at open ground may bring anything**, on each lane where nothing is dropped before something is taken. A belt that starts right behind another, or in line with one up to three tiles back, brings nothing.
+- **What the user says comes in** is stored by spot, as x,y of the tile or building, for each lane. Null is not said, an empty list is nothing.
+- **Real blueprints to test with** are the public books of deniszholob and raynquist on GitHub. They have no licence that lets us copy them, so they stay out of the repository: give the folder to a test as an argument.

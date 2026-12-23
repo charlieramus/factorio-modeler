@@ -7,6 +7,7 @@ import { $, field, fmt, h, number, parseLimit, per, power, rate, select } from '
 import { icon } from './icons.js';
 import { boxOf, picked as chosenBuilding } from './buildview.js';
 import { about } from './buildside.js';
+import { holds } from './carried.js';
 import { effect, fitting } from './fitting.js';
 import { STYLES } from './paths.js';
 import { called, nameFor } from './side.js';
@@ -72,8 +73,8 @@ function seat(b) {
   panel.style.cssText = innerWidth > 640 ? `top:${s.top + 12 + below}px;max-height:${s.height - 24 - below}px;${left ? `left:${s.left + 12}px` : ''}` : '';
 }
 let held = '';
-export function showPanel() {
-  if (building()) { held = ''; const v = chosenBuilding(); panel.hidden = !v; panel.replaceChildren(...(v ? about(v) : [])); if (v) seat(boxOf(v)); return; }
+let seated = -1; export function showPanel() {
+  if (building()) { held = ''; const v = chosenBuilding(), on = panel.contains(document.activeElement) ? document.activeElement.getAttribute('aria-label') : null, top = panel.scrollTop, same = v && seated === v.i; seated = v ? v.i : -1; panel.hidden = !v; panel.replaceChildren(...(v ? [...about(v), ...holds(v)] : [])); if (v) seat(boxOf(v)); if (same) panel.scrollTop = top; if (on && v) [...panel.querySelectorAll('button, input')].find(e => e.getAttribute('aria-label') === on)?.focus({ preventScroll: true }); return; }
   const d = doc(), l = picturedLink && seen.wires.get(picturedLink), n = picked.size === 1 && [...d.nodes, ...d.outposts, ...d.notes].find(x => picked.has(x.id)), who = l ? l.key : n ? n.id : picked.size ? 'many' : '';
   /* Redrawing must not steal the caret from a field being typed in, or the place of a list just used. */
   const f = who === held && panel.contains(document.activeElement) ? document.activeElement : null, name = e => e.dataset.k || e.getAttribute('aria-label') || e.textContent, label = f && name(f), text = f && f.tagName === 'INPUT' && f.type !== 'checkbox' ? f.value : null; held = who;

@@ -84,7 +84,27 @@ contents of one real blueprint beside what the picture shows.
 
 ## Stage 2 Report
 
-_Pending._
+**`carry()` in `src/trace.js`** works out which items can be in each place: a lane of a belt, what a machine takes in or gives out, a chest, or a spot of ground between two inserters. Every item keeps the ways it got there, so `path()` gives the shortest way and `origins()` everything it can have come from.
+
+**What moves things:** inserters with their filters (whitelist, blacklist, and 1.1's filter inserters), drills, recyclers that drop by themselves, loaders, lab to lab, over bare ground, and into machines only what the recipe, the furnace or the fuel slot takes. The build's own game decides the recipe where the two differ.
+
+**Lanes** come from the drop point in the layout data. Along the middle of a belt things go right, and on a bend to its inside, as the [wiki](https://wiki.factorio.com/Inserters) says.
+
+**What is unknown** is followed as "something from source 3", through furnaces too. A way in is a belt that starts at open ground. One that starts right behind another belt, or in line with one across a gap, is not: nothing can come from there. Stage 4 needs that to find a belt turned the wrong way. Drills on the same belts count as one source.
+
+**The guess** shares out what the machines lack over the unknown sources, the most wanted first, and works back through furnaces: gears from a furnace line give "coal and iron ore". It is marked Guess, with a button for one and one for all.
+
+**Saying it:** select a belt that starts at the edge, a chest, a drill or an inserter at a track. What is said is kept as `said` in the build, by spot, and undo takes it back. Trains and drills were not asked for but need the same thing.
+
+**In the app** (`src/carried.js`): lane contents with where each item is from, what a chest holds, what a machine gets and lacks, and a "Comes in from outside" list in the sidebar.
+
+**Tests** (`tests/carry.test.js`, 175): red science, smelting with ore and coal on one belt, direct insertion, filtered splitters and inserters, bends, drills, loaders, a loop, and more, all facing four ways.
+
+**A real one:** the red and green science build from deniszholob's book, 244 buildings. The app guesses copper plates and gears on the lower belt, inserters and belts on the upper one. The belt between the rows then carries red science on its left lane, from 10 machines, and green on its right, from 12. The picture shows 10 red ones below it and 11 green ones above, with the twelfth at the end of the lower row, and inserters drop on the far lane, so this is right.
+
+**All 401 real blueprints** trace without trouble. 5,000 buildings take about 30 ms. The slowest is a 128-to-128 balancer with 7,315 pieces and 256 unknown lanes, 0.3 s.
+
+**Left out:** quality, so a filter for rare plates counts as one for plates. Power, speed and circuits are not looked at, so a filter set by circuit lets everything through.
 
 ---
 

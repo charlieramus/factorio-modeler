@@ -77,11 +77,13 @@ export function pipeEnds(v) {
 
 /* ---- the open build ---- */
 let chosen = null, group = [], asked = false; const hears = []; export const onChoose = f => hears.push(f);
+/* Buildings are remembered by their place in the blueprint, because saying what comes in makes a new reading of the build. */
+const byPlace = new WeakMap(), find = i => { const s = seen(); let m = byPlace.get(s); if (!m) byPlace.set(s, m = new Map(s.list.map(v => [v.i, v]))); return m.get(i) || null; };
 /* The selected building, or null. */
-export const picked = () => chosen && building() && chosen.doc === doc() ? seen().list.find(v => v.i === chosen.i) || null : null;
+export const picked = () => chosen && building() && chosen.tab === current() ? find(chosen.i) : null;
 /* Select a building. `all` are the ones outlined with it, such as the others in a problem. */
-export function choose(v, all = v ? [v] : []) { chosen = v ? { doc: doc(), i: v.i } : null; group = all; ask(); hears.forEach(f => f()); }
-export const flagged = () => picked() ? group : [];
+export function choose(v, all = v ? [v] : []) { chosen = v ? { tab: current(), i: v.i } : null; group = all.map(o => o.i); ask(); hears.forEach(f => f()); }
+export const flagged = () => picked() ? group.map(find).filter(Boolean) : [];
 /* What to mark: each building with a problem once, by the worst it has. */
 const worst = new WeakMap(); function marked() { const l = problems(); let m = worst.get(l); if (!m) { m = new Map(); for (const p of l) for (const v of p.of) if (m.get(v) !== 'error') m.set(v, p.level); worst.set(l, m); } return m; }
 /* An error has a solid outline and a triangle with "!", something worth a look a dashed one and a disc with "?", so that neither the colour nor the sign is needed to tell them apart. */
@@ -102,7 +104,7 @@ export function ask() { if (!asked && building()) { asked = true; requestAnimati
 function show() {
   asked = false; if (!building()) return; const w = site.clientWidth, high = site.clientHeight, dpr = devicePixelRatio || 1, v = seeView(); if (!w || !high) return;
   if (ground.width !== Math.round(w * dpr) || ground.height !== Math.round(high * dpr)) { ground.width = Math.round(w * dpr); ground.height = Math.round(high * dpr); }
-  PEN.setTransform(dpr, 0, 0, dpr, 0, 0); const p = picked(); paint(PEN, seen(), { x: v.x + inset, y: v.y, t: TILE * v.k, w, h: high, dpr, marks: (c, X, Y, t) => { if (p) trail(c, X, Y, t, w, high, p); if (p) for (const { box: [a, b, z, o] } of group) for (const [k, wide] of [['ground', 6], ['sel', 3]]) { c.strokeStyle = ink(k); c.lineWidth = wide; c.strokeRect(X(a) - 2, Y(b) - 2, (z - a) * t + 4, (o - b) * t + 4); } if (app.over.marks) signs(c, X, Y, t, w, high); } });
+  PEN.setTransform(dpr, 0, 0, dpr, 0, 0); const p = picked(); paint(PEN, seen(), { x: v.x + inset, y: v.y, t: TILE * v.k, w, h: high, dpr, marks: (c, X, Y, t) => { if (p) trail(c, X, Y, t, w, high, p); if (p) for (const { box: [a, b, z, o] } of flagged()) for (const [k, wide] of [['ground', 6], ['sel', 3]]) { c.strokeStyle = ink(k); c.lineWidth = wide; c.strokeRect(X(a) - 2, Y(b) - 2, (z - a) * t + 4, (o - b) * t + 4); } if (app.over.marks) signs(c, X, Y, t, w, high); } });
 }
 let shown = null; export function drawBuild() { if (shown !== current()) { shown = current(); chosen = null; group = []; hover.hidden = true; } ask(); }
 const look = o => { Object.assign(seeView(), o); hover.hidden = true; ask(); saveLater(); };
