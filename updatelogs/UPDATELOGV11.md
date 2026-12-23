@@ -44,7 +44,36 @@ three planets. Report every place that read the planet and what it does now.
 
 ## Stage 1 Report
 
-_Pending._
+**Done.** An outpost can carry a `planet`. Everything inside it runs by that planet's rules, and the rest of the factory by its own. `npm test` (35 runs) and `npm run build` pass.
+
+- **One helper:** `src/place.js`. `places(d)` gives, for any outpost id, the settings there, the section it belongs to, and its `site`. `settle()` puts a section or the factory on a planet.
+- **Format 4** is written only when an outpost has a planet. `clean()` leaves out unknown planets, and any planet in the base game.
+- **What an edit did across planets** is said by `told()` in `src/moves.js`: after a paste, an ungroup, or a change of planet. It names what cannot run there, machines that became another kind, links that no longer fitted, and fluids.
+
+**Every place that read the planet, and what it does now**
+
+| Where | Now |
+|---|---|
+| `evaluate()` in `flow.js` | each node by its own place |
+| `prune()`, `clean()`, `ports()` in `doc.js` | each node by its own place. A machine that cannot run keeps its fuel link too |
+| `autobuild()` in `autobuild.js` | the planet of the level it builds into |
+| `canvas.js`: new nodes, picking from another planet, Auto-build, feeding a red input, counting by rate | the planet of the open level. Switching changes the section, or the factory outside one |
+| `picker.js`, `build.js` | the planet of the open level. "Empty" means this section is empty |
+| `panel.js` | the machine's own place. Outposts have a Planet choice. Settings still means the factory's own planet |
+| `fitting.js` | each machine by its own place |
+| `side.js`, `stats.js`: raw inputs | each planet's share by itself, then added up. What is raw differs by planet |
+| `side.js`: cost in raw items | the planet when there is only one, else the factory's own, and it says so |
+| `badge.js` | the planet of the open level |
+| `picture.js` | read no planet and still does not. That is stage 2 |
+
+**Checked**
+- 1,500 random factories without sections, 32,693 links, through the code on `main` and this code: no difference in numbers, stats, or the links written. Their formats 1, 2 and 3 all open the same.
+- `tests/sections.test.js`, 3,231 checks: three planets at work, each with the same machine counts as in a factory of its own; 150 random factories split over planets; every way of changing planet.
+- In a browser: tungsten on Vulcanus, bioflux on Gleba and gears on Nauvis in one factory, then moving, ungrouping, pasting and undoing. No console errors.
+
+**Decided on the way**
+- **Fluids do not fly.** A link that would carry one between planets stays, brings nothing, and says why. Drawing one is refused. Two sections on the same planet may share a pipe; two space platforms may not, because each is a place of its own.
+- **"Not here".** The engine only ever checked whether a *machine* may stand on a planet, not whether the ore is there or the recipe allows it, so a coal mine on Gleba went on producing. Changing that would have changed old numbers. Such machines now say "not here" and the panel says why, but their numbers still count.
 
 ---
 

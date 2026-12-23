@@ -3,6 +3,7 @@ import { lockedFor, machinesFor, defaults, solve } from './solver.js';
 import { evaluate } from './flow.js';
 import { freshId, ports, prune } from './doc.js';
 import { layout, size } from './layout.js';
+import { placeAt } from './place.js';
 
 /* The machine a new node starts with: the one last chosen for this kind of recipe, else the best a player normally has on this planet. */
 export const preferred = (D, s, r, last) => { const id = r.c.length ? last[s.mode + ' ' + r.c[0]] : null; return id && machinesFor(D, s, r).includes(id) ? id : null; };
@@ -28,16 +29,16 @@ export function elsewhere(D, s, ask, fits = () => true) {
 }
 const free = n => n.limit === null && !n.aim, count = r => r.machines || r.crafts, near = (a, b) => Math.abs(a - b) <= 1e-6 * Math.max(1e-6, Math.abs(b));
 
-/* Adds a factory to a copy of `doc`. `at` is the outpost to put it in, `join` the inputs to feed: [{ id, slot }], and `spot` its corner.
+/* Adds a factory to a copy of `doc`. `at` is the outpost to put it in, whose planet it is built for, `join` the inputs to feed: [{ id, slot }], and `spot` its corner.
    Returns { error }, or { nodes, links, added: ids, limited: how many needed a limit, off: nodes that differ from the plan, apart: item names }. */
 export function autobuild(D, doc, ask) {
-  const P = plan(D, doc.settings, ask); if (P.error) return P; const { item, at = '', join = [], spot = { x: 0, y: 0 } } = ask;
+  const { s } = placeAt(doc, ask.at), P = plan(D, s, ask); if (P.error) return P; const { item, at = '', join = [], spot = { x: 0, y: 0 } } = ask;
   const d = { ...doc, nodes: doc.nodes.slice(), links: doc.links.slice() }, rows = P.rows.map(r => { const n = { id: freshId(d.nodes), recipe: r.id, machine: r.cfg.mid || '', module: '', beacon: '', beaconN: 0, fuel: r.cfg.fuel || 'coal', limit: null, x: 0, y: 0, in: at }; d.nodes.push(n); return { r, n }; });
   /* Something both made here and brought in cannot be one link, so it is left for the user: red where used, green where made. */
   const apart = Object.keys(P.imports).filter(i => rows.some(({ r }) => r.outs.some(o => o[0] === i)));
   const edges = []; for (const a of rows) for (const i of new Set(a.r.outs.map(o => o[0]))) if (!apart.includes(i)) for (const b of rows) if (b.r.ins.some(o => o[0] === i)) edges.push({ from: a.n.id, to: b.n.id, item: i });
   const makers = rows.filter(({ r }) => r.outs.some(o => o[0] === item) && (r.cfg.net[item] || 0) > 0); d.links.push(...edges); for (const m of makers) for (const j of join) d.links.push({ from: m.n.id, to: j.id, item, toSlot: j.slot }); prune(D, d);
-  const boxes = rows.map(({ n }) => { const p = ports(D, n, d.settings); return { id: n.id, ...size(p) }; }), where = layout(boxes, edges); for (const { n } of rows) { const p = where.get(n.id); n.x = spot.x + p.x; n.y = spot.y + p.y; }
+  const boxes = rows.map(({ n }) => { const p = ports(D, n, s); return { id: n.id, ...size(p) }; }), where = layout(boxes, edges); for (const { n } of rows) { const p = where.get(n.id); n.x = spot.x + p.x; n.y = spot.y + p.y; }
   /* Start from one limit, on the product, or none when what it feeds already sets the size. Pin whatever then differs from the plan, nearest the product first. */
   const mine = new Set(rows.map(v => v.n.id)), part = join.length ? d : { ...d, nodes: rows.map(v => v.n), links: d.links.filter(l => mine.has(l.from)) }, off = () => { const R = evaluate(D, part, d.settings); return rows.filter(({ r, n }) => { const v = R.nodes.get(n.id); return !near(n.machine ? v.machines : v.crafts, count(r)); }); };
   /* The product's limit is the rate that was asked for. A maker that also uses its product, or shares the job with another, gets its own part of the plan. */

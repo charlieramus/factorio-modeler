@@ -5,6 +5,7 @@ import { capOf, carried, isSplitter, limitFor, nodeConfig, passes, recipe, setti
 
 import { STYLES } from './paths.js';
 import { readLoad } from './loadout.js';
+import { places } from './place.js';
 
 export const GRID = 10, NAME = 60, COLOURS = 6;
 const NOTE = 2000; export const BENDS = 50;
@@ -19,15 +20,17 @@ const slot = v => v === 0 || v === 1 ? v : null;
 export const freshId = (l, prefix = 'n') => { let n = 0; for (const v of l) n = Math.max(n, +v.id.slice(1)); return prefix + (n + 1); };
 export const newSplitter = (d, x, y, at) => { const n = { id: freshId(d.nodes), kind: 'splitter', inFirst: null, outFirst: null, filter: '', x: snap(x), y: snap(y), in: at }; d.nodes.push(n); return n; };
 
-/* What a recipe node takes and gives, in display order. Falls back to the bare recipe when no machine can run it here. */
+/* The fuel of the machine that was chosen, whether or not it can run here. */
+const fuelOf = (D, n) => { const M = Object.hasOwn(D.machines, n.machine || '') && D.machines[n.machine], l = M && M.fuel ? D.fuels.filter(f => f[2].some(c => M.fuel.includes(c))) : [], f = l.find(v => v[0] === n.fuel) || l[0]; return f ? [f] : []; };
+/* What a recipe node takes and gives, in display order. Falls back to the bare recipe and its fuel when no machine can run it here, so its links stay. */
 export function ports(D, n, s, cfg = nodeConfig(D, n, s)) {
   const r = recipe(D, n.recipe), ids = l => [...new Set(l.map(x => x[0]))];
-  return { ins: ids(cfg ? cfg.ins : r.i), outs: ids(cfg ? cfg.outs : r.o) };
+  return { ins: ids(cfg ? cfg.ins : [...r.i, ...fuelOf(D, n)]), outs: ids(cfg ? cfg.outs : r.o) };
 }
 
 /* Drop links that no longer fit, e.g. coal into a furnace that is now electric, and seat splitter links in their two slots a side. */
 export function prune(D, d) {
-  const by = new Map(d.nodes.map(n => [n.id, isSplitter(n) ? null : ports(D, n, d.settings)])), seen = new Set(), taken = new Set(), kept = [];
+  const here = places(d), by = new Map(d.nodes.map(n => [n.id, isSplitter(n) ? null : ports(D, n, here(n.in).s)])), seen = new Set(), taken = new Set(), kept = [];
   const holds = new Map(d.nodes.map(n => [n.id, n.in])), above = new Map((d.outposts || []).map(g => [g.id, g.in])), up = id => { const out = []; for (let at = holds.get(id) || ''; ; at = above.get(at) || '') { out.push(at); if (!at) return out; } };
   /* A link is drawn where both its ends show apart, and as a loose end in each outpost that holds only one of them. Waypoints anywhere else go. */
   const looks = l => { const e = {}; if (STYLES.some(s => s[0] === l.style)) e.style = l.style; if (!l.bends) return e; const a = up(l.from), b = up(l.to), both = a.find(at => b.includes(at)), here = Object.keys(l.bends).filter(at => l.bends[at].length && (at === both || a.includes(at) !== b.includes(at))); if (here.length) e.bends = Object.fromEntries(here.map(at => [at, l.bends[at]])); return e; };
@@ -50,7 +53,7 @@ export const blank = (D, mode) => clean(D, mode, null);
 export function clean(D, mode, raw) {
   const d = object(raw), s = object(d.settings), std = settings(mode), top = D.quality[D.quality.length - 1][1], nodes = [], outposts = [], notes = [], ids = new Set(), had = new Map();
   const spot = n => ({ x: snap(num(n.x, -1e6, 1e6, 0)), y: snap(num(n.y, -1e6, 1e6, 0)), in: text(n.in, 12) }), fresh = (n, form) => { if (typeof n.id !== 'string' || !form.test(n.id) || ids.has(n.id)) return false; ids.add(n.id); return true; };
-  for (const v of list(d.outposts)) { const g = object(v); if (fresh(g, /^g\d{1,9}$/)) outposts.push({ id: g.id, name: text(g.name, NAME) || 'Outpost', ...spot(g) }); }
+  for (const v of list(d.outposts)) { const g = object(v); if (fresh(g, /^g\d{1,9}$/)) outposts.push({ id: g.id, name: text(g.name, NAME) || 'Outpost', ...(mode === 'sa' && pickKey(D.planets, g.planet) ? { planet: g.planet } : {}), ...spot(g) }); }
   for (const v of list(d.nodes)) { const n = object(v), split = n.kind === 'splitter'; if (!split && (typeof n.recipe !== 'string' || !recipe(D, n.recipe))) continue; if (!fresh(n, /^n\d{1,9}$/)) continue;
     nodes.push(split ? { id: n.id, kind: 'splitter', inFirst: slot(n.inFirst), outFirst: slot(n.outFirst), filter: pickKey(D.items, n.filter), ...spot(n) }
       : { id: n.id, recipe: n.recipe, machine: pickKey(D.machines, n.machine), module: pickKey(D.modules, n.module), beacon: pickKey(D.modules, n.beacon), beaconN: Math.round(num(n.beaconN, 0, 30, 0)), fuel: D.fuels.some(f => f[0] === n.fuel) ? n.fuel : 'coal', limit: num(n.limit, 0, 1e9, null), ...target(D, n), ...(n.up === true ? { up: true, was: num(n.was, 0, 1e9, null) } : {}), ...spot(n) }); had.set(nodes[nodes.length - 1], n); }
@@ -61,7 +64,7 @@ export function clean(D, mode, raw) {
   const paths = v => { const o = object(v), out = {}; for (const at of ['', ...box.keys()]) if (Object.hasOwn(o, at)) out[at] = list(o[at]).slice(0, BENDS).filter(p => Array.isArray(p) && [0, 1].every(k => Number.isFinite(p[k]))).map(p => [0, 1].map(k => Math.round(num(p[k], -1e6, 1e6, 0)))); return out; };
   const research = {}; for (const k in D.research) { const v = num(object(s.research)[k], 0, 1000, 0); if (v) research[k] = v; }
   const known = { mode, planet: pickKey(D.planets, s.planet) || std.planet, moduleQ: num(s.moduleQ, 0, top, 0), machineQ: num(s.machineQ, 0, top, 0), beaconQ: num(s.beaconQ, 0, top, 0), beaconModQ: num(s.beaconModQ, 0, top, 0), mining: num(s.mining, 0, 1e5, 0), yield: num(s.yield, 1, 1e6, 100), research };
-  for (const n of nodes) if (!isSplitter(n)) readLoad(D, n, had.get(n), known);
+  const here = places({ settings: known, outposts }); for (const n of nodes) if (!isSplitter(n)) readLoad(D, n, had.get(n), here(n.in).s);
   return prune(D, { nodes, outposts, notes, links: list(d.links).map(object).filter(l => ids.has(l.from) && ids.has(l.to) && typeof l.item === 'string').map(({ from, to, item, fromSlot, toSlot, style, bends }) => ({ from, to, item, fromSlot, toSlot, style, bends: paths(bends) })),
     settings: known });
 }
