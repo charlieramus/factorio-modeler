@@ -5,7 +5,7 @@ export const $ = s => document.querySelector(s);
 export function h(tag, props = {}, ...kids) {
   const e = document.createElement(tag);
   for (const k in props) { const v = props[k]; if (v === null || v === undefined || v === false) continue; if (k.startsWith('on')) e.addEventListener(k.slice(2), v); else if (k === 'class') e.className = v; else if (k === 'value') e.value = v; else e.setAttribute(k, v === true ? '' : v); }
-  e.append(...kids.flat().filter(k => k !== null && k !== undefined && k !== false)); return e;
+  e.append(...kids.flat(Infinity).filter(k => k !== null && k !== undefined && k !== false)); return e;
 }
 export const fmt = v => { const a = Math.abs(v); return !a ? '0' : a < 0.01 ? String(+v.toPrecision(2)) : a >= 1e4 ? Math.round(v).toLocaleString('en-US') : (+v.toFixed(a >= 1e3 ? 1 : 2)).toLocaleString('en-US'); };
 export const rate = v => fmt(v * app.unit), per = () => app.unit === 60 ? '/min' : '/s';
