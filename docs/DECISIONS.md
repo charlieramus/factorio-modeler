@@ -75,3 +75,10 @@ Source: the developer's release notes: [1.3.1 summary panel](https://store.steam
 - **Links and files are untrusted.** Size is checked before and while unpacking (8 MB, 5,000 machines), then `clean()` rebuilds the document from known fields only. Names and notes are only ever set as text.
 - **Rounding up sets limits** and remembers the old ones, so it can be undone per machine. Rounded machines run at that limit, so they may show spare output.
 - **Belts** count one tier for the whole game, chosen in Settings. Fluids have none.
+
+## 2026-12-22: Overclocking, in Factorio terms
+
+- **The Modeler's side:** the summary panel's Overclock section counts the power shards and somersloops needed, with machines rounded up ([1.3.1 notes](https://store.steampowered.com/news/app/3187030/view/4441205298304123073)). In Satisfactory, shards raise a machine's clock speed up to 250% and somersloops amplify its output.
+- **Factorio has no clock speed setting.** Speed modules and beacons do the shards' job, productivity modules the somersloops', and efficiency modules cut power. Quality (Space Age) improves machines, modules and beacons.
+- **What our data holds:** module slots, allowed effects and beacon support per machine; two slots per beacon with a diminishing return by beacon count; 9 modules in the base game, 12 in Space Age; five quality levels in Space Age and only Normal in base.
+- **What `configure()` could do before V4:** one module type across all slots, one beacon module type, and quality for the whole factory only.
