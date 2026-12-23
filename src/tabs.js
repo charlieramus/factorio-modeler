@@ -6,7 +6,7 @@ import { placeAt } from './place.js';
 import { face, planetName } from './planets.js';
 import { fromFile, fromLink, toFile, toLink } from './share.js';
 import { picture } from './picture.js';
-import { buildPicture } from './buildview.js';
+import { buildPicture, fitBuild } from './buildview.js';
 import { seen } from './buildside.js';
 import { $, h } from './format.js';
 import { icon } from './icons.js';
@@ -28,6 +28,8 @@ addEventListener('pointerdown', e => { if (!menu.hidden && !menu.contains(e.targ
 /* naming: the tab whose name is being typed, a factory's id or that and a section's. */
 const row = $('#tabs'); let naming = null;
 function rename(key) { naming = key; showTabs(); const i = row.querySelector('input'); if (i) { i.focus(); i.select(); } }
+/* A tab for building with real buildings on the ground, empty. */
+export function newBuild(mode) { newTab({ kind: 'build', mode }); fitBuild(); $('#site').focus({ preventScroll: true }); }
 export function remove(t) { const back = deleteTab(t.id); say(`Deleted “${t.name}”.`, back && ['Undo', back]); }
 /* While factories for both games are open, the Space Age ones say so, because opening one switches the game. */
 export function showTabs() { const both = new Set(allTabs().map(t => t.mode)).size > 1;
@@ -40,7 +42,7 @@ export function showTabs() { const both = new Set(allTabs().map(t => t.mode)).si
       own && face(own), t.kind === 'build' && h('i', { 'aria-label': 'Build: ' }, '▦'), h('span', {}, t.name), own && h('em', {}, planetName(own)), both && t.mode === 'sa' && h('small', { title: 'Space Age' }, 'SA')), main = on && naming !== t.id ? h('span', { class: here ? 'on' : 'mine' }, b, menu()) : b; if (!own) return main;
     /* A factory on several planets is one group: its own tab and one for each section, under a line in the planets' colours. */
     const planet = (id, e) => h('span', { class: 'part ' + id }, e); return h('span', { class: 'joined', role: 'group', 'aria-label': `${t.name}, a factory on several planets` }, planet(own, main), sections.map(g => { const key = t.id + ' ' + g.id, place = planetName(g.planet), same = g.name.startsWith(place), open = at === g.id; if (naming === key) return planet(g.planet, field(key, g.name, 'Section name', v => renameSection(g.id, v)));
-      const s = h('button', { type: 'button', class: 'tab', 'aria-current': open && 'page', title: `${g.name}, on ${place}, part of ${t.name}`, 'aria-label': `${same ? g.name : `${g.name}, on ${place}`}, part of ${t.name}`, onclick: () => go(g.id), ondblclick: () => rename(key) }, face(g.planet), h('span', {}, g.name), !same && h('em', {}, place)); return planet(g.planet, open ? h('span', { class: 'on' }, s, dots('Section menu', () => [['Rename', () => rename(key)], ['Delete', () => removeSection(g.id)]])) : s); })); }), h('button', { type: 'button', class: 'tab', title: 'New factory', 'aria-label': 'New factory', onclick: () => { newTab(); fit(); } }, '+')); row.querySelector('.on')?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+      const s = h('button', { type: 'button', class: 'tab', 'aria-current': open && 'page', title: `${g.name}, on ${place}, part of ${t.name}`, 'aria-label': `${same ? g.name : `${g.name}, on ${place}`}, part of ${t.name}`, onclick: () => go(g.id), ondblclick: () => rename(key) }, face(g.planet), h('span', {}, g.name), !same && h('em', {}, place)); return planet(g.planet, open ? h('span', { class: 'on' }, s, dots('Section menu', () => [['Rename', () => rename(key)], ['Delete', () => removeSection(g.id)]])) : s); })); }), h('button', { type: 'button', class: 'tab', title: 'New factory or build', 'aria-label': 'New factory or build', 'aria-haspopup': 'menu', onclick: e => openMenu(e.currentTarget, [['New factory', () => { newTab(); fit(); }], ['New build, base game', () => newBuild('base')], ['New build, Space Age', () => newBuild('sa')]]) }, '+')); row.querySelector('.on')?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
 }
 
 /* ---- in and out ---- */

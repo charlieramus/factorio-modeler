@@ -1,5 +1,5 @@
 /* Finds placement mistakes in a build. No page code. A false alarm is worse than a missed mistake, so a rule that cannot be sure stays quiet, and unchecked() says what was left out. */
-import { bounds } from './builddoc.js';
+import { bounds, groundOf } from './builddoc.js';
 import { moduleFits } from './solver.js';
 import { turn } from './tiles.js';
 import { between, carryOf, path, plumbOf, sourceOf, trace, unknown } from './trace.js';
@@ -38,11 +38,17 @@ export const poleReach = (DATA, v) => { const at = level(DATA, v.q); return { ar
 const NOT_SOLID = new Set(['is_object', 'is_lower_object', 'water_tile']);
 /* Rails cross each other, gates and signals by design, as src/core/PositionGrid.ts in FBE lists, and we do not know the exact ground a curve covers. So rails are left out, and signals only meet what is not a rail. */
 const solid = v => v.b && v.b.d > 0 && !(RAIL.test(v.b.t) && !SIGNAL.test(v.b.t)) && !TRAIN.test(v.b.t);
+/* The real collision box, which is a little smaller than the tiles, turned with the building. */
+const boxes = new WeakMap(), real = v => { let r = boxes.get(v); if (!r) { const [x1, y1, x2, y2] = v.b.b, [p, q] = [turn([x1, y1], v.d), turn([x2, y2], v.d)]; boxes.set(v, r = [v.x + Math.min(p[0], q[0]), v.y + Math.min(p[1], q[1]), v.x + Math.max(p[0], q[0]), v.y + Math.max(p[1], q[1])]); } return r; };
+const layers = new WeakMap(), solids = L => { let l = layers.get(L); if (!l) layers.set(L, l = L.masks.map(m => new Set(m.filter(k => !NOT_SOLID.has(k))))); return l; };
+/* Whether the game would refuse to have both of these where they stand. Placing uses the same test. */
+export function clash(L, a, b) {
+  if (!solid(a) || !solid(b)) return false; const l = solids(L), other = l[b.b.c]; let meet = false; for (const k of l[a.b.c]) if (other.has(k)) { meet = true; break; } if (!meet) return false;
+  const p = real(a), q = real(b); return p[0] < q[2] - 0.01 && q[0] < p[2] - 0.01 && p[1] < q[3] - 0.01 && q[1] < p[3] - 0.01;
+}
 function overlaps(c) {
-  const solids = c.L.masks.map(m => new Set(m.filter(k => !NOT_SOLID.has(k)))), meet = new Map(), hit = (a, b) => { const p = solids[a.b.c], q = solids[b.b.c]; for (const k of p) if (q.has(k)) return true; return false; };
-  /* The real collision box, which is a little smaller than the tiles, turned with the building. */
-  const real = v => { const [x1, y1, x2, y2] = v.b.b, [p, q] = [turn([x1, y1], v.d), turn([x2, y2], v.d)]; return [v.x + Math.min(p[0], q[0]), v.y + Math.min(p[1], q[1]), v.x + Math.max(p[0], q[0]), v.y + Math.max(p[1], q[1])]; }, boxes = new Map();
-  for (const [k, l] of c.on) if (l.length > 1) for (let i = 0; i < l.length; i++) for (let j = i + 1; j < l.length; j++) { const a = l[i], b = l[j], id = a.i + ' ' + b.i; if (meet.has(id) || !solid(a) || !solid(b)) continue; const [p, q] = [a, b].map(v => boxes.get(v) || (boxes.set(v, real(v)), boxes.get(v))); meet.set(id, hit(a, b) && p[0] < q[2] - 0.01 && q[0] < p[2] - 0.01 && p[1] < q[3] - 0.01 && q[1] < p[3] - 0.01 ? [a, b] : null); }
+  const meet = new Map();
+  for (const [k, l] of c.on) if (l.length > 1) for (let i = 0; i < l.length; i++) for (let j = i + 1; j < l.length; j++) { const a = l[i], b = l[j], id = a.i + ' ' + b.i; if (!meet.has(id)) meet.set(id, clash(c.L, a, b) ? [a, b] : null); }
   for (const pair of meet.values()) if (pair) { const [a, b] = pair.map(v => v.b.n); c.say('overlap', 'error', a === b ? `Two of ${a}` : `${a} and ${b}`, pair); }
 }
 /* Whether going from a building this way for `far` tiles leaves the build, so that the other end may be in the part we do not have. */
@@ -190,8 +196,7 @@ const books = new WeakMap(), bookOf = DATA => { if (!books.has(DATA)) books.set(
 const done = new WeakMap();
 /* Every problem in a build, as [{ rule, level, text, of }]: a key of RULES, 'error' or 'look' (worth a look), plain words, and the buildings, as see() gives them. Some also have `hit`, the machines that suffer from it, and `trail`, the way it was followed. Errors come first, then in the order of RULES. */
 export function check(L, DATA, seen, doc, mode = 'sa') {
-  if (done.has(seen)) return done.get(seen); const out = [], on = new Map(); if (!seen.list.length) return out;
-  for (const v of seen.list) for (let x = Math.floor(v.box[0]); x < v.box[2]; x++) for (let y = Math.floor(v.box[1]); y < v.box[3]; y++) { const k = x + ',' + y, l = on.get(k); l ? l.push(v) : on.set(k, [v]); }
+  if (done.has(seen)) return done.get(seen); const out = [], on = groundOf(seen); if (!seen.list.length) return out;
   const c = { L, DATA, seen, doc, mode, list: seen.list, on, edge: bounds(seen.list), blueprint: doc.blueprint, books: bookOf(DATA), say: (rule, level, text, of, more) => out.push({ rule, level, text, of, ...more }) };
   for (const f of [overlaps, undergrounds, inserters, feeding, plumbing, powered, networks, settings]) f(c); const order = Object.keys(RULES);
   out.sort((a, b) => (a.level === b.level ? 0 : a.level === 'error' ? -1 : 1) || order.indexOf(a.rule) - order.indexOf(b.rule)); done.set(seen, out); return out;

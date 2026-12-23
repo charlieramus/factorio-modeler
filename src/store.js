@@ -3,7 +3,7 @@
 import base from './data/base.json';
 import sa from './data/sa.json';
 import { NAME, clean, object, prune, trail } from './doc.js';
-import { clean as cleanBuild } from './builddoc.js';
+import { blank as emptyBuild, clean as cleanBuild } from './builddoc.js';
 import { STYLES } from './paths.js';
 import { DEFAULTS, VERSION, upgrade } from './prefs.js';
 
@@ -21,18 +21,20 @@ const freshTab = () => Array.from(crypto.getRandomValues(new Uint8Array(6)), b =
 
 /* ---- loading ---- */
 /* A saved tab that does not say its kind is a plan. */
-const make = (id, t) => { t = object(t); const mode = t.mode === 'base' ? 'base' : 'sa', kind = t.kind === 'build' ? 'build' : 'plan'; return { id, kind, name: typeof t.name === 'string' && t.name.trim() ? t.name.slice(0, NAME) : 'Factory', mode, order: num(t.order, -1e9, 1e9, 0), at: String(t.at || ''), view: view(t.view, kind), doc: kind === 'build' ? cleanBuild(t.doc) : clean(DATA[mode], mode, t.doc), past: [], future: [], dirty: false }; };
+const make = (id, t) => { t = object(t); const mode = t.mode === 'base' ? 'base' : 'sa', kind = t.kind === 'build' ? 'build' : 'plan'; return { id, kind, name: typeof t.name === 'string' && t.name.trim() ? t.name.slice(0, NAME) : 'Factory', mode, order: num(t.order, -1e9, 1e9, 0), at: String(t.at || ''), view: view(t.view, kind), doc: kind === 'build' ? t.doc ? cleanBuild(t.doc) : emptyBuild() : clean(DATA[mode], mode, t.doc), past: [], future: [], dirty: false }; };
 const byOrder = (a, b) => a.order - b.order || (a.id < b.id ? -1 : 1);
 let tabs = []; try { tabs = Object.keys(localStorage).filter(k => k.startsWith(PRE)).map(k => make(k.slice(PRE.length), read(k))).sort(byOrder); } catch (e) {}
 const prefs = upgrade(localStorageHas(PREFS) ? read(PREFS) : read(OLD)); let opened = ''; try { opened = sessionStorage.getItem(PREFS) || ''; } catch (e) {}
 function localStorageHas(k) { try { return localStorage.getItem(k) !== null; } catch (e) { return false; } }
 if (!tabs.length && !localStorageHas(PREFS)) { const docs = object(prefs.docs); for (const [m, name] of [['base', 'Base game'], ['sa', 'Space Age']]) if (docs[m] && Array.isArray(docs[m].nodes) && docs[m].nodes.length) { const t = make(freshTab(), { name, mode: m, order: tabs.length, doc: docs[m], view: object(prefs.views)[m] }); t.dirty = true; tabs.push(t); if (m === prefs.mode) opened = t.id; } }
 const blankTab = (mode, name, kind) => ({ ...make(freshTab(), { name, mode, kind, order: tabs.length ? Math.max(...tabs.map(t => t.order)) + 1 : 0 }) });
-const newName = () => { for (let k = 1; ; k++) if (!tabs.some(t => t.name === 'Factory ' + k)) return 'Factory ' + k; };
+const newName = what => { for (let k = 1; ; k++) if (!tabs.some(t => t.name === what + ' ' + k)) return what + ' ' + k; };
 if (!tabs.length) tabs.push(blankTab(prefs.mode === 'base' ? 'base' : 'sa', 'Factory 1'));
 let tab = tabs.find(t => t.id === opened) || tabs.find(t => t.id === prefs.open) || tabs[0];
 
-export const app = { get mode() { return tab.mode; }, unit: prefs.unit === 1 ? 1 : 60, theme: prefs.theme === 'light' ? 'light' : 'dark', last: object(prefs.last), side: prefs.side !== false, scope: ['planet', 'here', 'picked'].includes(prefs.scope) ? prefs.scope : 'all', out: prefs.out === 'net' ? 'net' : 'all', shut: object(prefs.shut), parts: sections(prefs.parts), hide: object(prefs.hide), over: Object.fromEntries(['poles', 'beacons', 'pipes', 'marks'].map(k => [k, k === 'marks' ? object(prefs.over)[k] !== false : object(prefs.over)[k] === true])), show: Object.fromEntries(['spare', 'sent', 'missing', 'brought', 'mined'].map(k => [k, object(prefs.show)[k] !== false])), raw: prefs.raw === 'deep' ? 'deep' : 'drawn', cost: prefs.cost === 'raw' ? 'raw' : 'direct', count: prefs.count === 'rate' ? 'rate' : 'machines', lines: STYLES.some(s => s[0] === prefs.lines) ? prefs.lines : DEFAULTS.lines, belt: { base: num(object(prefs.belt).base, -1, base.belts.length - 1, 0), sa: num(object(prefs.belt).sa, -1, sa.belts.length - 1, 0) } };
+/* The quick bar of a build until the user fills it. */
+const SLOTS = ['transport-belt', 'underground-belt', 'splitter', 'inserter', 'long-handed-inserter', 'assembling-machine-2', 'small-electric-pole', 'pipe', 'pipe-to-ground', 'iron-chest'];
+export const app = { get mode() { return tab.mode; }, unit: prefs.unit === 1 ? 1 : 60, theme: prefs.theme === 'light' ? 'light' : 'dark', last: object(prefs.last), side: prefs.side !== false, scope: ['planet', 'here', 'picked'].includes(prefs.scope) ? prefs.scope : 'all', out: prefs.out === 'net' ? 'net' : 'all', shut: object(prefs.shut), parts: sections(prefs.parts), hide: object(prefs.hide), over: Object.fromEntries(['poles', 'beacons', 'pipes', 'marks'].map(k => [k, k === 'marks' ? object(prefs.over)[k] !== false : object(prefs.over)[k] === true])), show: Object.fromEntries(['spare', 'sent', 'missing', 'brought', 'mined'].map(k => [k, object(prefs.show)[k] !== false])), raw: prefs.raw === 'deep' ? 'deep' : 'drawn', cost: prefs.cost === 'raw' ? 'raw' : 'direct', count: prefs.count === 'rate' ? 'rate' : 'machines', slots: Object.fromEntries(['base', 'sa'].map(m => [m, Array.from({ length: 10 }, (_, k) => { const l = object(prefs.slots)[m], v = Array.isArray(l) ? l[k] : SLOTS[k]; return typeof v === 'string' ? v.slice(0, 200) : ''; })])), lines: STYLES.some(s => s[0] === prefs.lines) ? prefs.lines : DEFAULTS.lines, belt: { base: num(object(prefs.belt).base, -1, base.belts.length - 1, 0), sa: num(object(prefs.belt).sa, -1, sa.belts.length - 1, 0) } };
 /* What players call things. Only used for searching. */
 const NICK = { 'automation-science-pack': 'red science', 'logistic-science-pack': 'green science', 'military-science-pack': 'black science', 'chemical-science-pack': 'blue science', 'production-science-pack': 'purple science', 'utility-science-pack': 'yellow science', 'space-science-pack': 'white science', 'electronic-circuit': 'green circuit', 'advanced-circuit': 'red circuit', 'processing-unit': 'blue circuit' };
 export const names = i => [itemName(i).toLowerCase(), ...(NICK[i] ? [NICK[i]] : [])];
@@ -69,8 +71,9 @@ addEventListener('storage', e => {
 /* Every edit goes through here. Edits sharing a tag, such as each key typed into one field, become one undo step until seal(). */
 let open = null; export const seal = () => { open = null; };
 export function change(edit, tag = null) {
-  const next = structuredClone(tab.doc); edit(next); if (!building()) prune(D(), next);
-  if (JSON.stringify(next) === JSON.stringify(tab.doc)) return false;
+  /* A build can hold thousands of buildings, so its edits put new objects in place of old ones and share the rest with the undo history. */
+  const b = building(), next = b ? { ...tab.doc } : structuredClone(tab.doc); edit(next); if (!b) prune(D(), next);
+  if (b ? next.blueprint === tab.doc.blueprint && JSON.stringify(next.said) === JSON.stringify(tab.doc.said) : JSON.stringify(next) === JSON.stringify(tab.doc)) return false;
   if (!tag || tag !== open) { tab.past.push(tab.doc); if (tab.past.length > KEEP) tab.past.shift(); }
   open = tag; tab.future = []; tab.doc = next; saveSoon(); tell(); return true;
 }
@@ -83,7 +86,7 @@ export function setLevel(id) { seal(); tab.at = id; saveSoon(); tell(); }
 /* ---- tabs ---- */
 const touch = () => { seal(); tabs.forEach((t, k) => { if (t.order !== k) { t.order = k; t.dirty = true; } }); saveSoon(); tell(); };
 export function openTab(id) { const t = tabs.find(v => v.id === id); if (!t || t === tab) return; tab = t; touch(); }
-export function newTab({ mode = tab.mode, kind = 'plan', name, doc } = {}) { const t = blankTab(mode, (name || '').trim().slice(0, NAME) || (kind === 'build' ? 'Build' : newName()), kind); if (doc) t.doc = doc; t.dirty = true; tabs.push(t); tab = t; touch(); flush(); return t; }
+export function newTab({ mode = tab.mode, kind = 'plan', name, doc } = {}) { const t = blankTab(mode, (name || '').trim().slice(0, NAME) || newName(kind === 'build' ? 'Build' : 'Factory'), kind); if (doc) t.doc = doc; t.dirty = true; tabs.push(t); tab = t; touch(); flush(); return t; }
 export function renameTab(id, name) { const t = tabs.find(v => v.id === id); name = name.trim().slice(0, NAME); if (!t || !name || t.name === name) return; t.name = name; t.dirty = true; touch(); }
 export function duplicateTab(id) { const t = tabs.find(v => v.id === id), c = { ...make(freshTab(), { ...t, name: (t.name.slice(0, NAME - 5) + ' copy') }), dirty: true }; tabs.splice(tabs.indexOf(t) + 1, 0, c); tab = c; touch(); }
 /* One place to the left (-1) or right (1). A factory's planets are part of it, so they go along. */

@@ -131,7 +131,9 @@ def layout(d):
           **({'wire':num(p['maximum_wire_distance'])} if t=='electric-pole' else {}),**({'area':num(p['supply_area_distance'])} if t in('electric-pole','beacon') else {}),
           **({'area':num(p['resource_searching_radius'])} if t=='mining-drill' else {}),**({'area':num(p['radius'])} if t=='agricultural-tower' else {}),
           **({'drop':[num(v) for v in p['vector_to_place_result']]} if any(p.get('vector_to_place_result') or []) else {}),
-          **({'pipes':pipes} if pipes else {}),**({'po':1} if p.get('fluid_boxes_off_when_no_fluid_recipe') else {})}
+          **({'pipes':pipes} if pipes else {}),**({'po':1} if p.get('fluid_boxes_off_when_no_fluid_recipe') else {}),
+          # What may be put straight over it, and what the upgrade planner makes of it
+          **({'over':p['fast_replaceable_group']} if p.get('fast_replaceable_group') else {}),**({'up':p['next_upgrade']} if p.get('next_upgrade') else {}),**({'fn':p['filter_count']} if p.get('filter_count') else {})}
     return {'masks':masks,'buildings':B}
 RAW={'base':json.load(open(basef)),'sa':json.load(open(saf))}
 D={m:build(RAW[m],m) for m in RAW}

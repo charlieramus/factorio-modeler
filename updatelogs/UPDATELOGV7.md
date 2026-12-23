@@ -44,7 +44,26 @@ two inserters and a chest from empty ground. Report the steps taken and screensh
 
 ## Stage 1 Report
 
-_Pending._
+**You can build from empty ground now**, with the mouse or only the keyboard. "New build" for either game is under the "+" beside the tabs and in the File menu.
+
+**The rules** are in `src/buildedit.js`, with no page code. Every edit is first a plan (what is changed, removed, added and blocked), which is what the preview draws, and then one undo step. Overlaps use `clash()`, taken out of `src/check.js`, so the two cannot disagree. Fast replace follows the game's own groups, which `tools/extract.py` now keeps: `over`, `up` and `fn` are new in the layout data, and nothing else in it changed.
+
+- Replacing keeps the settings and the building's number, so its wires stay.
+- Deleting takes away the wires to it and nothing else, in both the 1.1 and the 2.0 way of writing them.
+- A 1.1 blueprint is edited as one and never converted. It cannot hold a mirrored building or anything from Space Age, so those are refused with the reason.
+- Rails and trains stay as they are, with a message.
+
+**On the page:** `src/hand.js` does the pointer and the keys, `src/buildings.js` the list of buildings and the quick bar, and `src/picker.js` is now one list used for recipes and buildings. An edit to a build shares what it did not change with the undo history, where it used to copy the whole build twice.
+
+**Controls that differ from the game:** the arrow keys move the keyboard's cursor, so W A S D move the view. With an empty hand, dragging still moves the view; selecting by dragging is stage 2. Shift+1 to 0 fills a slot, because the browser keeps Ctrl+1 to 9 for its tabs. X removes as well as Delete.
+
+**Not in this stage:** moving a building is in the rules and tested, but nothing on the page does it until stage 2. A recipe cannot be set until stage 3.
+
+**Tests:** `tests/buildedit.test.js` has 2,428 checks: 3,000 random pairs refused exactly where the checker reports an overlap, every building turned all the way round and mirrored twice, replacing, wires, both ways of writing. `tests/store.test.js` has undo and redo of place, replace, turn, move, mirror and remove. All 50 test runs pass in 28.8 s, and the build passes: 532 kB, 153.9 kB zipped. One edit in 5,000 buildings takes 8 to 35 ms in the test, the most while the other tests were running.
+
+**In the browser:** from empty ground, 6 and a click for the assembler, 4 and two clicks for the inserters, 0 and two clicks for the chests, 7 and a click for the pole. The checker then says only "No recipe set". The same was built with arrow keys, numbers and Enter. Mouse actions were pointer events sent from a script, not a real mouse; key presses in the keyboard run were real. Found and fixed there: a splitter turned out from under the cursor and the next R did nothing, a clicked underground did not become the other end, and a new brush forgot which way the last one faced.
+
+Screenshots, kept out of git in `docs/screenshots/v7/`: `powered-assembler.png`, `blocked.png`, `pole-reach.png`, `picker.png`, `narrow.png`, `shortcuts.png`.
 
 ---
 
