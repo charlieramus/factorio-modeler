@@ -70,7 +70,8 @@ export function pasteLoad() { if (!kept) return say('Copy a loadout first, with 
 function applyMenu(button) {
   const n = source(), mid = cfgOf(n).mid, load = loadOf(D(), n, doc().settings), like = ids => fitted(doc().nodes.filter(v => v.id !== n.id && ids.has(v.id) && cfgOf(v).mid === mid)).map(v => v.id), all = new Set(doc().nodes.map(v => v.id));
   const to = [['Selection', deep(doc(), picked)], ...(level() ? [['This outpost', deep(doc(), [level()])]] : []), ['Everywhere', all]].map(([label, ids]) => [label, like(ids)]).filter(([, ids]) => ids.length);
-  openMenu(button, to.length ? [{ head: `Every ${machine(mid).n.toLowerCase()} in` }, ...to.map(([label, ids]) => [`${label} (${ids.length})`, () => give(new Set(ids), load)])] : [[`No other ${machine(mid).n.toLowerCase()} here`, () => {}]]);
+  const others = fitted(doc().nodes).filter(v => v.id !== n.id).map(v => v.id); if (!others.length) return say('There is no other machine to apply it to.');
+  openMenu(button, [...(to.length ? [{ head: `Every ${machine(mid).n.toLowerCase()}` }, ...to.map(([label, ids]) => [`${label} (${ids.length})`, () => give(new Set(ids), load)])] : []), { head: 'Any machine' }, ['Wherever it fits', () => give(new Set(others), load)]]);
 }
 
 /* ---- what it does ---- */

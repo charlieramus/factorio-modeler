@@ -42,7 +42,7 @@ function badges(cfg) {
   if (!kinds.length && !cfg.nbeacon && !l.at) return null; const q = at => at ? D().quality.find(v => v[1] === at)?.[0].toLowerCase() + ' ' : '';
   return { kinds: kinds.slice(0, kinds.length > 3 ? 2 : 3), more: kinds.length > 3 ? kinds.length - 2 : 0, beacons: cfg.nbeacon, at: l.at, said: [l.at && q(l.at) + 'machine', ...kinds.map(v => `${v.n} ${q(v.at)}${D().modules[v.id].n.toLowerCase()}`), cfg.nbeacon && `${cfg.nbeacon} beacon${cfg.nbeacon > 1 ? 's' : ''}`].filter(Boolean).join(', ') };
 }
-const drawBadges = b => b && [b.at > 0 && h('span', { class: 'grade' }, gem(b.at)), b.beacons > 0 && h('span', { class: 'ring' }, icon('beacon', 'Beacon'), String(b.beacons)), (b.kinds.length > 0) && h('span', { class: 'fitted n' + b.kinds.length }, b.kinds.map(k => h('span', {}, b.kinds.length < 3 && k.n > 1 && String(k.n), icon(k.id, D().modules[k.id].n), gem(k.at))), b.more > 0 && '+' + b.more)];
+const drawBadges = b => b && [b.at > 0 && h('span', { class: 'grade' }, gem(b.at)), b.beacons > 0 && h('span', { class: 'ring' }, icon('beacon', 'Beacon'), String(b.beacons)), (b.kinds.length > 0) && h('span', { class: 'fitted' }, b.kinds.map(k => h('span', {}, b.kinds.length < 3 && k.n > 1 && String(k.n), icon(k.id, D().modules[k.id].n), gem(k.at))), b.more > 0 && '+' + b.more)];
 const machineFree = n => !recipe(D(), n.recipe).c.length;
 /* What the strip shows: the limit or the target. A rounded target shows what its whole machines make. */
 export const limitText = n => { const R = results.nodes.get(n.id), v = !n.aim ? n.limit : n.up && R.cfg ? R.cap / limitFor(R.cfg, n.aim, 1) : n.rate; return v === null ? '' : String(+(v * (n.aim || machineFree(n) ? app.unit : 1)).toPrecision(8)); };

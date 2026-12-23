@@ -219,7 +219,36 @@ screenshots, bundle size and 200-node timings.
 
 ## Stage 4 Report
 
-_Pending._
+**Walkthrough,** in the browser: auto-build 60 processing units a minute, fit four productivity modules 3 and four beacons of speed modules 3 on the last machine, copy that, select everything and paste. Fifteen machines changed, one already had it, and the offshore pump cannot take modules.
+
+| | Nothing fitted | Fitted |
+|---|---|---|
+| Machines | 297 | 39 |
+| Modules and beacons | 0 | 414 modules, 152 beacons |
+| Copper ore a minute | 2,400 | 697.63 |
+| Iron ore a minute | 1,446 | 585.84 |
+| Crude oil a minute | 2,923.1 | 756.44 |
+| Power, average | 50.71 MW | 111.95 MW |
+| Power, full steam | 52.08 MW | 131.87 MW |
+
+**Fixed on the way:**
+- "Apply to" reached only machines of the same kind, so fitting a whole factory needed copy, select all and paste. It now also offers "Wherever it fits".
+- The headings "Now" and "Nothing fitted" touched in the panel.
+- An unused style name on the module badges is gone. A search for unused functions, imports and styles found nothing else.
+
+**Numbers agree:** each node, the panel and the sidebar were compared in three factories, including one with mixed qualities: 182 comparisons, none different. A first run reported six differences, which were a mistake in the check: it did not count better quality beacons.
+
+**Old files and links:** 300 random factories (5,762 nodes, 4,023 of them with modules or beacons) were written by the code from before V3 and by the code from before this log. All open unchanged with the same numbers.
+
+**Also checked:** both themes; a 420 px window, where nothing sticks out; all 75 controls in the bar, sidebar and panel have a name and can be reached with Tab; the offline page opened as a file; and the saved picture, which shows the badges. No console errors. The mouse was simulated, not a real one.
+
+**200 nodes:** dragging one node, dragging all of them and right-dragging a box over them each run at a median of 16.7 ms a frame. The slowest 5% of frames when dragging all took 33.3 ms or more. A keystroke in a limit takes 32.1 ms with 289 links and 50.7 ms with 200 mixed recipes and everything missing, or 27.1 and 20.3 ms with the sidebar closed.
+
+**Verify:** `npm test` passes, 26 runs in 17.5 s. `npm run build` passes: 336.44 kB of JS (88.31 kB gzipped), up from 313 kB after V3. `npm run offline` passes: 1,313.80 kB. Nothing was deployed.
+
+**Screenshots** are in `docs/screenshots/` as `v4-*.png`, outside git because they show the icons: walkthrough, sidebar, panel-dark, narrow and saved-picture. `docs/screenshot.png` in the README was retaken with text tiles.
+
+**Not filed:** nothing. The `?` sheet, README, `NOW.md` and `docs/DECISIONS.md` are updated.
 
 ---
 
