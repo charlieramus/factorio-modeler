@@ -255,3 +255,12 @@ Source: the developer's release notes: [1.3.1 summary panel](https://store.steam
 - **A promise is the most there is to get.** A faster inserter can still be too slow, and then it is named again.
 - **Being full is not wrong.** A belt or machine at its limit is only mentioned when changing it brings 5% more.
 - **A fluid can go into any slot on its side, and passes through a machine whose pipe ends go both ways,** such as an electromagnetic plant. Real blueprints depend on it.
+
+## 2026-12-23: A plan beside a build
+
+- **The link belongs to the build's tab,** not to either document. It is not undoable and does not travel in a file or a share link, because the other end would not be there.
+- **A plan that is gone leaves the link in place.** The build says so and works on, and undoing the deletion brings it back.
+- **A linked build takes its planet and the mining and recipe research from the plan.** Inserter research and belt stacking stay its own, as a plan has neither.
+- **Only what a recipe is there for is a goal.** By-products and what is left over from the plan's own use are not, unless the plan names them or another planet needs them.
+- **A machine that differs still counts as placed,** and the difference is named beside it.
+- **A plan made from a build has a machine limit on every node,** so its counts are those of the build.

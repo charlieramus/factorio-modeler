@@ -21,7 +21,7 @@ const freshTab = () => Array.from(crypto.getRandomValues(new Uint8Array(6)), b =
 
 /* ---- loading ---- */
 /* A saved tab that does not say its kind is a plan. */
-const make = (id, t) => { t = object(t); const mode = t.mode === 'base' ? 'base' : 'sa', kind = t.kind === 'build' ? 'build' : 'plan'; return { id, kind, name: typeof t.name === 'string' && t.name.trim() ? t.name.slice(0, NAME) : 'Factory', mode, order: num(t.order, -1e9, 1e9, 0), at: String(t.at || ''), view: view(t.view, kind), doc: kind === 'build' ? t.doc ? cleanBuild(t.doc) : emptyBuild() : clean(DATA[mode], mode, t.doc), past: [], future: [], dirty: false }; };
+const make = (id, t) => { t = object(t); const mode = t.mode === 'base' ? 'base' : 'sa', kind = t.kind === 'build' ? 'build' : 'plan'; return { id, kind, name: typeof t.name === 'string' && t.name.trim() ? t.name.slice(0, NAME) : 'Factory', mode, order: num(t.order, -1e9, 1e9, 0), at: String(t.at || ''), view: view(t.view, kind), doc: kind === 'build' ? t.doc ? cleanBuild(t.doc) : emptyBuild() : clean(DATA[mode], mode, t.doc), past: [], future: [], dirty: false, ...(kind === 'build' && typeof t.link?.to === 'string' ? { link: { to: t.link.to.slice(0, 40), at: String(t.link.at || '').slice(0, 12) } } : {}) }; };
 const byOrder = (a, b) => a.order - b.order || (a.id < b.id ? -1 : 1);
 let tabs = []; try { tabs = Object.keys(localStorage).filter(k => k.startsWith(PRE)).map(k => make(k.slice(PRE.length), read(k))).sort(byOrder); } catch (e) {}
 const prefs = upgrade(localStorageHas(PREFS) ? read(PREFS) : read(OLD)); let opened = ''; try { opened = sessionStorage.getItem(PREFS) || ''; } catch (e) {}
@@ -52,7 +52,7 @@ let trouble = null; export const onTrouble = f => { trouble = f; };
 /* One tab that does not fit must not keep the others from being saved. It is tried again each time. */
 let timer = 0; function flush() {
   clearTimeout(timer); timer = 0; let lost = null;
-  for (const t of tabs) if (t.dirty) { try { localStorage.setItem(PRE + t.id, JSON.stringify({ ...(t.kind === 'build' ? { kind: t.kind } : {}), name: t.name, mode: t.mode, order: t.order, at: t.at, view: t.view, doc: t.doc })); t.dirty = t.lost = false; } catch (e) { if (!t.lost) lost = t; t.lost = true; } }
+  for (const t of tabs) if (t.dirty) { try { localStorage.setItem(PRE + t.id, JSON.stringify({ ...(t.kind === 'build' ? { kind: t.kind } : {}), name: t.name, mode: t.mode, order: t.order, at: t.at, view: t.view, ...(t.link ? { link: t.link } : {}), doc: t.doc })); t.dirty = t.lost = false; } catch (e) { if (!t.lost) lost = t; t.lost = true; } }
   try { const { mode, ...rest } = app; localStorage.setItem(PREFS, JSON.stringify({ v: VERSION, open: tab.id, ...rest })); } catch (e) { lost ||= tab; } if (lost && trouble) trouble(lost);
   try { sessionStorage.setItem(PREFS, tab.id); } catch (e) {}
 }
@@ -64,7 +64,7 @@ addEventListener('pagehide', flush);
 addEventListener('storage', e => {
   if (!e.key || !e.key.startsWith(PRE)) return; const id = e.key.slice(PRE.length), had = tabs.find(t => t.id === id);
   if (e.newValue === null) { if (had && had !== tab) { tabs = tabs.filter(t => t !== had); tell(); } return; } if (had && had.dirty) return;
-  const now = make(id, read(e.key)); if (!had) tabs.push(now); else { if (JSON.stringify(had.doc) !== JSON.stringify(now.doc)) { had.past.push(had.doc); had.future = []; had.doc = now.doc; } had.name = now.name; had.order = now.order; } tabs.sort(byOrder); tell();
+  const now = make(id, read(e.key)); if (!had) tabs.push(now); else { if (JSON.stringify(had.doc) !== JSON.stringify(now.doc)) { had.past.push(had.doc); had.future = []; had.doc = now.doc; } had.name = now.name; had.order = now.order; if (now.link) had.link = now.link; else delete had.link; } tabs.sort(byOrder); tell();
 });
 
 /* ---- editing ---- */
@@ -87,8 +87,10 @@ export function setLevel(id) { seal(); tab.at = id; saveSoon(); tell(); }
 /* ---- tabs ---- */
 const touch = () => { seal(); tabs.forEach((t, k) => { if (t.order !== k) { t.order = k; t.dirty = true; } }); saveSoon(); tell(); };
 export function openTab(id) { const t = tabs.find(v => v.id === id); if (!t || t === tab) return; tab = t; touch(); }
-export function newTab({ mode = tab.mode, kind = 'plan', name, doc } = {}) { const t = blankTab(mode, (name || '').trim().slice(0, NAME) || newName(kind === 'build' ? 'Build' : 'Factory'), kind); if (doc) t.doc = doc; t.dirty = true; tabs.push(t); tab = t; touch(); flush(); return t; }
+export function newTab({ mode = tab.mode, kind = 'plan', name, doc, link } = {}) { const t = blankTab(mode, (name || '').trim().slice(0, NAME) || newName(kind === 'build' ? 'Build' : 'Factory'), kind); if (doc) t.doc = doc; if (link) t.link = link; t.dirty = true; tabs.push(t); tab = t; touch(); flush(); return t; }
 export function renameTab(id, name) { const t = tabs.find(v => v.id === id); name = name.trim().slice(0, NAME); if (!t || !name || t.name === name) return; t.name = name; t.dirty = true; touch(); }
+/* Which part of which plan a build belongs to, as link.js has it, or null. A choice about the tab, so it is not undoable. */
+export function setLink(id, link) { const t = tabs.find(v => v.id === id); if (!t || t.kind !== 'build') return; if (link) t.link = link; else delete t.link; t.dirty = true; touch(); }
 export function duplicateTab(id) { const t = tabs.find(v => v.id === id), c = { ...make(freshTab(), { ...t, name: (t.name.slice(0, NAME - 5) + ' copy') }), dirty: true }; tabs.splice(tabs.indexOf(t) + 1, 0, c); tab = c; touch(); }
 /* One place to the left (-1) or right (1). A factory's planets are part of it, so they go along. */
 export function moveTab(id, by) { const at = tabs.findIndex(v => v.id === id), to = at + by; if (at < 0 || to < 0 || to >= tabs.length) return; tabs.splice(to, 0, ...tabs.splice(at, 1)); touch(); }

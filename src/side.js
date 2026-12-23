@@ -9,6 +9,7 @@ import { buildSections, summary, ready } from './buildside.js';
 import { problemSection } from './problems.js';
 import { busyKey, fold, makingSections } from './making.js';
 import { outsideSection } from './carried.js';
+import { buildsSection, planSection } from './beside.js';
 import { costOf, flown, stats } from './stats.js';
 import { addUp, perPlanet, workOut } from './raw.js';
 import { onSite, placeAt } from './place.js';
@@ -116,10 +117,10 @@ export function showSide() {
   clearTimeout(timer); waiting.clear();
   const open = sideOpen(), build = building(), d = doc(), R = results; side.hidden = !open; side.setAttribute('aria-label', build ? 'Build' : 'Stats'); setInset(open && !narrow.matches ? side.offsetLeft + side.offsetWidth : 0); opener.hidden = open || (!build && !d.nodes.length); opener.title = `Open the ${build ? 'build' : 'stats'} (I)`;
   if (!opener.hidden) { let l; if (build) l = summary(); else { const t = stats(D(), d, R); l = ['▸ Stats', `${fmt(t.count)} machine${t.count === 1 ? '' : 's'}, ${power(t.kw)}`]; } opener.replaceChildren(h('span', {}, l[0]), h('b', {}, l[1])); } if (!open) return side.replaceChildren();
-  if (build) return put(h('div', { class: 'top' }, h('h2', {}, 'Build'), closer('the build')), h('div', { class: 'acts' }, h('button', { type: 'button', onclick: openExport }, 'Copy blueprint')), buildSections(makingSections(aside), busyKey(), ...checked(aside)));
+  if (build) return put(h('div', { class: 'top' }, h('h2', {}, 'Build'), closer('the build')), h('div', { class: 'acts' }, h('button', { type: 'button', onclick: openExport }, 'Copy blueprint')), buildSections(planSection(aside), makingSections(aside), busyKey(), ...checked(aside)));
   const now = scoped(), scope = now.kind, t = stats(D(), d, R, now.ids), shown = app.parts.filter(k => !app.hide[k] && (k !== 'ship' || now.several)), here = scope === 'planet' || now.several ? called(placeAt(d, level())) : '';
   const body = !t.nodes ? [why(scope === 'picked' ? 'Select some machines to see their numbers.' : scope === 'planet' ? `Nothing on ${here} yet.` : 'Nothing here yet.')] : [t.unsized > 0 && h('p', { class: 'warn' }, `${t.unsized} here ${t.unsized > 1 ? 'have' : 'has'} no size yet and count${t.unsized > 1 ? '' : 's'} as nothing. Type a number under a machine to set how many.`),
     ...shown.map(k => section(k, t, now, { all: '', planet: ', ' + here, here: ', this outpost', picked: ', selection' }[scope])), !shown.length && why('Every section is hidden. Customize brings them back.')];
-  put(h('div', { class: 'top' }, h('h2', {}, 'Stats'), h('button', { type: 'button', class: 'plain', 'aria-expanded': String(arranging), onclick: () => { arranging = !arranging; showSide(); } }, 'Customize'), closer('stats')), ...(arranging ? [arrange()] : []), seg('Count', scope, [['all', 'Everything'], now.several && ['planet', here], (!now.several || now.own) && ['here', 'This outpost', !now.own], ['picked', 'Selection']].filter(Boolean), v => setApp({ scope: v })), body);
+  put(h('div', { class: 'top' }, h('h2', {}, 'Stats'), h('button', { type: 'button', class: 'plain', 'aria-expanded': String(arranging), onclick: () => { arranging = !arranging; showSide(); } }, 'Customize'), closer('stats')), ...(arranging ? [arrange()] : []), buildsSection(), seg('Count', scope, [['all', 'Everything'], now.several && ['planet', here], (!now.several || now.own) && ['here', 'This outpost', !now.own], ['picked', 'Selection']].filter(Boolean), v => setApp({ scope: v })), body);
   if (waiting.size) timer = setTimeout(catchUp, WAIT);
 }

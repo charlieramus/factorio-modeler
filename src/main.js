@@ -16,6 +16,7 @@ import { menuOpen, newBuild, openFile, openMenu, readAddress, saveFile, savePict
 import { showPlanet } from './badge.js';
 import { looksLike, openBlueprint, openString } from './open.js';
 import { openExport } from './export.js';
+import { startBuild, startPlan } from './beside.js';
 import { example } from './example.js';
 import { openHelp } from './start.js';
 import { explain } from './tips.js';
@@ -35,7 +36,7 @@ const BUILD_KEYS = [['E', 'Pick a building'], ['1 to 0', 'Take up what is in the
 const openKeys = () => openHelp(building() ? BUILD_KEYS : KEYS);
 const newBuilds = [['New build, base game', () => newBuild('base')], ['New build, Space Age', () => newBuild('sa')]];
 const act = { undo, redo, tidy, fit: () => building() ? fitBuild() : fit(), auto: openBuild, auto2: openBuild, options: () => building() ? openBuildSettings() : openSettings(), options2: openSettings, help: openKeys, help2: openKeys, add: () => addAt(...middle()), split: () => { const [x, y] = middle(); splitHere(x + 150, y); }, note: () => addNote(false, ...middle()), area: () => addNote(true, ...middle()), theme: () => setApp({ theme: app.theme === 'dark' ? 'light' : 'dark' }),
-  file: () => openMenu($('#file'), building() ? [...newBuilds, ['Copy blueprint', openExport], ['Copy share link', shareLink], ['Save as a file', saveFile], ['Open a file', openFile], ['Open blueprint', openBlueprint], ['Save as a picture', savePicture]] : [...newBuilds, ['Copy share link', shareLink], ['Save as a file', saveFile], ['Open a file', openFile], ['Open blueprint', openBlueprint], ['Save as a picture', savePicture], ['Clear this factory', clear]]), example: () => { change(d => { const e = clean(D(), app.mode, example); d.nodes = e.nodes; d.links = e.links; }); seal(); fit(); } };
+  file: () => openMenu($('#file'), building() ? [...newBuilds, ['Make a plan from this', startPlan], ['Copy blueprint', openExport], ['Copy share link', shareLink], ['Save as a file', saveFile], ['Open a file', openFile], ['Open blueprint', openBlueprint], ['Save as a picture', savePicture]] : [['Start a build from this', () => { if (startBuild()) toggleSide(true); }], ...newBuilds, ['Copy share link', shareLink], ['Save as a file', saveFile], ['Open a file', openFile], ['Open blueprint', openBlueprint], ['Save as a picture', savePicture], ['Clear this factory', clear]]), example: () => { change(d => { const e = clean(D(), app.mode, example); d.nodes = e.nodes; d.links = e.links; }); seal(); fit(); } };
 document.addEventListener('click', e => { const b = e.target.closest('button'); if (!b || !b.parentElement || b.getAttribute('aria-disabled') || (building() && b.closest('.plan'))) return; if (b.parentElement.id === 'mode') setGame(b.dataset.v); else if (b.parentElement.id === 'unit') setApp({ unit: +b.dataset.v }); else if (act[b.id]) act[b.id](); });
 
 document.addEventListener('keydown', e => {

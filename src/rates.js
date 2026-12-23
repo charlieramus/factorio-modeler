@@ -4,13 +4,14 @@ import { DATA, app, building, current, doc } from './store.js';
 import { see } from './builddoc.js';
 import { results, several, tell } from './results.js';
 import { per, rate } from './format.js';
+import { setOf } from './link.js';
 import Worker_ from './rates.worker.js?worker&inline';
 
 const known = new WeakMap(), before = new Map(), hears = [], wants = new Map(), PATIENCE = 600; let worker = null, asked = null, next = null, id = 0, here = false;
 export const onRates = f => hears.push(f);
 /* The product being looked into, for each tab. */
 export const wanted = () => wants.get(current().id) || '', want = i => { wants.set(current().id, i); hears.forEach(f => f()); };
-const setOf = () => doc().set, keyOf = () => JSON.stringify([app.mode, wanted(), setOf()]);
+const keyOf = () => JSON.stringify([app.mode, wanted(), setOf()]);
 const answer = (q, r) => { if (r?.thinking) { q.some = r; before.set(q.tab, { r, doc: q.doc }); return hears.forEach(f => f()); } if (!known.has(q.doc)) known.set(q.doc, new Map()); known.get(q.doc).set(q.key, r || { failed: true }); if (r) before.set(q.tab, { r, doc: q.doc }); asked = null; if (next) { const n = next; next = null; send(n); } hears.forEach(f => f()); };
 /* A browser that has no background work does it here, after the page is drawn. */
 const byHand = q => setTimeout(() => { let r = null; try { r = results(L, DATA, see(L, q.doc), q.doc, q.mode, q.set, q.want); } catch (e) { console.error(e); } if (asked === q) answer(q, r); }, 30);

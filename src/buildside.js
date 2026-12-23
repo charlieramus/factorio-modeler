@@ -26,10 +26,10 @@ export const itemOf = item, summary = () => { const c = seen().list.length; retu
 const rows = l => h('ul', {}, l.map(([k, c]) => h('li', {}, h('div', { class: 'line' }, h('span', { class: 'pic' }, icon(faceOf(k), nameOf(k))), h('span', {}, nameOf(k)), h('b', {}, n(c))))));
 const head = (t, v) => h('h3', {}, h('div', { class: 'sum' }, h('span', {}, t), h('b', {}, v)));
 const SHOW = [['marks', 'Problems'], ['poles', 'Pole areas'], ['beacons', 'Beacon areas'], ['pipes', 'Pipe connections'], ['busy', 'How busy']];
-/* `making` is what it makes and what holds it back, from making.js, with `key` for the colours of how busy it is. `faults` is the Problems section, from problems.js, and `outside` what comes in, from carried.js. */
-export function buildSections(making, key, faults, outside) {
+/* `plan` is the plan beside it, from beside.js. `making` is what it makes and what holds it back, from making.js, with `key` for the colours of how busy it is. `faults` is the Problems section, from problems.js, and `outside` what comes in, from carried.js. */
+export function buildSections(plan, making, key, faults, outside) {
   const s = seen(), all = tally(s), known = all.filter(([k]) => !s.unknown.has(k)), odd = all.filter(([k]) => s.unknown.has(k));
-  return [h('div', { class: 'ticks' }, SHOW.map(([k, t]) => h('label', {}, h('input', { type: 'checkbox', 'aria-label': 'Show ' + t.toLowerCase(), ...(app.over[k] ? { checked: true } : {}), onchange: e => setApp({ over: { ...app.over, [k]: e.target.checked } }) }), t))), key, making, s.version && h('p', { class: 'why' }, `Made in Factorio ${s.version.join('.')}.${s.updated ? ' Shown with today’s names.' : ''}`), faults, outside,
+  return [h('div', { class: 'ticks' }, SHOW.map(([k, t]) => h('label', {}, h('input', { type: 'checkbox', 'aria-label': 'Show ' + t.toLowerCase(), ...(app.over[k] ? { checked: true } : {}), onchange: e => setApp({ over: { ...app.over, [k]: e.target.checked } }) }), t))), key, plan.top && plan.e, making, !plan.top && plan.e, s.version && h('p', { class: 'why' }, `Made in Factorio ${s.version.join('.')}.${s.updated ? ' Shown with today’s names.' : ''}`), faults, outside,
     odd.length > 0 && h('section', {}, head('Not known', n(odd.reduce((t, v) => t + v[1], 0))), h('p', { class: 'why' }, 'Not in the game’s own data, so probably from a mod. They are kept, and their size is a guess.'), rows(odd)),
     s.odd > 0 && h('p', { class: 'warn' }, `${n(s.odd)} ${s.odd > 1 ? 'entries' : 'entry'} in this blueprint cannot be read as a building. Kept, but not shown.`),
     h('section', {}, head('Buildings', n(s.list.length - odd.reduce((t, v) => t + v[1], 0))), known.length ? rows(known) : h('p', { class: 'why' }, 'Nothing here.'))].filter(Boolean);

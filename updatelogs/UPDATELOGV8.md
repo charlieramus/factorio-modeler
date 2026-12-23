@@ -154,7 +154,32 @@ completion from its to-place list.
 
 ## Stage 3 Report
 
-_Pending._
+**A build can now be linked to a plan, and says what is still to place.** The link can go to a whole plan, to one planet of a plan that uses several, or to one outpost. It is kept with the build's tab (`src/link.js`), in neither document, so it changes neither of them. Files and share links go without it.
+
+**The comparison** is the first section of a linked build's sidebar (`src/compare.js`, `src/beside.js`): what the build makes beside what the plan asks for, then each recipe with "Your plan needs 8 assembling machines 2, you placed 6". Another machine, other modules, another quality or missing beacons are named. What is not in the plan has its own list. Only the plan's machines on that planet count, and what the planet receives and sends is listed below. The planet and the mining and recipe research of a linked build come from its plan.
+
+**"Place"** puts the missing machine in the hand with its recipe, modules and quality set. There is a button for a missing beacon too.
+
+**"Start a build from this"** is in the sidebar of a plan, in the panel of an outpost and under File. With several planets it says "Start a build for Aquilo", and the build says that the others need their own.
+
+**"Make a plan from this"** does the reverse (`src/planfrom.js`). Matching machines become one node, joined as the trace found, on the build's planet. What could not be carried over is named: labs, machines without a recipe.
+
+**One plan built to completion from its list.** Auto-build made 60 green circuits a minute from ore: 12 machines in 6 recipes. All 12 went down in the browser, by a script that pressed Place for the furnaces and assemblers and took the five drills up directly to turn them. With all 12 there, it said "Every machine is there, but it makes less than planned" at 50 of 60, and named the fast inserter between the cable and the circuits: 150 cable a minute where 180 are needed. After upgrading that one inserter it made 60 of 60. The plan made back from it has the same 6 nodes and 12 machines.
+
+**Found on the way and fixed:**
+
+- A furnace has no recipe until ore reaches it, so one placed for copper was counted as iron. Now it counts first for the recipe whose Place was pressed, until something reaches it.
+- What is left over was listed as a goal: ten kinds of scrap on Fulgora, where the plan is there for holmium. Only what a recipe is there for counts now.
+- 22 machines where 1 was needed got a tick. It now says how many more there are.
+- A message stayed on screen after switching tabs, where it named the wrong plan.
+
+**Tests:** `tests/compare.test.js` has 44 checks: a plan made from a build has the same machine counts, also from plan to build and back for three products; builds for the two planets of a cryogenic science plan are each compared with their own only; what is sent is what is received. `tests/store.test.js` has the links: with the plan deleted the build is as it was, and undoing the deletion brings the link back.
+
+**Not done:** which recipe an idle furnace was placed for is forgotten on reload. Once ore reaches it, it is known for certain. A plan knows nothing of belts and inserters, so one made from a build can show more than the build makes. The app says so.
+
+**Checks:** all 55 test runs pass, in 32.1 s. The build passes: 701 kB, 214.8 kB zipped, 18 kB more than after stage 2. In the browser (gstack's headless one): the walk above, two planets, an outpost, a deleted plan and its undo, the light theme and a narrow window. No console errors.
+
+Screenshots, kept out of git in `docs/screenshots/v8/`: `to-place.png`, `all-placed.png`, `plan-from-build.png`, `beside-light.png`, `beside-narrow.png`.
 
 ---
 
