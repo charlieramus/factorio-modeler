@@ -85,7 +85,7 @@ has added some to tests/blueprints/. Otherwise build them by hand and say so.
 
 ## Stage 2 Report
 
-_Pending._
+_Pending._ Items 1 and 2 are done early on `freebuild-spike`: `src/blueprint.js`, `tests/blueprint.test.js` and `tools/read_blueprint.js`. Still to do: build documents, tabs, pasting, and telling the user about unknown buildings. Sizes are capped at 8 MB of text and 64 MB unpacked, because one public book is already 1.5 MB of text.
 
 ---
 

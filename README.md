@@ -18,6 +18,7 @@ Draw a factory on a canvas and see how many machines each step needs, what flows
 - `src/doc.js`: the rules for a factory document: checking, outposts, copying, rounding
 - `src/data/`: generated data, for each game one file of recipes and one of building sizes and reaches (`layout-*.json`)
 - `src/blueprint.js`, `src/tiles.js`: reading and writing Factorio blueprint strings, and where a building stands. Not in the app yet. `node tools/read_blueprint.js file.txt` lists what a string holds
+- `src/trace.js`: follows the belts of a blueprint, lane by lane, with no page code. Not in the app yet
 - `src/store.js`, `src/tabs.js`: the open factories, with undo, redo and saving in the browser, and the tab strip and File menu
 - `src/share.js`, `src/picture.js`: files, share links and the PNG
 - `src/canvas.js`, `src/picker.js`, `src/panel.js`: the canvas, the recipe picker, and the selection panel with Settings

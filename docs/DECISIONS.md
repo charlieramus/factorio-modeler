@@ -93,6 +93,15 @@ Source: the developer's release notes: [1.3.1 summary panel](https://store.steam
 - **Its users asked for what we are building**, all still open: unpowered buildings ([#23](https://github.com/Teoxoy/factorio-blueprint-editor/issues/23)), lone undergrounds ([#20](https://github.com/Teoxoy/factorio-blueprint-editor/issues/20)), a throughput and bottleneck finder ([#21](https://github.com/Teoxoy/factorio-blueprint-editor/issues/21)), and Space Age ([#268](https://github.com/Teoxoy/factorio-blueprint-editor/issues/268)).
 - **How to describe it in public:** "picks up where FBE left off", crediting Teoxoy. Not "we maintain FBE" or "the new FBE": this is a separate app that borrows parts.
 
+## 2026-12-23: Reading blueprints and following belts
+
+- **No FBE code is used so far.** Renamed items come from the game's own `base/migrations` (tag 2.1.28). FBE renames without looking at the version, which turns a 2.x stack inserter into a bulk inserter.
+- **A blueprint is kept exactly as it came.** `modern()` makes a separate copy with 2.x names and directions for looking at. It leaves 1.1 wires, module requests, chest requests and circuit settings as they were, so it must not be exported.
+- **Belt lanes:** a single belt from the side makes a curve and keeps its lanes. With anything else feeding that belt, it lands on the near lane. Splitters keep lanes apart, and a filter counts only when an output side is chosen ([wiki](https://wiki.factorio.com/Belt_transport_system)).
+- **Undergrounds block half of a side belt.** From the side, an entrance takes only the lane at its back and an exit only the lane at its front ([wiki](https://wiki.factorio.com/Transport_belts/Physics), "sideloaded early" and "late").
+- **An entrance joins the first underground of its own kind on its line**, if that is an exit going the same way. Other tiers and crossing lines do not block it.
+- **Not settled by the sources:** whether an underground of the same kind facing the other way, in between, breaks a pair (we say it does), and how loaders are turned in a blueprint (we treat them like undergrounds).
+
 ## 2026-12-23: Targets, link paths and the stats sidebar
 
 - **A target is stored as the rate**, never converted to machines. The engine works out the cap from it each time, so changing modules or machine keeps the wanted rate.

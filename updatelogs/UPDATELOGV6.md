@@ -45,7 +45,19 @@ plus a loop and a 4-to-4 balancer. Report the 5,000-building trace time, aiming 
 
 ## Stage 1 Report
 
-_Pending._
+**Items 1 to 5 were built early on `freebuild-spike`.** Item 6, highlighting, needs the build view from V5. `around()` already gives the buildings before and after a belt.
+
+`src/trace.js` returns a graph with one node for each lane of each belt piece. Its opening comment describes the shape, which V6 stage 2 and V8 build on. Plain stretches are joined into runs that keep their order, because something dropped halfway along must not reach the belts before it.
+
+**Tests** (`tests/trace.test.js`): each case in item 2 and 3, a loop, a loop with a way in, gaps, belts head on, and four belts to four through splitters, all facing four ways. The four-to-four test checks that every input reaches every output on its own lane. It does not check that the split is even.
+
+**Real blueprints:** 28 public ones with belts, 972 belt pieces. All 116 underground ends found their partner. They hold no 2.x belts.
+
+**5,000 buildings trace in about 22 ms**, under the 50 ms aimed for.
+
+**For Charlie to try in the game:**
+1. Put two basic undergrounds in a line, 4 tiles apart, so they join. Then place a third one between them, facing the other way. Does the pair break? We say yes.
+2. Loaders are hidden in the normal game, so only a modded blueprint would show whether we turn them the right way.
 
 ---
 
