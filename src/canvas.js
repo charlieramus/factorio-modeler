@@ -85,7 +85,7 @@ function build(kind, n, p, cfg) {
 }
 /* A note is a card with text. An area is a coloured rectangle that lets clicks through to the canvas, all but its title. */
 function buildNote(n) {
-  const v = { kind: 'note', p: { ins: [], outs: [] }, s: { w: n.w, h: n.h }, x: n.x, y: n.y, tags: {}, sig: '', input: null };
+  const v = { kind: 'note', area: n.area, p: { ins: [], outs: [] }, s: { w: n.w, h: n.h }, x: n.x, y: n.y, tags: {}, sig: '', input: null };
   v.text = h('textarea', { tabindex: -1, 'aria-label': n.area ? 'Area name' : 'Note text', placeholder: n.area ? 'Name this area' : 'Write a note', oninput: () => change(d => { d.notes.find(t => t.id === n.id).text = v.text.value; }, 'text ' + n.id), onblur: () => { seal(); v.el.classList.remove('writing'); }, onkeydown: e => { if (e.key === 'Escape' || (n.area && e.key === 'Enter')) { e.preventDefault(); v.el.focus({ preventScroll: true }); } if (!((e.ctrlKey || e.metaKey) && /^[zy]$/i.test(e.key))) e.stopPropagation(); } });
   v.text.maxLength = n.area ? 80 : 2000; v.el = h('div', { class: 'node note' + (n.area ? ' area' : ''), 'data-id': n.id, tabindex: 0, role: 'group' }, h('div', { class: 'grab' }, v.text), h('span', { class: 'grip', title: 'Drag to resize' })); return v;
 }
@@ -296,41 +296,45 @@ function target(from, cx, cy) {
   const fit = takes(v, id, from), c = (p && p.side === side && fit.find(q => q.key === p.key)) || fit[0]; if (!c) return { blocked: v.kind === 'splitter' && id !== from.id ? FULL : !from.item ? 'Drop it on one of the icons, so the splitter knows what it carries.' : '' };
   return id !== from.id || (p && p.side === side) ? { id, side, key: c.key, item: from.item || c.item } : { blocked: '' };
 }
+/* Nothing is captured until something really moves. Captured at once, a click and a double click would go to the stage and not to what is under the pointer. */
 stage.addEventListener('pointerdown', e => {
   boxed = false; if (act || e.button > 2 || e.target.closest(e.button === 2 ? '#empty, #crumbs' : '.strip, #empty, #crumbs')) return; const start = { cx: e.clientX, cy: e.clientY, id: e.pointerId, moved: false }, from = e.button === 0 && portOf(e.target), node = e.target.closest('.node'), wire = e.target.closest('[data-link]');
   if (e.target.closest('.writing')) return;
   if (e.target.closest('.grip') && e.button === 0) { const id = node.dataset.id; pick([id]); act = { ...start, kind: 'size', node: id, was: { ...views.get(id).s } }; }
   else if (from) act = { ...start, kind: 'link', from };
   else if (node && e.button === 0) { const id = node.dataset.id; if (e.shiftKey) { const s = new Set(picked); s.has(id) ? s.delete(id) : s.add(id); pick([...s]); } else if (!picked.has(id)) pick([id]); node.focus({ preventScroll: true }); act = { ...start, kind: 'move', node: id, shift: e.shiftKey, ids: [...picked], at: new Map([...picked].map(i => [i, [views.get(i).x, views.get(i).y]])) }; }
-  else if (wire && e.button === 0) { /* no capture until a label really moves, so that a double click still lands on it */
+  else if (wire && e.button === 0) {
     const key = wire.dataset.link, w = wires.get(key), k = wire.dataset.k === undefined ? null : +wire.dataset.k; pick([], key, w.bends.length ? k : null); stage.focus({ preventScroll: true }); if (k !== null) act = { ...start, kind: 'bend', key, k, from: w.tags[k].at }; return e.preventDefault(); }
   else { const v = seeView(); act = e.button === 2 || (e.shiftKey && e.button === 0) ? { ...start, kind: 'box', had: e.shiftKey ? [...picked] : [] } : { ...start, kind: 'pan', x: v.x, y: v.y }; if (!e.target.matches('.limit')) stage.focus({ preventScroll: true }); }
-  e.preventDefault(); stage.setPointerCapture(e.pointerId);
+  e.preventDefault();
 });
-stage.addEventListener('pointermove', e => {
-  mouse = [e.clientX, e.clientY]; if (!act || e.pointerId !== act.id) return; const dx = e.clientX - act.cx, dy = e.clientY - act.cy, k = seeView().k; if (!act.moved && Math.hypot(dx, dy) < 4) return;
-  if (!act.moved) { act.moved = true; stage.classList.add(act.kind); if (act.kind === 'move') { const has = i => act.at.has(i); act.along = whole(has).map(w => [w, w.bends]); act.carried = inside(has).filter(w => !w.bends.length); const slid = new Set(inside(has)), part = [...wires.values()].filter(w => (has(w.w.from) || has(w.w.to)) && !slid.has(w)); act.free = part.filter(unbent); act.wires = part.filter(w => !unbent(w)); } if (act.kind === 'bend') stage.setPointerCapture(e.pointerId); if (act.kind === 'link') for (const [id, v] of views) for (const c of takes(v, id, act.from)) v.tags[(act.from.side === 'out' ? 'in' : 'out') + c.key][0].classList.add('fits'); }
+/* On the window, because until the capture the pointer may leave the stage. */
+addEventListener('pointermove', e => {
+  if (stage.contains(e.target)) mouse = [e.clientX, e.clientY]; if (!act || e.pointerId !== act.id) return; const dx = e.clientX - act.cx, dy = e.clientY - act.cy, k = seeView().k; if (!act.moved && Math.hypot(dx, dy) < 4) return;
+  if (!act.moved) { act.moved = true; stage.setPointerCapture(e.pointerId); stage.classList.add(act.kind); if (act.kind === 'move') { const has = i => act.at.has(i); act.along = whole(has).map(w => [w, w.bends]); act.carried = inside(has).filter(w => !w.bends.length); const slid = new Set(inside(has)), part = [...wires.values()].filter(w => (has(w.w.from) || has(w.w.to)) && !slid.has(w)); act.free = part.filter(unbent); act.wires = part.filter(w => !unbent(w)); } if (act.kind === 'link') for (const [id, v] of views) for (const c of takes(v, id, act.from)) v.tags[(act.from.side === 'out' ? 'in' : 'out') + c.key][0].classList.add('fits'); }
   if (act.kind === 'pan') moveView({ x: act.x + dx, y: act.y + dy });
   else if (act.kind === 'move') { for (const [i, [x, y]] of act.at) { const v = views.get(i); v.x = snap(x + dx / k); v.y = snap(y + dy / k); place(v); } const X = snap(dx / k), Y = snap(dy / k); act.along.forEach(([w, was]) => { w.bends = by(was, X, Y); shift(w, X, Y); }); act.carried.forEach(w => shift(w, X, Y)); act.wires.forEach(route); if (act.free.length) routeUnbent(act.free); }
   else if (act.kind === 'bend') { const w = wires.get(act.key), p = [Math.round(act.from[0]) + snap(dx / k), Math.round(act.from[1]) + snap(dy / k)]; w.bends = w.bends.length ? w.bends.map((q, j) => j === act.k ? p : q) : [p]; route(w); }
   else if (act.kind === 'size') { const v = views.get(act.node); v.s = { w: Math.max(60, snap(act.was.w + dx / k)), h: Math.max(30, snap(act.was.h + dy / k)) }; v.el.style.width = v.s.w + 'px'; v.el.style.height = v.s.h + 'px'; }
   else if (act.kind === 'link') { const v = views.get(act.from.id), p = portAt(v, act.from.side, act.from.key), [x, y] = toWorld(e.clientX, e.clientY); draft.setAttribute('d', (act.from.side === 'out' ? trace(app.lines, p, [x, y]) : trace(app.lines, [x, y], p)).d); }
   else { const b = stage.getBoundingClientRect(); band.hidden = false; band.style.cssText = `left:${Math.min(act.cx, e.clientX) - b.left}px;top:${Math.min(act.cy, e.clientY) - b.top}px;width:${Math.abs(dx)}px;height:${Math.abs(dy)}px`;
-    const [x1, y1] = toWorld(Math.min(act.cx, e.clientX), Math.min(act.cy, e.clientY)), [x2, y2] = toWorld(Math.max(act.cx, e.clientX), Math.max(act.cy, e.clientY)); const hit = [...views].filter(([, v]) => v.x < x2 && v.x + v.s.w > x1 && v.y < y2 && v.y + v.s.h > y1).map(([i]) => i); picked.clear(); [...act.had, ...hit].forEach(i => picked.add(i)); picturedLink = null; showPicked(); }
+    const [x1, y1] = toWorld(Math.min(act.cx, e.clientX), Math.min(act.cy, e.clientY)), [x2, y2] = toWorld(Math.max(act.cx, e.clientX), Math.max(act.cy, e.clientY)); const hit = [...views].filter(([, v]) => v.area ? v.x >= x1 && v.y >= y1 && v.x + v.s.w <= x2 && v.y + v.s.h <= y2 : v.x < x2 && v.x + v.s.w > x1 && v.y < y2 && v.y + v.s.h > y1).map(([i]) => i); picked.clear(); [...act.had, ...hit].forEach(i => picked.add(i)); picturedLink = null; showPicked(); }
 });
+/* The smallest area around a point. Its inside lets the pointer through, so a plain click there selects it, unless that click clears a selection. */
+const areaAt = (x, y) => [...views].filter(([, v]) => v.area && x > v.x && x < v.x + v.s.w && y > v.y && y < v.y + v.s.h).sort((a, b) => a[1].s.w * a[1].s.h - b[1].s.w * b[1].s.h)[0]?.[0];
 function finish(e) {
   if (!act || e.pointerId !== act.id) return; const a = act; act = null; stage.classList.remove('pan', 'move', 'link', 'box', 'size', 'bend'); band.hidden = true; draft.setAttribute('d', ''); document.querySelectorAll('.fits').forEach(b => b.classList.remove('fits'));
   if (a.along) { a.along.forEach(([w]) => { shift(w, 0, 0); w.shape = ''; }); a.carried.forEach(w => { shift(w, 0, 0); w.shape = ''; }); routed = ''; } if (e.type === 'pointercancel') return draw();
   if (a.kind === 'move') { if (a.moved) { change(d => { movable(d).forEach(n => { if (a.at.has(n.id)) { const v = views.get(n.id); n.x = v.x; n.y = v.y; } }); slide(d, a.along.map(q => q[0])); }); seal(); routeUnbent(); } else if (!a.shift && a.ids.length > 1) pick([a.node]); }
   else if (a.kind === 'bend') { if (a.moved) { const w = wires.get(a.key); setPath(w, w.bends); seal(); pick([], a.key, a.k); } }
   else if (a.kind === 'size') { if (a.moved) { const v = views.get(a.node); change(d => { const n = d.notes.find(t => t.id === a.node); n.w = v.s.w; n.h = v.s.h; }); seal(); } }
-  else if (a.kind === 'pan') { if (!a.moved && (picked.size || picturedLink)) pick([]); } else if (a.kind === 'box') { boxed = a.moved && e.button === 2; told(); }
+  else if (a.kind === 'pan') { if (!a.moved) { const id = picked.size || picturedLink ? null : areaAt(...toWorld(e.clientX, e.clientY)); if (id) { pick([id]); focusNode(id); } else if (picked.size || picturedLink) pick([]); } } else if (a.kind === 'box') { boxed = a.moved && e.button === 2; told(); }
   else if (!a.moved) { /* a click on an icon: offer what fits, already placed beside this node */ const v = views.get(a.from.id), out = a.from.side === 'out', [px, py] = portAt(v, a.from.side, a.from.key); addFrom({ ...a.from, tidy: true }, e.clientX + 14, e.clientY - 20, px + (out ? 110 : -110), py); }
   else { const t = target(a.from, e.clientX, e.clientY); if (t && t.id) connect(a.from, t); else if (t) { if (t.blocked) say(t.blocked); } else addFrom(a.from, e.clientX, e.clientY, ...toWorld(e.clientX, e.clientY)); }
 }
 /* The right button draws a box, so its menu stays away, except on text that was clicked and not dragged from. */
 addEventListener('contextmenu', e => { if (boxed || (stage.contains(e.target) && !e.target.closest('.limit, .writing textarea'))) e.preventDefault(); boxed = false; });
-stage.addEventListener('pointerup', finish); stage.addEventListener('pointercancel', finish);
+addEventListener('pointerup', finish); addEventListener('pointercancel', finish);
 stage.addEventListener('dblclick', e => { if (e.target.closest('.tag')) return; const wire = e.target.closest('[data-link]'); if (wire) { pick([], wire.dataset.link); return addBend(toWorld(e.clientX, e.clientY)); } const box = e.target.closest('.node.outpost'); const note = e.target.closest('.node.note'); if (note) writeNote(note.dataset.id); else if (box && !e.target.closest('.port')) enter(box.dataset.id); else if (!e.target.closest('.node, #empty button, #empty a, #crumbs')) addAt(e.clientX, e.clientY); });
 stage.addEventListener('wheel', e => { if (e.target.closest('#empty')) return; e.preventDefault(); if (pickerOpen()) closePicker(false); zoom(wheelBy(e), e.clientX, e.clientY); }, { passive: false });
 stage.addEventListener('pointerleave', () => { if (!act) mouse = null; });
