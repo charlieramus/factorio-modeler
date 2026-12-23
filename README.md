@@ -16,7 +16,8 @@ Draw a factory on a canvas and see how many machines each step needs, what flows
 - `src/solver.js`: the target planner, with no page code. The canvas uses its machine, module and beacon maths, and auto-build uses its plans
 - `src/autobuild.js`, `src/build.js`, `src/layout.js`: turning a plan into machines on the canvas, its dialog, and where everything goes
 - `src/doc.js`: the rules for a factory document: checking, outposts, copying, rounding
-- `src/data/`: generated recipe data, one file per game
+- `src/data/`: generated data, for each game one file of recipes and one of building sizes and reaches (`layout-*.json`)
+- `src/blueprint.js`, `src/tiles.js`: reading and writing Factorio blueprint strings, and where a building stands. Not in the app yet. `node tools/read_blueprint.js file.txt` lists what a string holds
 - `src/store.js`, `src/tabs.js`: the open factories, with undo, redo and saving in the browser, and the tab strip and File menu
 - `src/share.js`, `src/picture.js`: files, share links and the PNG
 - `src/canvas.js`, `src/picker.js`, `src/panel.js`: the canvas, the recipe picker, and the selection panel with Settings
@@ -58,6 +59,8 @@ To update for a new game version (needs [uv](https://docs.astral.sh/uv/)):
     uv run --with lupa python tools/extract.py factorio-data sa sa.json
     uv run python tools/build_data.py base.json sa.json "<Factorio>/data/base/locale/en/base.cfg" <version> src/data
     npm test
+
+This writes all four data files. A recipe file is left alone when only its order would change, since the game's data lists things in a new order every run.
 
 `node tests/solver.test.js sa/fulgora` checks one planet, so sweeps can run side by side.
 

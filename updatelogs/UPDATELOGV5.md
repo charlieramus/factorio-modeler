@@ -45,7 +45,19 @@ non-square one, an inserter, a pole and a refinery's pipes. Report the ten, and 
 
 ## Stage 1 Report
 
-_Pending._
+Built early on the `freebuild-spike` branch, beside V9.
+
+**New files:** `layout-base.json` (109 buildings, 17 kB) and `layout-sa.json` (146 buildings, 25 kB), from tag 2.1.28. They hold everything an item places, the rails a rail item lays, and the two old rails that 1.1 blueprints use.
+
+**The recipe files are untouched.** The tools never gave the same bytes twice, because the game's data comes out in a new order each run. `build_data.py` now leaves a recipe file alone when it says the same thing.
+
+**One thing is not in the game's data:** which types can turn. Pipes, a drop point or a shape that is not square settle most of them. The rest is a short list of types, `TURNS`, in `tools/build_data.py`.
+
+**Twelve buildings match the wiki:** oil refinery, steam engine (3×5, and 5×3 turned), boiler, chemical plant, splitter, fast underground belt, substation, medium and big pole, beacon, electric mining drill and long-handed inserter. The wiki does not give inserter points or pipe positions as numbers, so those come from the game's data alone.
+
+**Real blueprints:** 67,605 vanilla buildings from public strings all stand on tiles their size allows and face a way we say they can. 99 more are from one mod. Those strings hold no mining drills, refineries or Space Age buildings.
+
+**For later stages:** a missing `ae` on a building with module slots means the data does not limit its modules. Rails and vehicles do not use `w` and `h`. 2.x can also mirror a building, which moves its pipes, and nothing handles that yet.
 
 ---
 
