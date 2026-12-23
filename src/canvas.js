@@ -2,36 +2,33 @@
 import { D, app, change, current, doc, itemName, level, saveSoon, seal, seeView, setLevel } from './store.js';
 import { autobuild, preferred } from './autobuild.js';
 import { CELL, MID, layout, size } from './layout.js';
-import { COLOURS, GRID, deep, drop, freshId, grab, group, newSplitter, ports, roundUp, slots, snap, survey, things, trail, ungroup } from './doc.js';
+import { COLOURS, GRID, countBy, deep, drop, freshId, grab, group, newSplitter, ports, roundUp, setBends, slots, snap, survey, things, trail, ungroup } from './doc.js';
 import { configure, lockedFor } from './solver.js';
-import { evaluate, isSplitter, recipe, settings } from './flow.js';
+import { trace } from './paths.js';
+import { evaluate, isSplitter, limitFor, nodeConfig, recipe, settings } from './flow.js';
 import { $, fmt, h, parseLimit, per, power, rate } from './format.js';
 import { supplied } from './build.js';
 import { icon } from './icons.js';
 import { closePicker, openPicker, pickerOpen } from './picker.js';
 
-const SVG = 'http://www.w3.org/2000/svg', STUB = 70, SPLITTER = Symbol('splitter'), AUTO = Symbol('auto-build');
+const SVG = 'http://www.w3.org/2000/svg', SPLITTER = Symbol('splitter'), AUTO = Symbol('auto-build');
 const stage = $('#stage'), world = $('#world'), lines = $('#lines'), draft = $('#draft'), band = $('#band');
 const views = new Map(), wires = new Map();
-export const picked = new Set(); export let picturedLink = null, results = null, seen = { boxes: new Map(), wires: new Map() };
+export const picked = new Set(), lit = new Set(); export let picturedLink = null, picturedBend = null, results = null, seen = { boxes: new Map(), wires: new Map() };
 const hears = []; export const onPick = f => hears.push(f); const told = () => hears.forEach(f => f());
 
 /* ---- shape ---- */
 /* A side is a list of cells, each with a key: the item, or for a splitter the slot number. */
 const portAt = (v, side, key) => { const l = side === 'in' ? v.p.ins : v.p.outs, k = Math.max(0, l.findIndex(c => c.key === key)); return [v.x + (side === 'in' ? 0 : v.s.w), v.y + (k + 0.5) * v.s.body / Math.max(1, l.length)]; };
-function curve(x1, y1, x2, y2, under) {
-  if (under !== undefined) { const b = under + 34, m = (x1 + x2) / 2; return [`M${x1} ${y1}C${x1 + 60} ${y1} ${x1 + 60} ${b} ${m} ${b}S${x2 - 60} ${y2} ${x2} ${y2}`, m, b]; }
-  const dx = x2 - x1, c = dx > 0 ? Math.max(30, dx / 2) : Math.min(160, 60 - dx / 3); return [`M${x1} ${y1}C${x1 + c} ${y1} ${x2 - c} ${y2} ${x2} ${y2}`, (x1 + x2) / 2, (y1 + y2) / 2];
-}
 
 /* ---- view ---- */
 const showView = () => { const v = seeView(); world.style.transform = `translate(${v.x}px,${v.y}px) scale(${v.k})`; stage.style.setProperty('--k', v.k); stage.style.backgroundPosition = `${v.x}px ${v.y}px`; };
 const moveView = o => { Object.assign(seeView(), o); showView(); saveSoon(); };
 const toWorld = (cx, cy) => { const v = seeView(), b = stage.getBoundingClientRect(); return [(cx - b.left - v.x) / v.k, (cy - b.top - v.y) / v.k]; };
-export function zoom(by, cx = stage.clientWidth / 2, cy = stage.clientHeight / 2 + stage.getBoundingClientRect().top) { const v = seeView(), b = stage.getBoundingClientRect(), k = Math.min(2.5, Math.max(0.1, v.k * by)), px = cx - b.left, py = cy - b.top; moveView({ k, x: px - (px - v.x) * k / v.k, y: py - (py - v.y) * k / v.k }); }
+export function zoom(by, cx = stage.getBoundingClientRect().left + stage.clientWidth / 2, cy = stage.getBoundingClientRect().top + stage.clientHeight / 2) { const v = seeView(), b = stage.getBoundingClientRect(), k = Math.min(2.5, Math.max(0.1, v.k * by)), px = cx - b.left, py = cy - b.top; moveView({ k, x: px - (px - v.x) * k / v.k, y: py - (py - v.y) * k / v.k }); }
 export function fit(ids) {
-  const vs = [...views].filter(([id]) => !ids || ids.includes(id)).map(v => v[1]); if (!vs.length) return moveView({ x: 0, y: 0, k: 1 }); let a = 1 / 0, b = 1 / 0, c = -1 / 0, d = -1 / 0; for (const v of vs) { a = Math.min(a, v.x); b = Math.min(b, v.y); c = Math.max(c, v.x + v.s.w); d = Math.max(d, v.y + v.s.h); }
-  const W = stage.clientWidth, H = stage.clientHeight, m = Math.min(70, W * 0.1), k = Math.min(1.25, Math.max(0.1, Math.min((W - 2 * m) / (c - a), (H - 2 * m) / (d - b)))); moveView({ k, x: (W - (a + c) * k) / 2, y: (H - (b + d) * k) / 2 });
+  const vs = [...views].filter(([id]) => !ids || ids.includes(id)).map(v => v[1]); if (!vs.length) return moveView({ x: 0, y: 0, k: 1 }); let a = 1 / 0, b = 1 / 0, c = -1 / 0, d = -1 / 0; for (const v of vs) { a = Math.min(a, v.x); b = Math.min(b, v.y); c = Math.max(c, v.x + v.s.w); d = Math.max(d, v.y + v.s.h); } if (!ids) for (const w of wires.values()) for (const [x, y] of w.bends) { a = Math.min(a, x); b = Math.min(b, y); c = Math.max(c, x); d = Math.max(d, y); }
+  const W = stage.clientWidth - (picked.size && stage.clientWidth > 700 ? 316 : 0), H = stage.clientHeight, m = Math.min(70, W * 0.1), k = Math.min(1.25, Math.max(0.1, Math.min((W - 2 * m) / (c - a), (H - 2 * m) / (d - b)))); moveView({ k, x: (W - (a + c) * k) / 2, y: (H - (b + d) * k) / 2 });
 }
 function reveal(id) { const v = views.get(id), s = seeView(); if (!v) return; const l = v.x * s.k + s.x, t = v.y * s.k + s.y, r = l + v.s.w * s.k, b = t + v.s.h * s.k; const dx = l < 20 ? 20 - l : r > stage.clientWidth - 20 ? stage.clientWidth - 20 - r : 0, dy = t < 20 ? 20 - t : b > stage.clientHeight - 20 ? stage.clientHeight - 20 - b : 0; if (dx || dy) moveView({ x: s.x + dx, y: s.y + dy }); }
 
@@ -40,7 +37,16 @@ export const sceneParts = () => ({ views, wires });
 const kindOf = id => id[0] === 't' ? 'note' : id[0] === 'g' ? 'outpost' : isSplitter(doc().nodes.find(n => n.id === id) || {}) ? 'splitter' : 'node';
 export const nameOf = id => { const d = doc(); if (id[0] === 't') return d.notes.find(t => t.id === id).area ? 'Area' : 'Note'; if (id[0] === 'g') return d.outposts.find(g => g.id === id).name; const n = d.nodes.find(v => v.id === id); return isSplitter(n) ? 'Splitter' : recipe(D(), n.recipe).n; };
 const machineFree = n => !recipe(D(), n.recipe).c.length;
-const limitText = n => n.limit === null ? '' : String(+(n.limit * (machineFree(n) ? app.unit : 1)).toPrecision(8));
+/* What the strip shows: the limit or the target. A rounded target shows what its whole machines make. */
+export const limitText = n => { const R = results.nodes.get(n.id), v = !n.aim ? n.limit : n.up && R.cfg ? R.cap / limitFor(R.cfg, n.aim, 1) : n.rate; return v === null ? '' : String(+(v * (n.aim || machineFree(n) ? app.unit : 1)).toPrecision(8)); };
+/* Type a limit or a target. v is as shown, or null for none. */
+export const setLimit = (id, v) => change(d => { const n = d.nodes.find(q => q.id === id), t = v === null ? null : v / (n.aim || machineFree(n) ? app.unit : 1); if (n.aim) n.rate = t; else n.limit = t; delete n.up; delete n.was; }, 'limit ' + id);
+/* Count these nodes' limits in machines (aim '') or as a rate: of `aim`, or of each one's first output when aim is null. Returns how many changed. */
+export function countIn(ids, aim) {
+  let n = 0; change(d => { for (const v of d.nodes) if (ids.has(v.id) && !isSplitter(v) && !(aim === null && v.aim)) { const was = v.aim; countBy(v, nodeConfig(D(), v, d.settings), aim === null ? recipe(D(), v.recipe).o[0][0] : aim); if (v.aim !== was) n++; } }); seal(); return n;
+}
+/* Switch the selected machines between the two, following the first. */
+export function flipCount(ids = picked.size ? deep(doc(), picked) : new Set()) { const first = doc().nodes.find(n => ids.has(n.id) && !isSplitter(n)); if (first) countIn(ids, first.aim ? '' : null); }
 /* The cells of a thing: { key, item, linked, open, amount }. Open cells are the red and green ones. */
 function cells(kind, n) {
   const d = doc(), R = results.nodes.get(n.id); if (kind === 'splitter') return slots(n, d.links, R);
@@ -49,9 +55,8 @@ function cells(kind, n) {
   return { ins: p.ins.map(i => cell(R.ins, i, q => q.missing)), outs: p.outs.map(i => cell(R.outs, i, q => q.spare)) };
 }
 function limitBox(n, v) {
-  const free = machineFree(n);
-  return h('input', { class: 'limit', type: 'text', inputmode: 'decimal', autocomplete: 'off', tabindex: -1, 'aria-label': `Limit for ${nameOf(n.id)}, ${free ? 'rate' : 'machines'}`,
-    oninput: () => { const t = parseLimit(v.input.value); v.input.classList.toggle('bad', t === undefined); if (t !== undefined) change(d => { const z = d.nodes.find(q => q.id === n.id); z.limit = t === null ? null : t / (free ? app.unit : 1); delete z.up; delete z.was; }, 'limit ' + n.id); },
+  return h('input', { class: 'limit', type: 'text', inputmode: 'decimal', autocomplete: 'off', tabindex: -1, 
+    oninput: () => { const t = parseLimit(v.input.value); v.input.classList.toggle('bad', t === undefined); if (t !== undefined) setLimit(n.id, t); },
     onfocus: () => { seal(); v.input.select(); if (!picked.has(n.id) || picked.size > 1) pick([n.id]); }, onblur: () => { seal(); v.input.classList.remove('bad'); const now = doc().nodes.find(z => z.id === n.id); if (now) v.input.value = limitText(now); },
     onkeydown: e => { if (e.key === 'Enter' || e.key === 'Escape') { e.preventDefault(); v.el.focus({ preventScroll: true }); } if (!((e.ctrlKey || e.metaKey) && /^[zy]$/i.test(e.key))) e.stopPropagation(); } });
 }
@@ -61,8 +66,8 @@ function build(kind, n, p, cfg) {
   v.count = h('div', { class: 'count' }); let mid;
   if (kind === 'outpost') { v.title = h('span', { class: 'name' }); mid = h('div', { class: 'mid' }, v.title); }
   else { const item = kind === 'splitter' ? 'splitter' : cfg && cfg.mid ? cfg.mid : recipe(D(), n.recipe).o[0][0], face = icon(item, (D().machines[item] || { n: itemName(item) }).n); face.classList.add('face'); v.face = item; v.mods = cfg && cfg.mods; mid = h('div', { class: 'mid' }, face, cfg && cfg.mods && icon(cfg.mods, D().modules[cfg.mods].n)); }
-  mid.style.cssText = `left:${p.ins.length ? CELL : 0}px;width:${s.mid}px;height:${s.body}px`; if (kind === 'node') v.input = limitBox(n, v);
-  v.el = h('div', { class: 'node ' + kind, 'data-id': n.id, tabindex: 0, role: 'group' }, p.ins.map((c, k) => cell(c, 'in', k, p.ins)), mid, p.outs.map((c, k) => cell(c, 'out', k, p.outs)), v.count, v.input);
+  mid.style.cssText = `left:${p.ins.length ? CELL : 0}px;width:${s.mid}px;height:${s.body}px`; if (kind === 'node') { v.input = limitBox(n, v); v.how = h('button', { class: 'how', type: 'button', tabindex: -1, onclick: () => { if (!picked.has(n.id) || picked.size > 1) pick([n.id]); flipCount(new Set([n.id])); } }); v.unit = h('span', { class: 'unit' }); v.strip = h('div', { class: 'strip' }, v.how, v.input, v.unit); }
+  v.el = h('div', { class: 'node ' + kind, 'data-id': n.id, tabindex: 0, role: 'group' }, p.ins.map((c, k) => cell(c, 'in', k, p.ins)), mid, p.outs.map((c, k) => cell(c, 'out', k, p.outs)), v.count, v.strip);
   v.el.style.width = s.w + 'px'; v.el.style.height = s.h + 'px'; return v;
 }
 /* A note is a card with text. An area is a coloured rectangle that lets clicks through to the canvas, all but its title. */
@@ -81,41 +86,70 @@ export function addNote(area, cx, cy) {
     if (area && mine.length) { n.x = snap(Math.min(...mine.map(v => v.x)) - 40); n.y = snap(Math.min(...mine.map(v => v.y)) - 60); n.w = snap(Math.max(...mine.map(v => v.x + v.s.w)) + 40 - n.x); n.h = snap(Math.max(...mine.map(v => v.y + v.s.h)) + 30 - n.y); } d.notes.push(n); }); seal(); pick([id]); reveal(id); writeNote(id);
 }
 const place = v => { v.el.style.transform = `translate(${v.x}px,${v.y}px)`; };
-/* A wire to something outside the open outpost ends in the air beside its machine. */
+/* A wire to something outside the open outpost ends in the air beside its machine. Its labels sit on its waypoints, or in the middle when it has none. */
 function route(w) {
-  const a = views.get(w.w.from), b = views.get(w.w.to), p = a && portAt(a, 'out', w.w.fromKey), q = b && portAt(b, 'in', w.w.toKey); if (!a && !b) return;
-  const [path, x, y] = !a ? [`M${q[0] - STUB} ${q[1]}H${q[0]}`, q[0] - STUB, q[1]] : !b ? [`M${p[0]} ${p[1]}H${p[0] + STUB}`, p[0] + STUB, p[1]] : curve(...p, ...q, a === b ? a.y + a.s.h : undefined);
-  w.line.setAttribute('d', path); w.hit.setAttribute('d', path); w.at = [x, y]; w.tag.style.transform = `translate(${x}px,${y}px) translate(-50%,-50%)`;
+  const a = views.get(w.w.from), b = views.get(w.w.to); if (!a && !b) return;
+  const shape = [w.w.style || app.lines, a && portAt(a, 'out', w.w.fromKey), b && portAt(b, 'in', w.w.toKey), w.bends, a === b ? a.y + a.s.h : undefined], same = JSON.stringify(shape); if (w.shape === same) return; w.shape = same;
+  const { d, mids, legs } = trace(...shape);
+  w.line.setAttribute('d', d); w.hit.setAttribute('d', d); w.mids = mids; w.legs = legs; w.tags.forEach((t, k) => { t.at = w.bends[k] || mids[0]; t.el.style.transform = `translate(${t.at[0]}px,${t.at[1]}px) translate(-50%,-50%)`; });
 }
+/* One label for each waypoint, or one in all. */
+function labels(w) {
+  const l = w.w, many = Math.max(1, w.bends.length), tier = D().belts[app.belt[app.mode]], belts = tier && l.rate > 0 && !D().items[l.item].f ? l.rate / tier[1] : 0, over = belts > 1 + 1e-6; while (w.tags.length > many) w.tags.pop().el.remove();
+  while (w.tags.length < many) { const num = h('b'), belt = h('small'), el = h('div', { class: 'tag', 'data-link': l.key, 'data-k': w.tags.length }, icon(l.item, itemName(l.item)), num, belt); $('#tags').append(el); w.tags.push({ el, num, belt, at: null }); }
+  w.tags.forEach((t, k) => { t.num.textContent = rate(l.rate); t.belt.textContent = belts ? `${fmt(belts)} belt${belts === 1 ? '' : 's'}` : ''; t.belt.classList.toggle('over', over); t.el.title = itemName(l.item) + (over ? `, more than one ${tier[0].toLowerCase()}` : '') + (w.bends.length ? '' : ' (drag to bend)'); t.el.classList.toggle('first', l.first); t.el.classList.toggle('on', l.key === picturedLink); t.el.classList.toggle('held', l.key === picturedLink && k === picturedBend && w.bends.length > 0); });
+}
+/* ---- waypoints ---- */
+const pictured = () => picturedLink ? wires.get(picturedLink) : null, setPath = (w, list, tag = null) => change(d => setBends(d, w.w.ids, level(), list), tag);
+/* Put a waypoint in the middle of a leg: the one after waypoint `after`, else the longest. Without waypoints that anchors the label where it is. */
+export function addBend(after = null) {
+  const w = pictured(); if (!w) return; const skip = w.bends.length && !w.w.from ? 1 : 0, long = l => l.reduce((s, p, i) => i ? s + Math.hypot(p[0] - l[i - 1][0], p[1] - l[i - 1][1]) : 0, 0);   // a link from outside has no leg before its first waypoint
+  const leg = after === null ? w.legs.reduce((best, l, i) => long(l) > long(w.legs[best]) + 1 ? i : best, 0) : Math.min(w.mids.length - 1, after + 1 - skip), k = w.bends.length ? leg + skip : 0, at = w.mids[Math.min(leg, w.mids.length - 1)].map(snap); if (w.bends.some(p => p[0] === at[0] && p[1] === at[1])) at[1] += GRID * 4;
+  setPath(w, [...w.bends.slice(0, k), at, ...w.bends.slice(k)]); seal(); pick([], picturedLink, k);
+}
+export function dropBend(k = picturedBend) { const w = pictured(); if (!w || k === null) return; setPath(w, w.bends.filter((_, i) => i !== k)); seal(); pick([], picturedLink); }
+export const resetPath = () => { const w = pictured(); if (!w) return; setPath(w, []); seal(); pick([], picturedLink); };
+export const setStyle = style => { const w = pictured(); if (w) change(d => { for (const l of d.links) if (w.w.ids.includes(l.id)) { if (style) l.style = style; else delete l.style; } }); seal(); };
+export const pathOf = key => { const w = wires.get(key); return w ? w.bends.length : 0; };
+/* Wires whose visible ends are all among these: their waypoints move along. */
+const whole = has => [...wires.values()].filter(w => w.bends.length && (!w.w.from || has(w.w.from)) && (!w.w.to || has(w.w.to)));
+/* While all of a link moves its shape stays the same, so the drawing is only pushed along. */
+const shift = (w, x, y) => { w.g.style.transform = x || y ? `translate(${x}px,${y}px)` : ''; w.tags.forEach(t => { t.el.style.transform = `translate(${t.at[0] + x}px,${t.at[1] + y}px) translate(-50%,-50%)`; }); };
+const slide = (d, list) => list.forEach(w => setBends(d, w.w.ids, level(), w.bends));
 
+/* The two ends of the strip: what the limit counts, on a button that switches it, and the unit. */
+function showUnit(n, v, free) {
+  const what = n.aim || '', rated = !!what || free; if (v.aim !== what) { v.aim = what; v.how.replaceChildren(what ? icon(what, itemName(what)) : '×'); } v.unit.textContent = rated ? per() : '';
+  const now = what ? `${itemName(what)} ${per()}` : free ? 'crafts ' + per() : 'machines', to = what ? free ? 'crafts' : 'machines' : 'a rate'; v.how.title = `Limit in ${now}. Click to use ${to} (M)`; v.how.setAttribute('aria-label', `Limit in ${now}, use ${to}`); v.input.setAttribute('aria-label', `Limit for ${nameOf(n.id)}, ${now}`);
+}
 const WHY = { 'needs-limit': 'needs a limit', unavailable: 'no machine here', unsettled: 'loop does not settle' };
 let solved = null, solvedFor = null, shownTab = null, said = '', offer = null;
 /* A line at the bottom. act: [label, function] adds a button; the line then stays until something else is said or edited. */
 export const say = (t, act = null) => { said = t; offer = act; $('#msg').replaceChildren(t || (results && results.errors[0]) || '', ...(act ? [h('button', { type: 'button', onclick: () => { say(''); act[1](); } }, act[0])] : [])); $('#msg').classList.toggle('bad', !t); };
 function crumbs(d, at) { const go = (id, name, here) => h('button', { type: 'button', 'aria-current': here && 'page', onclick: () => enter(id) }, name), path = trail(d, at); $('#crumbs').hidden = !path.length; $('#crumbs').replaceChildren(...(path.length ? [go('', 'Factory'), ...path.flatMap(g => [h('i', {}, '›'), go(g.id, g.name, g.id === at)])] : [])); }
 export function draw() {
-  const d = doc(), at = level(), moved = shownTab !== current(); if (solvedFor !== d) { solved = evaluate(D(), d, d.settings); solvedFor = d; if (!moved) { said = ''; offer = null; } } results = solved; if (moved) { shownTab = current(); picked.clear(); picturedLink = null; } seen = survey(d, results, at);
-  const here = things(d).filter(v => v.in === at), live = new Set(here.map(n => n.id)), tier = D().belts[app.belt[app.mode]]; crumbs(d, at);
+  const d = doc(), at = level(), moved = shownTab !== current(); if (solvedFor !== d) { solved = evaluate(D(), d, d.settings); solvedFor = d; if (!moved) { said = ''; offer = null; } } results = solved; if (moved) { shownTab = current(); picked.clear(); lit.clear(); picturedLink = null; } seen = survey(d, results, at);
+  const here = things(d).filter(v => v.in === at), live = new Set(here.map(n => n.id)); crumbs(d, at);
   for (const [id, v] of views) if (!live.has(id)) { v.el.remove(); views.delete(id); } for (const id of picked) if (!live.has(id)) picked.delete(id);
   for (const n of here) {
     if (n.id[0] === 't') { drawNote(n); continue; } const kind = n.id[0] === 'g' ? 'outpost' : isSplitter(n) ? 'splitter' : 'node', R = results.nodes.get(n.id), cfg = R && R.cfg, p = cells(kind, n), sig = [app.mode, kind, n.recipe, cfg && cfg.mid, cfg && cfg.mods, ...p.ins.map(c => c.key + c.item), '>', ...p.outs.map(c => c.key + c.item)].join('|'); let v = views.get(n.id);
     if (!v || v.sig !== sig) { const nv = build(kind, n, p, cfg), had = v && v.el === document.activeElement; if (v) v.el.replaceWith(nv.el); else $('#nodes').append(nv.el); nv.sig = sig; views.set(n.id, v = nv); if (had) v.el.focus({ preventScroll: true }); }
-    v.p = p; v.x = n.x; v.y = n.y; place(v); const name = nameOf(n.id), box = seen.boxes.get(n.id), free = kind === 'node' && machineFree(n), flag = box ? box.unsized ? box.unsized + ' without a size' : '' : R.problem && (kind === 'node' || n.id && R.ins.length) ? WHY[R.problem] : '', shown = box ? power(box.kw) : kind === 'splitter' || free ? rate(R.crafts) : fmt(R.machines);
-    v.count.textContent = shown; v.el.title = kind === 'outpost' ? name + ' (double-click to open)' : name; v.el.classList.toggle('flag', !!flag); if (v.title) v.title.textContent = name;
-    if (v.input) { v.input.placeholder = flag; v.input.classList.toggle('under', n.limit !== null && (free ? R.crafts : R.machines) < n.limit * (1 - 1e-6)); if (document.activeElement !== v.input) v.input.value = limitText(n); }
-    v.el.setAttribute('aria-label', `${name}, ${box ? 'outpost, ' : ''}${shown}${kind === 'node' && !free ? ' machines' : ''}${flag ? ', ' + flag : ''}`);
+    v.p = p; v.x = n.x; v.y = n.y; place(v); const name = nameOf(n.id), box = seen.boxes.get(n.id), free = kind === 'node' && machineFree(n), flag = box ? box.unsized ? box.unsized + ' without a size' : '' : R.problem && (kind === 'node' || n.id && R.ins.length) ? WHY[R.problem] : '', shown = box ? power(box.kw) : kind === 'splitter' || free ? rate(R.crafts) : fmt(R.machines), under = kind === 'node' && R.cap !== null && !R.problem && (free ? R.crafts : R.machines) < R.cap * (1 - 1e-6), short = under && n.aim;
+    v.count.textContent = short && !free ? `${shown} of ${fmt(R.cap)}` : shown; v.el.title = kind === 'outpost' ? name + ' (double-click to open)' : name; v.el.classList.toggle('flag', !!flag); if (v.title) v.title.textContent = name;
+    if (v.input) { v.input.placeholder = flag; v.input.classList.toggle('under', under); showUnit(n, v, free); if (document.activeElement !== v.input) v.input.value = limitText(n); }
+    v.el.setAttribute('aria-label', `${name}, ${box ? 'outpost, ' : ''}${shown}${kind === 'node' && !free ? ' machines' : ''}${flag ? ', ' + flag : ''}${short ? `, held back from ${limitText(n)} ${itemName(n.aim).toLowerCase()} ${per()}` : ''}`);
     for (const [side, l] of [['in', p.ins], ['out', p.outs]]) for (const c of l) { const [b, tag] = v.tags[side + c.key], amount = c.open && c.amount > 0 ? rate(c.amount) : '', what = c.item ? itemName(c.item) : 'Nothing yet';
       b.classList.toggle('open', c.open); b.classList.toggle('faint', !c.open && !c.linked); tag.textContent = amount; b.title = what; b.setAttribute('aria-label', `${what}, ${side === 'in' ? 'input' : 'output'}${amount ? `, ${amount} ${side === 'in' ? 'missing' : 'spare'}` : ''}`);
       if (kind === 'splitter') b.classList.toggle('first', String(side === 'in' ? n.inFirst : n.filter ? n.outFirst || 0 : n.outFirst) === c.key); }
   }
-  for (const [key, w] of wires) if (!seen.wires.has(key)) { w.g.remove(); w.tag.remove(); wires.delete(key); } if (picturedLink && !seen.wires.has(picturedLink)) picturedLink = null;
+  for (const [key, w] of wires) if (!seen.wires.has(key)) { w.g.remove(); w.tags.forEach(t => t.el.remove()); wires.delete(key); } if (picturedLink && !seen.wires.has(picturedLink)) picturedLink = null; if (!picturedLink || !(picturedBend < seen.wires.get(picturedLink).bends.length)) picturedBend = null;
   for (const [key, l] of seen.wires) { let w = wires.get(key);
-    if (!w) { const g = document.createElementNS(SVG, 'g'), line = document.createElementNS(SVG, 'path'), hit = document.createElementNS(SVG, 'path'); line.setAttribute('class', 'line'); hit.setAttribute('class', 'hit'); g.dataset.link = key; g.append(line, hit); lines.append(g); const num = h('b'), belt = h('small'), tag = h('div', { class: 'tag', 'data-link': key, title: itemName(l.item) }, icon(l.item, itemName(l.item)), num, belt); $('#tags').append(tag); wires.set(key, w = { g, line, hit, tag, num, belt }); }
-    w.w = l; w.num.textContent = rate(l.rate); const belts = tier && l.rate > 0 && !D().items[l.item].f ? l.rate / tier[1] : 0, over = belts > 1 + 1e-6; w.belt.textContent = belts ? `${fmt(belts)} belt${belts === 1 ? '' : 's'}` : ''; w.belt.classList.toggle('over', over); w.tag.title = itemName(l.item) + (over ? `, more than one ${tier[0].toLowerCase()}` : ''); w.g.classList.toggle('first', l.first); w.tag.classList.toggle('first', l.first); w.g.classList.toggle('stub', !l.from || !l.to); route(w); }
+    if (!w) { const g = document.createElementNS(SVG, 'g'), line = document.createElementNS(SVG, 'path'), hit = document.createElementNS(SVG, 'path'); line.setAttribute('class', 'line'); hit.setAttribute('class', 'hit'); g.dataset.link = key; g.append(line, hit); lines.append(g); wires.set(key, w = { g, line, hit, tags: [] }); }
+    w.w = l; w.bends = l.bends; labels(w); w.g.classList.toggle('first', l.first); w.g.classList.toggle('stub', !l.from || !l.to); route(w); }
   $('#empty').hidden = here.length > 0 || !!at; say(said, offer); showPicked(); showView();
 }
-function showPicked() { for (const [id, v] of views) { const on = picked.has(id); v.el.classList.toggle('on', on); const t = on && picked.size === 1 ? 0 : -1; if (v.input) v.input.tabIndex = t; for (const k in v.tags) v.tags[k][0].tabIndex = t; } for (const [id, w] of wires) { w.g.classList.toggle('on', id === picturedLink); w.tag.classList.toggle('on', id === picturedLink); } }
-export function pick(ids, link = null) { picked.clear(); ids.forEach(i => picked.add(i)); picturedLink = link; showPicked(); told(); }
+function showPicked() { for (const [id, v] of views) { const on = picked.has(id); v.el.classList.toggle('on', on); v.el.classList.toggle('lit', lit.has(id)); const t = on && picked.size === 1 ? 0 : -1; if (v.input) v.input.tabIndex = v.how.tabIndex = t; for (const k in v.tags) v.tags[k][0].tabIndex = t; } for (const [id, w] of wires) { w.g.classList.toggle('on', id === picturedLink); w.tags.forEach((t, k) => { t.el.classList.toggle('on', id === picturedLink); t.el.classList.toggle('held', id === picturedLink && k === picturedBend); }); } }
+export function pick(ids, link = null, bend = null) { picked.clear(); ids.forEach(i => picked.add(i)); picturedLink = link; picturedBend = bend; lit.clear(); showPicked(); told(); }
 export const focusNode = id => { const v = views.get(id); if (v) v.el.focus({ preventScroll: true }); };
 export const typeLimit = first => { const v = views.get([...picked][0]); if (!v || !v.input) return; v.input.focus({ preventScroll: true }); v.input.value = first; v.input.dispatchEvent(new Event('input')); };
 
@@ -124,7 +158,7 @@ export const typeLimit = first => { const v = views.get([...picked][0]); if (!v 
 function newNode(d, r, x, y) {
   const s = d.settings, o = { ...settings(app.mode), ...s, machine: {}, rowModule: {}, module: '', fallback: '', beacon: '', beaconN: 0, fuel: 'coal' }, best = off => configure(D(), { ...o, off }, r), wanted = preferred(D(), s, r, app.last);
   let c = best(app.mode === 'sa' ? lockedFor(s.planet) : {}) || best({}); if (wanted) c = configure(D(), { ...o, off: {}, machine: { [r.id]: wanted } }, r);
-  const n = { id: freshId(d.nodes), recipe: r.id, machine: (c && c.mid) || '', module: '', beacon: '', beaconN: 0, fuel: 'coal', limit: null, x: snap(x), y: snap(y), in: level() }; d.nodes.push(n); return n;
+  const n = { id: freshId(d.nodes), recipe: r.id, machine: (c && c.mid) || '', module: '', beacon: '', beaconN: 0, fuel: 'coal', limit: null, ...(app.count === 'rate' ? { aim: r.o[0][0], rate: null } : {}), x: snap(x), y: snap(y), in: level() }; d.nodes.push(n); return n;
 }
 /* The real nodes behind one end of a link. For an outpost: those still open for this item, or else those it already crosses to. */
 function ends({ id, side, key, item }) {
@@ -171,15 +205,15 @@ export function feed(from) {
 /* Lay out the selection, or everything on this level, around where it already is. */
 export function tidy() {
   const ids = (picked.size > 1 ? [...picked] : [...views.keys()]).filter(i => i[0] !== 't'); if (!ids.length) return; const has = new Set(ids), box = ids.map(id => ({ id, w: views.get(id).s.w, h: views.get(id).s.h })), P = layout(box, [...seen.wires.values()].filter(w => has.has(w.from) && has.has(w.to)));
-  const x = Math.min(...ids.map(i => views.get(i).x)), y = Math.min(...ids.map(i => views.get(i).y)); change(d => movable(d).forEach(n => { const p = P.get(n.id); if (p) { n.x = x + p.x; n.y = y + p.y; } })); seal(); if (picked.size < 2) fit();
+  const x = Math.min(...ids.map(i => views.get(i).x)), y = Math.min(...ids.map(i => views.get(i).y)); change(d => { movable(d).forEach(n => { const p = P.get(n.id); if (p) { n.x = x + p.x; n.y = y + p.y; } }); whole(i => has.has(i)).forEach(w => setBends(d, w.w.ids, level(), [])); }); seal(); if (picked.size < 2) fit();
 }
 /* Put a splitter into the selected link, or drop a loose one at a point. */
 export function splitHere(cx, cy) {
   const w = picturedLink && seen.wires.get(picturedLink); if (!w || !w.from || !w.to) { const [x, y] = toWorld(cx, cy); return add(SPLITTER, x, y); }
   const mine = doc().links.filter(l => w.ids.includes(l.id)), outs = new Set(mine.map(l => l.from)), ins = new Set(mine.map(l => l.to)); if (outs.size > 2 || ins.size > 2) return say(FULL);
-  const a = portAt(views.get(w.from), 'out', w.fromKey), b = portAt(views.get(w.to), 'in', w.toKey); let id;
-  change(d => { const n = newSplitter(d, (a[0] + b[0]) / 2 - CELL - MID / 2, (a[1] + b[1]) / 2 - MID / 4, level()); id = n.id; d.links = d.links.filter(l => !w.ids.includes(l.id));
-    const done = new Set(); for (const l of mine) { if (!done.has(l.from)) d.links.push({ from: l.from, to: id, item: l.item, fromSlot: l.fromSlot }); done.add(l.from); } const sent = new Set(); for (const l of mine) { if (!sent.has(l.to)) d.links.push({ from: id, to: l.to, item: l.item, toSlot: l.toSlot }); sent.add(l.to); } }); seal(); pick([id]); reveal(id); focusNode(id);
+  const { mids, bends } = wires.get(w.key), half = bends.length >> 1, [x, y] = mids[half], look = list => ({ style: w.style, bends: { [level()]: list } }), before = look(bends.slice(0, half)), after = look(bends.slice(half)); let id;
+  change(d => { const n = newSplitter(d, x - CELL - MID / 2, y - MID / 4, level()); id = n.id; d.links = d.links.filter(l => !w.ids.includes(l.id));
+    const done = new Set(); for (const l of mine) { if (!done.has(l.from)) d.links.push({ from: l.from, to: id, item: l.item, fromSlot: l.fromSlot, ...before }); done.add(l.from); } const sent = new Set(); for (const l of mine) { if (!sent.has(l.to)) d.links.push({ from: id, to: l.to, item: l.item, toSlot: l.toSlot, ...after }); sent.add(l.to); } }); seal(); pick([id]); reveal(id); focusNode(id);
 }
 /* ---- outposts ---- */
 const spots = new Map();   // where each level was last looked at, until the page closes
@@ -188,7 +222,9 @@ export const leave = () => { const path = trail(doc(), level()); if (path.length
 export function groupPicked() { if (!picked.size) return; let id; change(d => { id = group(d, picked, level()); }); seal(); pick([id]); reveal(id); focusNode(id); }
 export function ungroupPicked() { const boxes = [...picked].filter(i => i[0] === 'g'); if (!boxes.length) return; const out = []; change(d => boxes.forEach(i => out.push(...ungroup(d, i)))); seal(); pick([...out, ...[...picked].filter(i => i[0] !== 'g')]); }
 
-export function remove() {
+/* The whole selection or link. While a waypoint is selected that goes first, unless `all`. */
+export function remove(all) {
+  if (all !== true && !picked.size && picturedBend !== null) return dropBend();
   const w = picturedLink && seen.wires.get(picturedLink), gone = new Set(w ? w.ids : []); if (!picked.size && !w) return; const ids = deep(doc(), picked);
   change(d => { d.nodes = d.nodes.filter(n => !ids.has(n.id)); d.outposts = d.outposts.filter(g => !ids.has(g.id)); d.notes = d.notes.filter(t => !ids.has(t.id)); d.links = d.links.filter(l => !gone.has(l.id)); }); seal(); pick([]); stage.focus({ preventScroll: true });
 }
@@ -199,20 +235,25 @@ function put(set, dx, dy) { if (!set || !set.top.length || set.mode !== app.mode
 export const duplicate = () => put(taken(), 40, 40);
 export function paste() { if (!clip) return; if (!mouse) { pastes++; return put(clip, 40 * pastes, 40 * pastes); } const [x, y] = toWorld(...mouse), top = things(clip).filter(v => clip.top.includes(v.id)); put(clip, x - Math.min(...top.map(n => n.x)), y - Math.min(...top.map(n => n.y))); }
 const movable = things;
-export const nudge = (dx, dy) => { if (!picked.size) return; change(d => movable(d).forEach(n => { if (picked.has(n.id)) { n.x += dx; n.y += dy; } }), 'nudge'); reveal([...picked][0]); };
+const by = (list, dx, dy) => list.map(([x, y]) => [x + dx, y + dy]);
+/* Arrow keys: move the selected waypoint, or the selection with the waypoints inside it. */
+export function nudge(dx, dy) {
+  if (picturedBend !== null) { const w = pictured(); return setPath(w, w.bends.map((p, k) => k === picturedBend ? [p[0] + dx, p[1] + dy] : p), 'nudge'); } if (!picked.size) return;
+  const along = whole(i => picked.has(i)).map(w => ({ w: w.w, bends: by(w.bends, dx, dy) })); change(d => { movable(d).forEach(n => { if (picked.has(n.id)) { n.x += dx; n.y += dy; } }); slide(d, along); }, 'nudge'); reveal([...picked][0]);
+}
 
 /* Round up some machines, or put them back. With nothing given: the selection, or everything. */
 export function roundAll(on = true, ids = picked.size ? deep(doc(), picked) : new Set(doc().nodes.map(n => n.id))) { const R = results; change(d => roundUp(d, R, ids, on)); seal(); }
-/* Point out some nodes: select them, or the outposts they are in, and bring them into view. */
-export function pointOut(ids) {
-  const here = [...new Set(ids.map(seen.rep).filter(Boolean))]; if (!here.length) return say('Those are outside this outpost.'); pick(here); const b = stage.getBoundingClientRect();
+/* Point out some nodes, or the outposts they are in, until the next click on the canvas. The selection stays, because the sidebar may be counting it. */
+export function light(ids) {
+  const here = [...new Set(ids.map(seen.rep).filter(Boolean))]; lit.clear(); here.forEach(i => lit.add(i)); showPicked(); told(); if (!ids.length) return; if (!here.length) return say('Those are outside this outpost.'); const b = stage.getBoundingClientRect();
   if (here.some(i => { const r = views.get(i).el.getBoundingClientRect(); return r.right < b.left || r.left > b.right || r.bottom < b.top || r.top > b.bottom; })) fit();
 }
 
 /* ---- pointer ---- */
 let act = null; export const busy = () => !!act;
 /* Window rectangle of a node, so the panel can keep out of its way. */
-export const nodeBox = id => views.has(id) ? views.get(id).el.getBoundingClientRect() : null;
+export const stageBox = () => stage.getBoundingClientRect(), nodeBox = id => views.has(id) ? views.get(id).el.getBoundingClientRect() : null;
 const portOf = t => { const b = t.closest && t.closest('.port'); if (!b) return null; const id = b.closest('.node').dataset.id, side = b.dataset.side, key = b.dataset.key; return { id, side, key, item: views.get(id).p[side + 's'].find(c => c.key === key).item }; };
 /* The cell of a node that would take a link from `from`: the same item, or a free slot of a splitter. */
 const takes = (v, id, from) => { const side = from.side === 'out' ? 'in' : 'out', c = v.p[side + 's'].filter(q => v.kind === 'splitter' ? !q.linked && (from.item || q.item) : q.item === from.item); return id === from.id && v.kind === 'splitter' ? [] : c; };
@@ -224,36 +265,39 @@ function target(from, cx, cy) {
   return id !== from.id || (p && p.side === side) ? { id, side, key: c.key, item: from.item || c.item } : { blocked: '' };
 }
 stage.addEventListener('pointerdown', e => {
-  if (act || e.button > 1 || e.target.closest('.limit, #empty, #crumbs')) return; const start = { cx: e.clientX, cy: e.clientY, id: e.pointerId, moved: false }, from = e.button === 0 && portOf(e.target), node = e.target.closest('.node'), wire = e.target.closest('[data-link]');
+  if (act || e.button > 1 || e.target.closest('.strip, #empty, #crumbs')) return; const start = { cx: e.clientX, cy: e.clientY, id: e.pointerId, moved: false }, from = e.button === 0 && portOf(e.target), node = e.target.closest('.node'), wire = e.target.closest('[data-link]');
   if (e.target.closest('.writing')) return;
   if (e.target.closest('.grip') && e.button === 0) { const id = node.dataset.id; pick([id]); act = { ...start, kind: 'size', node: id, was: { ...views.get(id).s } }; }
   else if (from) act = { ...start, kind: 'link', from };
   else if (node && e.button === 0) { const id = node.dataset.id; if (e.shiftKey) { const s = new Set(picked); s.has(id) ? s.delete(id) : s.add(id); pick([...s]); } else if (!picked.has(id)) pick([id]); node.focus({ preventScroll: true }); act = { ...start, kind: 'move', node: id, shift: e.shiftKey, ids: [...picked], at: new Map([...picked].map(i => [i, [views.get(i).x, views.get(i).y]])) }; }
-  else if (wire && e.button === 0) { pick([], wire.dataset.link); stage.focus({ preventScroll: true }); return e.preventDefault(); }
+  else if (wire && e.button === 0) { /* no capture until a label really moves, so that a double click still lands on it */
+    const key = wire.dataset.link, w = wires.get(key), k = wire.dataset.k === undefined ? null : +wire.dataset.k; pick([], key, w.bends.length ? k : null); stage.focus({ preventScroll: true }); if (k !== null) act = { ...start, kind: 'bend', key, k, from: w.tags[k].at }; return e.preventDefault(); }
   else { const v = seeView(); act = e.shiftKey && e.button === 0 ? { ...start, kind: 'box', had: [...picked] } : { ...start, kind: 'pan', x: v.x, y: v.y }; stage.focus({ preventScroll: true }); }
   e.preventDefault(); stage.setPointerCapture(e.pointerId);
 });
 stage.addEventListener('pointermove', e => {
   mouse = [e.clientX, e.clientY]; if (!act || e.pointerId !== act.id) return; const dx = e.clientX - act.cx, dy = e.clientY - act.cy, k = seeView().k; if (!act.moved && Math.hypot(dx, dy) < 4) return;
-  if (!act.moved) { act.moved = true; stage.classList.add(act.kind); if (act.kind === 'move') act.wires = [...wires.values()].filter(w => act.at.has(w.w.from) || act.at.has(w.w.to)); if (act.kind === 'link') for (const [id, v] of views) for (const c of takes(v, id, act.from)) v.tags[(act.from.side === 'out' ? 'in' : 'out') + c.key][0].classList.add('fits'); }
+  if (!act.moved) { act.moved = true; stage.classList.add(act.kind); if (act.kind === 'move') { act.wires = [...wires.values()].filter(w => act.at.has(w.w.from) || act.at.has(w.w.to)); act.along = whole(i => act.at.has(i)).map(w => [w, w.bends]); const slid = new Set(act.along.map(q => q[0])); act.wires = act.wires.filter(w => !slid.has(w)); } if (act.kind === 'bend') stage.setPointerCapture(e.pointerId); if (act.kind === 'link') for (const [id, v] of views) for (const c of takes(v, id, act.from)) v.tags[(act.from.side === 'out' ? 'in' : 'out') + c.key][0].classList.add('fits'); }
   if (act.kind === 'pan') moveView({ x: act.x + dx, y: act.y + dy });
-  else if (act.kind === 'move') { for (const [i, [x, y]] of act.at) { const v = views.get(i); v.x = snap(x + dx / k); v.y = snap(y + dy / k); place(v); } act.wires.forEach(route); }
+  else if (act.kind === 'move') { for (const [i, [x, y]] of act.at) { const v = views.get(i); v.x = snap(x + dx / k); v.y = snap(y + dy / k); place(v); } const X = snap(dx / k), Y = snap(dy / k); act.along.forEach(([w, was]) => { w.bends = by(was, X, Y); shift(w, X, Y); }); act.wires.forEach(route); }
+  else if (act.kind === 'bend') { const w = wires.get(act.key), p = [snap(act.from[0] + dx / k), snap(act.from[1] + dy / k)]; w.bends = w.bends.length ? w.bends.map((q, j) => j === act.k ? p : q) : [p]; route(w); }
   else if (act.kind === 'size') { const v = views.get(act.node); v.s = { w: Math.max(60, snap(act.was.w + dx / k)), h: Math.max(30, snap(act.was.h + dy / k)) }; v.el.style.width = v.s.w + 'px'; v.el.style.height = v.s.h + 'px'; }
-  else if (act.kind === 'link') { const v = views.get(act.from.id), p = portAt(v, act.from.side, act.from.key), [x, y] = toWorld(e.clientX, e.clientY); draft.setAttribute('d', act.from.side === 'out' ? curve(...p, x, y)[0] : curve(x, y, ...p)[0]); }
+  else if (act.kind === 'link') { const v = views.get(act.from.id), p = portAt(v, act.from.side, act.from.key), [x, y] = toWorld(e.clientX, e.clientY); draft.setAttribute('d', (act.from.side === 'out' ? trace(app.lines, p, [x, y]) : trace(app.lines, [x, y], p)).d); }
   else { const b = stage.getBoundingClientRect(); band.hidden = false; band.style.cssText = `left:${Math.min(act.cx, e.clientX) - b.left}px;top:${Math.min(act.cy, e.clientY) - b.top}px;width:${Math.abs(dx)}px;height:${Math.abs(dy)}px`;
     const [x1, y1] = toWorld(Math.min(act.cx, e.clientX), Math.min(act.cy, e.clientY)), [x2, y2] = toWorld(Math.max(act.cx, e.clientX), Math.max(act.cy, e.clientY)); const hit = [...views].filter(([, v]) => v.x < x2 && v.x + v.s.w > x1 && v.y < y2 && v.y + v.s.h > y1).map(([i]) => i); picked.clear(); [...act.had, ...hit].forEach(i => picked.add(i)); picturedLink = null; showPicked(); }
 });
 function finish(e) {
-  if (!act || e.pointerId !== act.id) return; const a = act; act = null; stage.classList.remove('pan', 'move', 'link', 'box', 'size'); band.hidden = true; draft.setAttribute('d', ''); document.querySelectorAll('.fits').forEach(b => b.classList.remove('fits'));
-  if (e.type === 'pointercancel') return draw();
-  if (a.kind === 'move') { if (a.moved) { change(d => movable(d).forEach(n => { if (a.at.has(n.id)) { const v = views.get(n.id); n.x = v.x; n.y = v.y; } })); seal(); } else if (!a.shift && a.ids.length > 1) pick([a.node]); }
+  if (!act || e.pointerId !== act.id) return; const a = act; act = null; stage.classList.remove('pan', 'move', 'link', 'box', 'size', 'bend'); band.hidden = true; draft.setAttribute('d', ''); document.querySelectorAll('.fits').forEach(b => b.classList.remove('fits'));
+  if (a.along) a.along.forEach(([w]) => { shift(w, 0, 0); w.shape = ''; }); if (e.type === 'pointercancel') return draw();
+  if (a.kind === 'move') { if (a.moved) { change(d => { movable(d).forEach(n => { if (a.at.has(n.id)) { const v = views.get(n.id); n.x = v.x; n.y = v.y; } }); slide(d, a.along.map(q => q[0])); }); seal(); } else if (!a.shift && a.ids.length > 1) pick([a.node]); }
+  else if (a.kind === 'bend') { if (a.moved) { const w = wires.get(a.key); setPath(w, w.bends); seal(); pick([], a.key, a.k); } }
   else if (a.kind === 'size') { if (a.moved) { const v = views.get(a.node); change(d => { const n = d.notes.find(t => t.id === a.node); n.w = v.s.w; n.h = v.s.h; }); seal(); } }
   else if (a.kind === 'pan') { if (!a.moved && (picked.size || picturedLink)) pick([]); } else if (a.kind === 'box') told();
   else if (!a.moved) { /* a click on an icon: offer what fits, already placed beside this node */ const v = views.get(a.from.id), out = a.from.side === 'out', [px, py] = portAt(v, a.from.side, a.from.key); addFrom({ ...a.from, tidy: true }, e.clientX + 14, e.clientY - 20, px + (out ? 110 : -110), py); }
   else { const t = target(a.from, e.clientX, e.clientY); if (t && t.id) connect(a.from, t); else if (t) { if (t.blocked) say(t.blocked); } else addFrom(a.from, e.clientX, e.clientY, ...toWorld(e.clientX, e.clientY)); }
 }
 stage.addEventListener('pointerup', finish); stage.addEventListener('pointercancel', finish);
-stage.addEventListener('dblclick', e => { const box = e.target.closest('.node.outpost'); const note = e.target.closest('.node.note'); if (note) writeNote(note.dataset.id); else if (box && !e.target.closest('.port')) enter(box.dataset.id); else if (!e.target.closest('.node, [data-link], #empty button, #crumbs')) addAt(e.clientX, e.clientY); });
+stage.addEventListener('dblclick', e => { const tag = e.target.closest('.tag'); if (tag) return addBend(picturedBend); const box = e.target.closest('.node.outpost'); const note = e.target.closest('.node.note'); if (note) writeNote(note.dataset.id); else if (box && !e.target.closest('.port')) enter(box.dataset.id); else if (!e.target.closest('.node, [data-link], #empty button, #crumbs')) addAt(e.clientX, e.clientY); });
 stage.addEventListener('wheel', e => { e.preventDefault(); if (pickerOpen()) closePicker(false); zoom(Math.exp(-Math.max(-120, Math.min(120, e.deltaY * (e.deltaMode ? 30 : 1))) * 0.0016), e.clientX, e.clientY); }, { passive: false });
 stage.addEventListener('pointerleave', () => { if (!act) mouse = null; });
 stage.addEventListener('click', e => { if (e.detail === 0) { const p = portOf(e.target); if (p) { const b = e.target.closest('.port').getBoundingClientRect(), [px, py] = portAt(views.get(p.id), p.side, p.key); addFrom({ ...p, tidy: true }, b.right, b.top, px + (p.side === 'out' ? 110 : -110), py); } } });   // keyboard press on an icon

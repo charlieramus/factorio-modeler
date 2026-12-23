@@ -3,7 +3,7 @@ import { spawn } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { cpus } from 'node:os';
 import { fileURLToPath } from 'node:url';
-const jobs = [['flow.test.js'], ['doc.test.js'], ['share.test.js']];
+const jobs = [['flow.test.js'], ['doc.test.js'], ['share.test.js'], ['target.test.js'], ['stats.test.js'], ['paths.test.js', 'factories'], ...[1, 2, 3, 4].map(k => ['paths.test.js', 'shapes', k])];
 for (const mode of ['base', 'sa']) for (const planet in JSON.parse(readFileSync(new URL(`../src/data/${mode}.json`, import.meta.url), 'utf8')).planets) jobs.push(['solver.test.js', mode + '/' + planet], ['autobuild.test.js', mode + '/' + planet]);
 /* The sweeps allocate a lot, so a few workers with roomy young heaps finish sooner than one per core. */
 const t0 = Date.now(), total = jobs.length; let failed = 0;

@@ -61,7 +61,8 @@ function configure(D, o, r) {
     let sp = 0, pr = (M.bp || 0), co = 0;
     if (mod) { const e = moduleEffect(D, mod, o.moduleQ); sp += (e.speed || 0) * M.m; pr += (e.productivity || 0) * M.m; co += (e.consumption || 0) * M.m; cfg.mods = mod; cfg.nmods = M.m; }
     if (o.beacon && o.beaconN > 0 && !M.nb && M.m && r.k !== 'farm') { const B = D.beacon, e = moduleEffect(D, o.beacon, o.beaconModQ), n = Math.min(30, o.beaconN);
-      const k = n * B.slots * (B.eff + B.effq * o.beaconQ) * B.profile[n - 1]; if (ok('speed')) sp += (e.speed || 0) * k; if (ok('consumption')) co += (e.consumption || 0) * k; }
+      const k = n * B.slots * (B.eff + B.effq * o.beaconQ) * B.profile[n - 1]; if (ok('speed')) sp += (e.speed || 0) * k; if (ok('consumption')) co += (e.consumption || 0) * k;
+      cfg.beacon = o.beacon; cfg.nbeacon = n; cfg.beaconKw = B.kw * (1 - o.beaconQ / 6); }   // per beacon: each quality level saves a sixth
     for (const t in o.research) for (const [id, ch] of D.research[t] || []) if (id === r.id) pr += ch * o.research[t];
     if (M.mine) pr += o.mining / 100;
     cfg.prod = M.mine ? Math.max(0, pr) : clamp(pr, 0, 3);

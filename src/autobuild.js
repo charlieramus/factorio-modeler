@@ -15,7 +15,7 @@ export function plan(D, s, { item, rate, given = [], last = {} }) {
   if (P.error) return { error: P.error }; if (P.imports[item]) return { error: `${name} cannot be made on ${planet}. It has to be brought in from elsewhere.` };
   return P.rows.length ? P : { error: `There is no recipe for ${name.toLowerCase()} on ${planet}.` };
 }
-const count = r => r.machines || r.crafts, near = (a, b) => Math.abs(a - b) <= 1e-6 * Math.max(1e-6, Math.abs(b));
+const free = n => n.limit === null && !n.aim, count = r => r.machines || r.crafts, near = (a, b) => Math.abs(a - b) <= 1e-6 * Math.max(1e-6, Math.abs(b));
 
 /* Adds a factory to a copy of `doc`. `at` is the outpost to put it in, `join` the inputs to feed: [{ id, slot }], and `spot` its corner.
    Returns { error }, or { nodes, links, added: ids, limited: how many needed a limit, off: nodes that differ from the plan, apart: item names }. */
@@ -29,7 +29,8 @@ export function autobuild(D, doc, ask) {
   const boxes = rows.map(({ n }) => { const p = ports(D, n, d.settings); return { id: n.id, ...size(p) }; }), where = layout(boxes, edges); for (const { n } of rows) { const p = where.get(n.id); n.x = spot.x + p.x; n.y = spot.y + p.y; }
   /* Start from one limit, on the product, or none when what it feeds already sets the size. Pin whatever then differs from the plan, nearest the product first. */
   const mine = new Set(rows.map(v => v.n.id)), part = join.length ? d : { ...d, nodes: rows.map(v => v.n), links: d.links.filter(l => mine.has(l.from)) }, off = () => { const R = evaluate(D, part, d.settings); return rows.filter(({ r, n }) => { const v = R.nodes.get(n.id); return !near(n.machine ? v.machines : v.crafts, count(r)); }); };
-  if (!join.length) makers.forEach(({ r, n }) => { n.limit = count(r); });
-  let wrong = off(); while (wrong.length) { const next = wrong.find(v => v.n.limit === null); if (!next) break; next.n.limit = count(next.r); wrong = off(); }
-  return { nodes: d.nodes, links: d.links, plan: P, rows, added: [...mine], limited: rows.filter(v => v.n.limit !== null).length, off: wrong.length, apart: apart.map(i => D.items[i].n) };
+  /* The product's limit is the rate that was asked for. A maker that also uses its product, or shares the job with another, gets its own part of the plan. */
+  if (!join.length) makers.forEach(({ r, n }) => { const made = r.outs.reduce((s, [i, a]) => s + (i === item ? a : 0), 0); n.aim = item; n.rate = near(made, ask.rate) ? ask.rate : made; });
+  let wrong = off(); while (wrong.length) { const next = wrong.find(v => free(v.n)); if (!next) break; next.n.limit = count(next.r); wrong = off(); }
+  return { nodes: d.nodes, links: d.links, plan: P, rows, added: [...mine], limited: rows.filter(v => !free(v.n)).length, off: wrong.length, apart: apart.map(i => D.items[i].n) };
 }

@@ -1,10 +1,12 @@
 /* What a factory document is and how it may be edited: nodes, splitters, links, outposts, notes and areas. No page code.
    Everything lives in flat lists. `in` names the outpost a node or outpost sits in ('' for the top), so outposts are only
    a way of looking at the factory: src/flow.js never sees them. */
-import { carried, isSplitter, nodeConfig, passes, recipe, settings } from './flow.js';
+import { capOf, carried, isSplitter, limitFor, nodeConfig, passes, recipe, settings } from './flow.js';
+
+import { STYLES } from './paths.js';
 
 export const GRID = 10, NAME = 60, COLOURS = 6;
-const NOTE = 2000;
+const NOTE = 2000, BENDS = 50;
 export const snap = v => Math.round(v / GRID) * GRID;
 const num = (v, lo, hi, or) => typeof v === 'number' && Number.isFinite(v) ? Math.min(hi, Math.max(lo, v)) : or;
 const list = v => Array.isArray(v) ? v : [];
@@ -25,6 +27,9 @@ export function ports(D, n, s, cfg = nodeConfig(D, n, s)) {
 /* Drop links that no longer fit, e.g. coal into a furnace that is now electric, and seat splitter links in their two slots a side. */
 export function prune(D, d) {
   const by = new Map(d.nodes.map(n => [n.id, isSplitter(n) ? null : ports(D, n, d.settings)])), seen = new Set(), taken = new Set(), kept = [];
+  const holds = new Map(d.nodes.map(n => [n.id, n.in])), above = new Map((d.outposts || []).map(g => [g.id, g.in])), up = id => { const out = []; for (let at = holds.get(id) || ''; ; at = above.get(at) || '') { out.push(at); if (!at) return out; } };
+  /* A link is drawn where both its ends show apart, and as a loose end in each outpost that holds only one of them. Waypoints anywhere else go. */
+  const looks = l => { const e = {}; if (STYLES.some(s => s[0] === l.style)) e.style = l.style; if (!l.bends) return e; const a = up(l.from), b = up(l.to), both = a.find(at => b.includes(at)), here = Object.keys(l.bends).filter(at => l.bends[at].length && (at === both || a.includes(at) !== b.includes(at))); if (here.length) e.bends = Object.fromEntries(here.map(at => [at, l.bends[at]])); return e; };
   const seat = (id, side, want) => { for (const k of [want, 0, 1]) if ((k === 0 || k === 1) && !taken.has(id + side + k)) return k; return null; };
   for (const l of d.links) {
     const key = l.from + '>' + l.to + ':' + l.item; if (!by.has(l.from) || !by.has(l.to) || seen.has(key)) continue;
@@ -32,11 +37,13 @@ export function prune(D, d) {
     if (!a && l.from === l.to) continue;
     const s = a ? null : seat(l.from, 'out', l.fromSlot), t = b ? null : seat(l.to, 'in', l.toSlot); if ((!a && s === null) || (!b && t === null)) continue;
     const e = { id: key, from: l.from, to: l.to, item: l.item }; if (!a) { e.fromSlot = s; taken.add(l.from + 'out' + s); } if (!b) { e.toSlot = t; taken.add(l.to + 'in' + t); }
-    seen.add(key); kept.push(e);
+    seen.add(key); kept.push(Object.assign(e, looks(l)));
   }
   d.links = kept; return d;
 }
 
+/* A node counted by rate: which output, and how much per second. It then has no limit of its own. */
+const target = (D, n) => typeof n.aim === 'string' && recipe(D, n.recipe).o.some(o => o[0] === n.aim) ? { limit: null, aim: n.aim, rate: num(n.rate, 0, 1e9, null) } : {};
 export const blank = (D, mode) => clean(D, mode, null);
 /* Build a sound document out of anything. Unknown recipes, bad numbers and dangling links are left out. */
 export function clean(D, mode, raw) {
@@ -45,13 +52,14 @@ export function clean(D, mode, raw) {
   for (const v of list(d.outposts)) { const g = object(v); if (fresh(g, /^g\d{1,9}$/)) outposts.push({ id: g.id, name: text(g.name, NAME) || 'Outpost', ...spot(g) }); }
   for (const v of list(d.nodes)) { const n = object(v), split = n.kind === 'splitter'; if (!split && (typeof n.recipe !== 'string' || !recipe(D, n.recipe))) continue; if (!fresh(n, /^n\d{1,9}$/)) continue;
     nodes.push(split ? { id: n.id, kind: 'splitter', inFirst: slot(n.inFirst), outFirst: slot(n.outFirst), filter: pickKey(D.items, n.filter), ...spot(n) }
-      : { id: n.id, recipe: n.recipe, machine: pickKey(D.machines, n.machine), module: pickKey(D.modules, n.module), beacon: pickKey(D.modules, n.beacon), beaconN: Math.round(num(n.beaconN, 0, 30, 0)), fuel: D.fuels.some(f => f[0] === n.fuel) ? n.fuel : 'coal', limit: num(n.limit, 0, 1e9, null), ...(n.up === true ? { up: true, was: num(n.was, 0, 1e9, null) } : {}), ...spot(n) }); }
+      : { id: n.id, recipe: n.recipe, machine: pickKey(D.machines, n.machine), module: pickKey(D.modules, n.module), beacon: pickKey(D.modules, n.beacon), beaconN: Math.round(num(n.beaconN, 0, 30, 0)), fuel: D.fuels.some(f => f[0] === n.fuel) ? n.fuel : 'coal', limit: num(n.limit, 0, 1e9, null), ...target(D, n), ...(n.up === true ? { up: true, was: num(n.was, 0, 1e9, null) } : {}), ...spot(n) }); }
   for (const v of list(d.notes)) { const n = object(v); if (fresh(n, /^t\d{1,9}$/)) notes.push({ id: n.id, area: n.area === true, text: text(n.text, NOTE), colour: Math.round(num(n.colour, 0, COLOURS - 1, 0)), w: snap(num(n.w, 60, 1e5, 200)), h: snap(num(n.h, 30, 1e5, 80)), ...spot(n) }); }
   /* An outpost inside itself, or inside one that is not there, moves to the top. */
   const box = new Map(outposts.map(g => [g.id, g])); for (const v of [...outposts, ...nodes, ...notes]) if (!box.has(v.in)) v.in = '';
   for (const g of outposts) { const seen = new Set([g.id]); for (let p = g; p.in; p = box.get(p.in)) { if (seen.has(p.in)) { p.in = ''; break; } seen.add(p.in); } }
+  const paths = v => { const o = object(v), out = {}; for (const at of ['', ...box.keys()]) if (Object.hasOwn(o, at)) out[at] = list(o[at]).slice(0, BENDS).filter(p => Array.isArray(p) && [0, 1].every(k => Number.isFinite(p[k]))).map(p => [0, 1].map(k => snap(num(p[k], -1e6, 1e6, 0)))); return out; };
   const research = {}; for (const k in D.research) { const v = num(object(s.research)[k], 0, 1000, 0); if (v) research[k] = v; }
-  return prune(D, { nodes, outposts, notes, links: list(d.links).map(object).filter(l => ids.has(l.from) && ids.has(l.to) && typeof l.item === 'string').map(({ from, to, item, fromSlot, toSlot }) => ({ from, to, item, fromSlot, toSlot })),
+  return prune(D, { nodes, outposts, notes, links: list(d.links).map(object).filter(l => ids.has(l.from) && ids.has(l.to) && typeof l.item === 'string').map(({ from, to, item, fromSlot, toSlot, style, bends }) => ({ from, to, item, fromSlot, toSlot, style, bends: paths(bends) })),
     settings: { mode, planet: pickKey(D.planets, s.planet) || std.planet, moduleQ: num(s.moduleQ, 0, top, 0), machineQ: num(s.machineQ, 0, top, 0), beaconQ: num(s.beaconQ, 0, top, 0), beaconModQ: num(s.beaconModQ, 0, top, 0), mining: num(s.mining, 0, 1e5, 0), yield: num(s.yield, 1, 1e6, 100), research } });
 }
 
@@ -61,16 +69,27 @@ export function trail(d, at) { const box = new Map(d.outposts.map(g => [g.id, g]
 /* These things and everything inside them. */
 export function deep(d, ids) { const all = new Set(ids); for (let n = -1; n !== all.size;) { n = all.size; for (const g of d.outposts) if (all.has(g.in)) all.add(g.id); } for (const n of [...d.nodes, ...d.notes]) if (all.has(n.in)) all.add(n.id); return all; }
 export const things = d => [...d.outposts, ...d.nodes, ...d.notes];
+
+/* ---- waypoints ---- */
+/* A link keeps its waypoints per level, as bends: { outpost id or '': [[x, y]] }. A drawn wire can stand for several links, which then share them. */
+export function setBends(d, ids, at, list) { for (const l of d.links) if (ids.includes(l.id)) { l.bends = { ...l.bends, [at]: list.map(p => p.slice()) }; if (!list.length) delete l.bends[at]; if (!Object.keys(l.bends).length) delete l.bends; } }
+/* Which links share a wire with each link at this level. */
+const bundles = (d, at) => { const m = new Map(); for (const w of survey(d, { links: new Map(), nodes: new Map() }, at).wires.values()) { const all = w.ids.slice().sort().join(); w.ids.forEach(i => m.set(i, all)); } return m; };
+/* After things moved in or out of outposts, a wire that now stands for other links than before goes back to its plain shape. */
+const unbend = (d, at, was) => { for (const [id, all] of bundles(d, at)) if (was.get(id) !== all) setBends(d, [id], at, []); };
+/* The waypoints between things that all moved from one level to another go with them. */
+function carry(d, ids, from, to, dx = 0, dy = 0) { for (const l of d.links) if (l.bends && l.bends[from] && ids.has(l.from) && ids.has(l.to)) { l.bends = { ...l.bends, [to]: l.bends[from].map(([x, y]) => [x + dx, y + dy]) }; delete l.bends[from]; } }
+
 const middle = l => ['x', 'y'].map(k => snap(l.reduce((s, v) => s + v[k], 0) / l.length));
 export function group(d, ids, at, name) {
   const mine = things(d).filter(v => v.in === at && ids.has(v.id)); if (!mine.length) return null;
-  const [x, y] = middle(mine), g = { id: freshId(d.outposts, 'g'), name: name || 'Outpost ' + (d.outposts.length + 1), x, y, in: at }; mine.forEach(v => { v.in = g.id; }); d.outposts.push(g); return g.id;
+  const [x, y] = middle(mine), g = { id: freshId(d.outposts, 'g'), name: name || 'Outpost ' + (d.outposts.length + 1), x, y, in: at }, was = bundles(d, at), all = deep(d, mine.map(v => v.id)); mine.forEach(v => { v.in = g.id; }); d.outposts.push(g); carry(d, all, at, g.id); unbend(d, at, was); return g.id;
 }
 /* Puts the contents back around the place the outpost now stands. Returns their ids. */
 export function ungroup(d, id) {
   const g = d.outposts.find(v => v.id === id), mine = g ? things(d).filter(v => v.in === id) : []; if (!g) return [];
-  if (mine.length) { const [x, y] = middle(mine); mine.forEach(v => { v.x += g.x - x; v.y += g.y - y; v.in = g.in; }); }
-  d.outposts = d.outposts.filter(v => v !== g); return mine.map(v => v.id);
+  const was = bundles(d, g.in), all = deep(d, [id]), [x, y] = mine.length ? middle(mine) : [g.x, g.y]; mine.forEach(v => { v.x += g.x - x; v.y += g.y - y; v.in = g.in; });
+  d.outposts = d.outposts.filter(v => v !== g); unbend(d, g.in, was); carry(d, all, id, g.in, g.x - x, g.y - y); return mine.map(v => v.id);
 }
 
 /* What one level of the factory looks like: a wire for each visible connection, and for each outpost whatever crosses its edge.
@@ -82,7 +101,7 @@ export function survey(d, R, at) {
   const port = (box, side, item) => { const m = box[side]; if (!m.has(item)) m.set(item, { item, rate: 0, amount: 0, linked: false, open: [], via: [] }); return m.get(item); };
   for (const l of d.links) { const a = rep(l.from), b = rep(l.to), rate = R.links.get(l.id) || 0; if ((!a && !b) || (a === b && boxes.has(a))) continue;
     const end = (seen, id, s) => !seen ? '' : seen === id && split.has(id) ? String(s) : l.item, fromKey = end(a, l.from, l.fromSlot), toKey = end(b, l.to, l.toSlot), key = `${a || ''}/${fromKey}>${b || ''}/${toKey}:${l.item}`;
-    let w = wires.get(key); if (!w) wires.set(key, w = { key, from: a, to: b, item: l.item, fromKey, toKey, ids: [], rate: 0, first: false }); w.ids.push(l.id); w.rate += rate;
+    let w = wires.get(key); if (!w) wires.set(key, w = { key, from: a, to: b, item: l.item, fromKey, toKey, ids: [], rate: 0, first: false, bends: [], style: '' }); w.ids.push(l.id); w.rate += rate; if (!w.bends.length && l.bends && l.bends[at]) w.bends = l.bends[at]; w.style ||= l.style || '';
     const s = a === l.from && split.get(a), t = b === l.to && split.get(b); if ((s && !s.filter && s.outFirst === l.fromSlot) || (t && t.inFirst === l.toSlot)) w.first = true;
     for (const [seen, side, id] of [[a, 'outs', l.from], [b, 'ins', l.to]]) if (boxes.has(seen)) { const p = port(boxes.get(seen), side, l.item); p.rate += rate; p.linked = true; if (!p.via.includes(id)) p.via.push(id); } }
   for (const n of d.nodes) { const box = boxes.get(rep(n.id)), v = box && R.nodes.get(n.id); if (!v) continue; box.kw += v.kw; box.fuelMW += v.fuelMW; box.nodes++; if (v.problem) box.unsized++;
@@ -99,14 +118,19 @@ export function slots(n, links, R) {
   return { ins: side('ins', 'toSlot', 'to'), outs: side('outs', 'fromSlot', 'from') };
 }
 
-/* ---- rounding up ---- */
-/* Set limits to the next whole machine, or put back what was there before. R is the factory as it now runs. */
+/* ---- limits and targets ---- */
+const neat = v => v === null ? null : +v.toPrecision(12);
+/* Count a node's limit in machines (aim '') or as a rate of one of its outputs. Its size stays the same. c is its nodeConfig(). */
+export function countBy(n, c, aim) {
+  if (isSplitter(n) || !c || aim === (n.aim || '')) return; const one = aim ? limitFor(c, aim, 1) : 1; if (!one) return;
+  const as = v => v === null ? null : neat(v / one), now = capOf(n, c), was = n.up && n.was !== null && n.aim ? limitFor(c, n.aim, n.was) : n.was;
+  if (aim) { n.aim = aim; n.rate = as(now); n.limit = null; } else { delete n.aim; delete n.rate; n.limit = as(now); } if (n.up) n.was = as(was);
+}
+/* Run no more than the next whole machine, or put back what was there before. R is the factory as it now runs. */
 export function roundUp(d, R, ids, on = true) {
   for (const n of d.nodes) { if (!ids.has(n.id) || isSplitter(n)) continue; const v = R.nodes.get(n.id);
-    if (!on) { if (n.up) { n.limit = n.was; delete n.up; delete n.was; } } else if (!n.up && v.cfg && v.cfg.mid && v.machines > 0) { n.was = n.limit; n.up = true; n.limit = Math.ceil(v.machines - 1e-6); } }
+    if (!on) { if (n.up) { n[n.aim ? 'rate' : 'limit'] = n.was; delete n.up; delete n.was; } } else if (!n.up && v.cfg && v.cfg.mid && v.machines > 0) { n.up = true; if (n.aim) { n.was = n.rate; n.rate = neat(v.machines / limitFor(v.cfg, n.aim, 1)); } else { n.was = n.limit; n.limit = Math.ceil(v.machines - 1e-6); } } }
 }
-/* The limit that makes `rate` of an item per second. */
-export function limitFor(cfg, item, rate) { const each = cfg.outs.reduce((s, [i, a]) => s + (i === item ? a : 0), 0) * (cfg.perMachine || 1); return each > 0 ? rate / each : null; }
 
 /* ---- copy and paste ---- */
 export function grab(d, ids) { const all = deep(d, ids), has = v => all.has(v.id); return structuredClone({ top: [...ids], nodes: d.nodes.filter(has), outposts: d.outposts.filter(has), notes: d.notes.filter(has), links: d.links.filter(l => all.has(l.from) && all.has(l.to)) }); }
@@ -115,6 +139,7 @@ export function drop(d, set, dx, dy, at) {
   const ids = new Map(), top = new Set(set.top);
   for (const [name, prefix] of [['outposts', 'g'], ['nodes', 'n'], ['notes', 't']]) for (const v of set[name]) { const id = freshId(d[name], prefix); ids.set(v.id, id); d[name].push({ ...structuredClone(v), id }); }
   for (const v of things(set)) { const c = things(d).find(z => z.id === ids.get(v.id)); if (top.has(v.id)) { c.in = at; c.x = snap(v.x + dx); c.y = snap(v.y + dy); } else c.in = ids.get(v.in); }
-  for (const l of set.links) d.links.push({ ...l, from: ids.get(l.from), to: ids.get(l.to) });
+  const home = (things(set).find(v => top.has(v.id)) || {}).in;
+  for (const l of set.links) { const bends = {}; for (const k in l.bends) if (k === home) bends[at] = l.bends[k].map(([x, y]) => [snap(x + dx), snap(y + dy)]); else if (ids.has(k)) bends[ids.get(k)] = l.bends[k].map(p => p.slice()); d.links.push({ ...l, from: ids.get(l.from), to: ids.get(l.to), bends }); }
   return set.top.map(i => ids.get(i)).filter(Boolean);
 }
