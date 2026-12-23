@@ -21,7 +21,7 @@ const button = (label, onclick) => h('button', { type: 'button', onclick }, labe
 
 function one(n) {
   const R = results.nodes.get(n.id), r = recipe(D(), n.recipe), c = R.cfg, M = c && c.mid && D().machines[c.mid], shown = [h('h2', {}, r.n)];
-  if (!c) return [...shown, h('p', { class: 'warn' }, 'No machine can make this with the planet in Settings.'), actions()];
+  if (!c) return [...shown, h('p', { class: 'warn' }, `No machine can make this on ${D().planets[doc().settings.planet].n}.`), actions()];
   if (M) { shown.push(...fitting([n]));
     if (M.fuel) shown.push(field('Fuel', select('Fuel', c.fuel, D().fuels.filter(f => f[2].some(x => M.fuel.includes(x))).map(f => [f[0], itemName(f[0])]), v => { edit(n.id, x => { x.fuel = v; }); seal(); }))); }
   const held = R.problem === 'needs-limit' ? 'Type a number under this machine, or any linked to it, to set how many.' : R.problem === 'unsettled' ? 'This loop does not settle. Set a limit in it or remove a link.' : R.why === 'input' ? `Held back by ${itemName(R.short).toLowerCase()}${n.aim && R.cap > 0 ? `: making ${rate(R.outs.find(p => p.item === n.aim).rate)} of ${limitText(n)}${per()}` : ''}.` : R.why === 'demand' ? 'Making only what its links can use.' : n.aim ? 'Making its target.' : 'Running at its limit.';
@@ -35,7 +35,7 @@ function one(n) {
 /* The same number as the strip on the node. */
 const limit = n => h('input', { type: 'text', inputmode: 'decimal', autocomplete: 'off', placeholder: 'No limit', value: limitText(n), 'aria-label': 'Limit', onblur: () => seal(), oninput: e => { const v = parseLimit(e.target.value); e.target.classList.toggle('bad', v === undefined); if (v !== undefined) setLimit(n.id, v); } });
 function note(n) {
-  return [h('h2', {}, n.area ? 'Area' : 'Note'), h('p', { class: 'why' }, 'Double-click to write. Drag the corner to resize.'), h('div', { class: 'swatches', role: 'group', 'aria-label': 'Colour' }, Array.from({ length: COLOURS }, (_, k) => h('button', { type: 'button', class: 'c' + k, 'aria-label': 'Colour ' + (k + 1), 'aria-pressed': String(k === n.colour), onclick: () => { change(d => { d.notes.find(t => t.id === n.id).colour = k; }); seal(); } }))), actions()];
+  return [h('h2', {}, n.area ? 'Area' : 'Note'), h('p', { class: 'why' }, n.area ? 'Double-click its title to name it. Drag the title to move it, and the corner to resize it.' : 'Double-click to write. Drag the corner to resize.'), h('div', { class: 'swatches', role: 'group', 'aria-label': 'Colour' }, Array.from({ length: COLOURS }, (_, k) => h('button', { type: 'button', class: 'c' + k, 'aria-label': 'Colour ' + (k + 1), 'aria-pressed': String(k === n.colour), onclick: () => { change(d => { d.notes.find(t => t.id === n.id).colour = k; }); seal(); } }))), actions()];
 }
 const tally = ids => stats(D(), doc(), results, ids), some = (t, key) => t.items.filter(e => e[key] > 0).map(e => [e.id, e[key]]).sort((a, b) => b[1] - a[1]);
 const powers = t => [t.kw > 0 && row('Power', power(t.kw)), t.mw > 0 && row('Burns', power(t.mw * 1000))], toBuild = t => t.build.length ? [h('h3', {}, 'To build'), h('ul', {}, [...t.build, ...t.fit].map(e => h('li', {}, icon(e.id, nameFor(e.id)), h('span', {}, nameFor(e.id, e.at)), h('b', {}, fmt(e.n)))))] : [];
@@ -63,8 +63,8 @@ function link(l) {
 }
 /* At the right of the canvas, or at its left when that would cover the machine, whose box this is. Never over the sidebar. On a phone it is a sheet at the bottom. */
 function seat(b) {
-  const s = stageBox(), left = !!b && innerWidth > 640 && b.right + 50 > s.right - 316 && b.left > s.left + 330; panel.classList.toggle('left', left);
-  panel.style.cssText = innerWidth > 640 ? `top:${s.top + 12}px;max-height:${s.height - 24}px;${left ? `left:${s.left + 12}px` : ''}` : '';
+  const s = stageBox(), left = !!b && innerWidth > 640 && b.right + 50 > s.right - 316 && b.left > s.left + 330, badge = $('#planet'), below = left || badge.hidden ? 0 : badge.offsetHeight + 8; panel.classList.toggle('left', left);
+  panel.style.cssText = innerWidth > 640 ? `top:${s.top + 12 + below}px;max-height:${s.height - 24 - below}px;${left ? `left:${s.left + 12}px` : ''}` : '';
 }
 let held = '';
 export function showPanel() {
@@ -87,7 +87,7 @@ export function openSettings() {
   const q = (label, k) => field(label, select(label, s[k], quality, v => set(k)(+v)));
   dialog.replaceChildren(h('form', { method: 'dialog' }, h('h2', {}, 'Settings'),
     h('h3', {}, 'Links and belts'), field('Link style', select('Link style', app.lines, STYLES, v => setApp({ lines: v }))), h('p', { class: 'why' }, 'Changes how links are drawn, never a number.'), field('Belt tier', select('Belt tier', app.belt[app.mode], [['-1', 'Do not count'], ...d.belts.map(([n, v], k) => [String(k), `${n}, ${fmt(v)}/s`])], v => setApp({ belt: { ...app.belt, [app.mode]: +v } }))), h('p', { class: 'why' }, 'Changes how many belts each link says it needs.'),
-    app.mode === 'sa' && [h('h3', {}, 'Planet'), field('Planet', select('Planet', s.planet, Object.keys(d.planets).map(i => [i, d.planets[i].n]), set('planet'))), h('p', { class: 'why' }, 'The picker offers only what this planet allows.'), h('h3', {}, 'Quality of your gear'), q('Machines', 'machineQ'), q('Modules', 'moduleQ'), q('Beacons', 'beaconQ'), q('Beacon modules', 'beaconModQ')],
+    app.mode === 'sa' && [h('h3', {}, 'Planet'), field('Planet', select('Planet', s.planet, Object.keys(d.planets).map(i => [i, d.planets[i].n]), set('planet'))), h('p', { class: 'why' }, 'Also on the badge at the top right of the canvas.'), h('h3', {}, 'Quality of your gear'), q('Machines', 'machineQ'), q('Modules', 'moduleQ'), q('Beacons', 'beaconQ'), q('Beacon modules', 'beaconModQ')],
     ...counting(), h('h3', {}, 'Research and mining'), field('Mining productivity %', number('Mining productivity', s.mining, 1e5, set('mining', 'mining'))), field('Fluid field yield %', number('Fluid field yield', s.yield, 1e6, v => { if (v >= 1) set('yield', 'yield')(v); })),
     Object.keys(d.research).map(t => field(pretty(t) + ' level', number(pretty(t) + ' level', s.research[t] || 0, 1000, v => change(x => { if (v) x.settings.research[t] = v; else delete x.settings.research[t]; }, 'research ' + t)))),
     h('p', { class: 'fine' }, `Recipe data: Factorio ${d.version}. ${WUBE}`), h('button', { class: 'main', value: 'ok' }, 'Done'))); dialog.showModal();

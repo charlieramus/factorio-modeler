@@ -47,9 +47,11 @@ export function loadout(D, M, r, n) {
 /* Equal modules together, as [id, level, how many]. */
 const tally = mods => { const m = new Map(); for (const v of mods) if (v) { const k = v.id + v.at; m.has(k) ? m.get(k)[2]++ : m.set(k, [v.id, v.at, 1]); } return [...m.values()]; };
 
-/* Planet-specific machines start ticked only where a player normally first has them. */
+/* Planet-specific machines start ticked only where a player normally first has them. Recipes that need one of these two on a space platform come so late that a player
+   has brought it along, so there it is LAST: used when nothing else can make something, and otherwise left alone, because an early platform has neither. */
+const LAST = 2, CARRIED = ['electromagnetic-plant', 'cryogenic-plant'];
 const HOME = { foundry: 'vulcanus', 'big-mining-drill': 'vulcanus', 'electromagnetic-plant': 'fulgora', biochamber: 'gleba', 'cryogenic-plant': 'aquilo' };
-function lockedFor(planet) { const off = {}; for (const m in HOME) if (planet !== 'aquilo' && HOME[m] !== planet) off[m] = 1; return off; }
+function lockedFor(planet) { const off = {}; for (const m in HOME) if (planet !== 'aquilo' && HOME[m] !== planet) off[m] = planet === 'space-platform' && CARRIED.includes(m) ? LAST : 1; return off; }
 function defaults(mode) { return { mode, planet: 'nauvis', targets: [], off: mode === 'sa' ? lockedFor('nauvis') : {}, avoid: {}, inputs: {}, machine: {}, rowModule: {}, fuel: 'coal', module: '', moduleQ: 0, fallback: '', beacon: '', beaconN: 0, beaconQ: 0, beaconModQ: 0, machineQ: 0, mining: 0, research: {}, recycle: false, yield: 100 }; }
 
 function machinesFor(D, o, r) {
@@ -61,7 +63,7 @@ function machinesFor(D, o, r) {
 function pickMachine(D, o, r) {
   const all = machinesFor(D, o, r); if (!all.length) return null;
   if (o.machine[r.id] && all.includes(o.machine[r.id])) return o.machine[r.id];
-  return all.find(id => !o.off[id]) || null;
+  return all.find(id => !o.off[id]) || all.find(id => o.off[id] === LAST) || null;
 }
 
 /* Everything about one recipe in its chosen machine, per single craft. The machine's loadout is o.fit, a node, or else the plan's one module and one beacon.
@@ -128,7 +130,9 @@ function solve(D, o) {
   const needed = need();
   for (const i of needed) if (!have.has(i) && !D.items[i].f && !(madeBy[i] || []).some(c => c.r.k !== 'recycle' && c.r.k !== 'spoil')) { imp.add(i); }
   imp.forEach(i => have.add(i)); close();
-  for (const i of needed) if (!have.has(i) && !D.items[i].f) { imp.add(i); have.add(i); close(); }
+  /* What was asked for is brought in only when there is no recipe for it, or when its recipe needs a fluid that is not here. Its ingredients come first. */
+  const asked = new Set(targets.map(t => t.id)), bring = i => { if (!have.has(i) && !D.items[i].f) { imp.add(i); have.add(i); close(); } };
+  for (const i of needed) if (!asked.has(i)) bring(i); asked.forEach(bring);
   for (const c of cfgs) if (c.fuel && needed.has(c.fuel) && !have.has(c.fuel) && !D.items[c.fuel].f) { imp.add(c.fuel); have.add(c.fuel); }
 
   const attempt = wide => {

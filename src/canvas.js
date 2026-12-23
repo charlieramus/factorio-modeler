@@ -1,6 +1,6 @@
 /* The canvas: draws nodes and links, and turns pointer actions into edits. Nodes are DOM elements, links are SVG. */
 import { D, OUT, app, building, change, current, doc, itemName, level, saveSoon, seal, seeView, setLevel } from './store.js';
-import { autobuild, preferred } from './autobuild.js';
+import { autobuild, elsewhere, preferred } from './autobuild.js';
 import { CELL, MID, layout, size } from './layout.js';
 import { BENDS, COLOURS, GRID, countBy, deep, drop, freshId, grab, group, newSplitter, ports, roundUp, setBends, slots, snap, survey, things, trail, ungroup } from './doc.js';
 import { configure, lockedFor } from './solver.js';
@@ -85,7 +85,7 @@ function build(kind, n, p, cfg) {
 }
 /* A note is a card with text. An area is a coloured rectangle that lets clicks through to the canvas, all but its title. */
 function buildNote(n) {
-  const v = { kind: 'note', p: { ins: [], outs: [] }, s: { w: n.w, h: n.h }, x: n.x, y: n.y, tags: {}, sig: '', input: null };
+  const v = { kind: 'note', area: n.area, p: { ins: [], outs: [] }, s: { w: n.w, h: n.h }, x: n.x, y: n.y, tags: {}, sig: '', input: null };
   v.text = h('textarea', { tabindex: -1, 'aria-label': n.area ? 'Area name' : 'Note text', placeholder: n.area ? 'Name this area' : 'Write a note', oninput: () => change(d => { d.notes.find(t => t.id === n.id).text = v.text.value; }, 'text ' + n.id), onblur: () => { seal(); v.el.classList.remove('writing'); }, onkeydown: e => { if (e.key === 'Escape' || (n.area && e.key === 'Enter')) { e.preventDefault(); v.el.focus({ preventScroll: true }); } if (!((e.ctrlKey || e.metaKey) && /^[zy]$/i.test(e.key))) e.stopPropagation(); } });
   v.text.maxLength = n.area ? 80 : 2000; v.el = h('div', { class: 'node note' + (n.area ? ' area' : ''), 'data-id': n.id, tabindex: 0, role: 'group' }, h('div', { class: 'grab' }, v.text), h('span', { class: 'grip', title: 'Drag to resize' })); return v;
 }
@@ -200,18 +200,22 @@ const linkUp = (d, outs, ins, item) => { for (const a of outs) for (const b of i
 const FULL = 'A splitter takes two links on each side. Add another splitter to split further.';
 function connect(from, to) { const item = from.item || to.item, [a, b] = from.side === 'out' ? [from, to] : [to, from], outs = ends({ ...a, item }), ins = ends({ ...b, item }), count = doc().links.length; change(d => linkUp(d, outs, ins, item)); seal(); if (doc().links.length === count && (kindOf(a.id) === 'splitter' || kindOf(b.id) === 'splitter')) say(FULL); }
 /* Add a recipe or a splitter with its centre at a point, or joined to `from` = { id, item, side, key }, where side is that cell's own side. */
-function add(r, x, y, from) {
-  let id; const mine = from && (from.side === 'out' ? 'in' : 'out'), far = from && ends(from); change(d => {
+function add(r, x, y, from, planet) {
+  if (planet && doc().nodes.length && planet !== doc().settings.planet) return say(`${r.n} cannot be made on ${placeName()}.`, [`Switch to ${placeName(planet)}`, () => { setPlanet(planet); add(r, x, y, from); }]);
+  const was = placeName(); let id; const mine = from && (from.side === 'out' ? 'in' : 'out'), far = from && ends(from); change(d => { if (planet) d.settings.planet = planet;
     const n = r === SPLITTER ? newSplitter(d, x, y, level()) : newNode(d, r, x, y), two = [0, 1].map(k => ({ key: String(k) })), q = r === SPLITTER ? null : ports(D(), n, d.settings), p = q ? { ins: q.ins.map(key => ({ key })), outs: q.outs.map(key => ({ key })) } : { ins: two, outs: two }, s = size(p, q ? 'node' : 'splitter'); id = n.id;
     if (from) { const [px, py] = portAt({ x: 0, y: 0, p, s }, mine, q ? from.item : '0'), near = [{ id, slot: 0 }]; n.x = snap(x - px); n.y = snap(y - py); mine === 'in' ? linkUp(d, far, near, from.item) : linkUp(d, near, far, from.item); if (from.tidy) while (d.nodes.some(z => z !== n && z.in === n.in && Math.abs(z.x - n.x) < 150 && Math.abs(z.y - n.y) < s.h + 10)) n.y += GRID; }
-    else { n.x = snap(x - s.w / 2); n.y = snap(y - s.h / 2); } }); seal(); pick([id]); reveal(id); focusNode(id);
+    else { n.x = snap(x - s.w / 2); n.y = snap(y - s.h / 2); } }); seal(); pick([id]); reveal(id); focusNode(id); if (planet) say(moved(r.n, was));
 }
+/* An empty factory follows what is asked of it to another planet. One with machines in it is only ever switched by the user. */
+const placeName = (planet = doc().settings.planet) => D().planets[planet].n, moved = (what, was) => `Switched to ${placeName()}, because ${what.toLowerCase()} cannot be made on ${was}.`;
+export const setPlanet = planet => { change(d => { d.settings.planet = planet; }); seal(); };
 const SPLIT = { value: SPLITTER, icon: 'splitter', label: 'Splitter, to share or combine links' };
-export function addAt(cx, cy) { const [x, y] = toWorld(cx, cy); openPicker(cx, cy, null, r => add(r, x, y), [SPLIT]); }
+export function addAt(cx, cy) { const [x, y] = toWorld(cx, cy); openPicker(cx, cy, null, (r, planet) => add(r, x, y, null, planet), [SPLIT]); }
 function addFrom(from, cx, cy, wx, wy) {
   if (!from.item) return say('Link something into the splitter first, so it knows what it carries.');
   if (kindOf(from.id) === 'splitter' && doc().links.filter(l => l[from.side === 'out' ? 'from' : 'to'] === from.id).length > 1) return say(FULL);
-  const short = from.side === 'in' && lacking(from); openPicker(cx, cy, { item: from.item, side: from.side === 'out' ? 'in' : 'out' }, r => r === AUTO ? feed(from) : add(r, wx, wy, from), [short > 0 && { value: AUTO, icon: from.item, label: `Auto-build this, ${rate(short)}${per()}` }, SPLIT].filter(Boolean));
+  const short = from.side === 'in' && lacking(from); openPicker(cx, cy, { item: from.item, side: from.side === 'out' ? 'in' : 'out' }, (r, planet) => r === AUTO ? feed(from) : add(r, wx, wy, from, planet), [short > 0 && { value: AUTO, icon: from.item, label: `Auto-build this, ${rate(short)}${per()}` }, SPLIT].filter(Boolean));
 }
 
 /* ---- auto-build and tidy ---- */
@@ -219,18 +223,19 @@ const lacking = ({ id, key }) => { const c = views.get(id).p.ins.find(q => q.key
 const hits = (a, b) => a.x < b.x + b.w + 20 && b.x < a.x + a.w + 20 && a.y < b.y + b.h + 20 && b.y < a.y + a.h + 20;
 const frames = list => list.map(v => ({ x: v.x, y: v.y, w: v.s.w, h: v.s.h }));
 /* Put a finished auto-build on the canvas as one undo step, clear of what is there. */
-function settleIn(r, dx, dy) {
-  const old = frames([...views.values()]), mine = r.rows.map(({ n }) => ({ n, ...size(ports(D(), n, doc().settings)) })); for (const m of mine) { m.x = m.n.x + dx; m.y = m.n.y + dy; }
+function settleIn(r, dx, dy, s = doc().settings, first = '') {
+  const old = frames([...views.values()]), mine = r.rows.map(({ n }) => ({ n, ...size(ports(D(), n, s)) })); for (const m of mine) { m.x = m.n.x + dx; m.y = m.n.y + dy; }
   const x0 = Math.min(...mine.map(m => m.x)), y0 = Math.min(...mine.map(m => m.y)), whole = { x: x0, y: y0, w: Math.max(...mine.map(m => m.x + m.w)) - x0, h: Math.max(...mine.map(m => m.y + m.h)) - y0 }; let down = 0; while (old.some(o => hits({ ...whole, y: whole.y + down }, o))) down += GRID * 4;
-  for (const m of mine) { m.n.x = snap(m.x); m.n.y = snap(m.y + down); } change(d => { d.nodes = structuredClone(r.nodes); d.links = structuredClone(r.links); }); seal(); pick(r.added); fit(r.added); stage.focus({ preventScroll: true });
-  const loops = r.limited > 1 ? `${r.limited} of ${r.rows.length} machines have their own limit, because loops or by-products leave more than one way to run this.` : '', apart = r.apart.length ? `${r.apart.join(' and ')} is both made here and brought in, so link it yourself.` : ''; say([r.off ? 'Some counts differ from the plan. Check the red cells.' : '', apart, loops].filter(Boolean).join(' '));
+  for (const m of mine) { m.n.x = snap(m.x); m.n.y = snap(m.y + down); } change(d => { d.nodes = structuredClone(r.nodes); d.links = structuredClone(r.links); d.settings.planet = s.planet; }); seal(); pick(r.added); fit(r.added); stage.focus({ preventScroll: true });
+  const loops = r.limited > 1 ? `${r.limited} of ${r.rows.length} machines have their own limit, because loops or by-products leave more than one way to run this.` : '', apart = r.apart.length ? `${r.apart.join(' and ')} is both made here and brought in, so link it yourself.` : ''; say([first && moved(first, s.was), r.off ? 'Some counts differ from the plan. Check the red cells.' : '', apart, loops].filter(Boolean).join(' '));
 }
-/* Returns what is wrong, or nothing. */
-export function autoBuild(ask) { const r = autobuild(D(), doc(), { ...ask, at: level() }); if (r.error) return r.error; const old = frames([...views.values()]); settleIn(r, old.length ? Math.min(...old.map(o => o.x)) : 0, old.length ? Math.max(...old.map(o => o.y + o.h)) + 60 : 0); }
+/* Returns what is wrong, or nothing. ask.planet moves the factory there, in the same undo step. */
+export function autoBuild({ planet = doc().settings.planet, ...ask }) { const s = { ...doc().settings, planet }, go = planet !== doc().settings.planet, was = placeName(), r = autobuild(D(), { ...doc(), settings: s }, { ...ask, at: level() }); if (r.error) return r.error; const old = frames([...views.values()]); settleIn(r, old.length ? Math.min(...old.map(o => o.x)) : 0, old.length ? Math.max(...old.map(o => o.y + o.h)) + 60 : 0, { ...s, was }, go ? itemName(ask.item) : ''); }
 /* Build whatever a red input is short of, to its left, and link it. */
 export function feed(from) {
   const amount = lacking(from), given = supplied().filter(i => i !== from.item); if (!(amount > 0)) return say('This input has no size yet. Set a limit first, so there is an amount to build for.');
-  const r = autobuild(D(), doc(), { item: from.item, rate: amount, given, last: app.last, at: level(), join: ends(from) }); if (r.error) return say(r.error);
+  const s = doc().settings, ask = { item: from.item, rate: amount, given, last: app.last }, r = autobuild(D(), doc(), { ...ask, at: level(), join: ends(from) });
+  if (r.error) { const fed = ends(from).map(e => doc().nodes.find(n => n.id === e.id)).filter(n => !isSplitter(n)), to = elsewhere(D(), s, ask, planet => fed.every(n => nodeConfig(D(), n, { ...s, planet }))); return say(r.error, to && [`Switch to ${placeName(to)}`, () => { setPlanet(to); feed(from); }]); }
   const v = views.get(from.id), right = Math.max(...r.rows.map(({ n }) => n.x + size(ports(D(), n, doc().settings)).w)), tall = Math.max(...r.rows.map(({ n }) => n.y)); settleIn(r, v.x - 150 - right, v.y - tall / 2); fit([...r.added, from.id]);
 }
 /* Lay out the selection, or everything on this level, around where it already is. */
@@ -296,41 +301,45 @@ function target(from, cx, cy) {
   const fit = takes(v, id, from), c = (p && p.side === side && fit.find(q => q.key === p.key)) || fit[0]; if (!c) return { blocked: v.kind === 'splitter' && id !== from.id ? FULL : !from.item ? 'Drop it on one of the icons, so the splitter knows what it carries.' : '' };
   return id !== from.id || (p && p.side === side) ? { id, side, key: c.key, item: from.item || c.item } : { blocked: '' };
 }
+/* Nothing is captured until something really moves. Captured at once, a click and a double click would go to the stage and not to what is under the pointer. */
 stage.addEventListener('pointerdown', e => {
   boxed = false; if (act || e.button > 2 || e.target.closest(e.button === 2 ? '#empty, #crumbs' : '.strip, #empty, #crumbs')) return; const start = { cx: e.clientX, cy: e.clientY, id: e.pointerId, moved: false }, from = e.button === 0 && portOf(e.target), node = e.target.closest('.node'), wire = e.target.closest('[data-link]');
   if (e.target.closest('.writing')) return;
   if (e.target.closest('.grip') && e.button === 0) { const id = node.dataset.id; pick([id]); act = { ...start, kind: 'size', node: id, was: { ...views.get(id).s } }; }
   else if (from) act = { ...start, kind: 'link', from };
   else if (node && e.button === 0) { const id = node.dataset.id; if (e.shiftKey) { const s = new Set(picked); s.has(id) ? s.delete(id) : s.add(id); pick([...s]); } else if (!picked.has(id)) pick([id]); node.focus({ preventScroll: true }); act = { ...start, kind: 'move', node: id, shift: e.shiftKey, ids: [...picked], at: new Map([...picked].map(i => [i, [views.get(i).x, views.get(i).y]])) }; }
-  else if (wire && e.button === 0) { /* no capture until a label really moves, so that a double click still lands on it */
+  else if (wire && e.button === 0) {
     const key = wire.dataset.link, w = wires.get(key), k = wire.dataset.k === undefined ? null : +wire.dataset.k; pick([], key, w.bends.length ? k : null); stage.focus({ preventScroll: true }); if (k !== null) act = { ...start, kind: 'bend', key, k, from: w.tags[k].at }; return e.preventDefault(); }
   else { const v = seeView(); act = e.button === 2 || (e.shiftKey && e.button === 0) ? { ...start, kind: 'box', had: e.shiftKey ? [...picked] : [] } : { ...start, kind: 'pan', x: v.x, y: v.y }; if (!e.target.matches('.limit')) stage.focus({ preventScroll: true }); }
-  e.preventDefault(); stage.setPointerCapture(e.pointerId);
+  e.preventDefault();
 });
-stage.addEventListener('pointermove', e => {
-  mouse = [e.clientX, e.clientY]; if (!act || e.pointerId !== act.id) return; const dx = e.clientX - act.cx, dy = e.clientY - act.cy, k = seeView().k; if (!act.moved && Math.hypot(dx, dy) < 4) return;
-  if (!act.moved) { act.moved = true; stage.classList.add(act.kind); if (act.kind === 'move') { const has = i => act.at.has(i); act.along = whole(has).map(w => [w, w.bends]); act.carried = inside(has).filter(w => !w.bends.length); const slid = new Set(inside(has)), part = [...wires.values()].filter(w => (has(w.w.from) || has(w.w.to)) && !slid.has(w)); act.free = part.filter(unbent); act.wires = part.filter(w => !unbent(w)); } if (act.kind === 'bend') stage.setPointerCapture(e.pointerId); if (act.kind === 'link') for (const [id, v] of views) for (const c of takes(v, id, act.from)) v.tags[(act.from.side === 'out' ? 'in' : 'out') + c.key][0].classList.add('fits'); }
+/* On the window, because until the capture the pointer may leave the stage. */
+addEventListener('pointermove', e => {
+  if (stage.contains(e.target)) mouse = [e.clientX, e.clientY]; if (!act || e.pointerId !== act.id) return; const dx = e.clientX - act.cx, dy = e.clientY - act.cy, k = seeView().k; if (!act.moved && Math.hypot(dx, dy) < 4) return;
+  if (!act.moved) { act.moved = true; stage.setPointerCapture(e.pointerId); stage.classList.add(act.kind); if (act.kind === 'move') { const has = i => act.at.has(i); act.along = whole(has).map(w => [w, w.bends]); act.carried = inside(has).filter(w => !w.bends.length); const slid = new Set(inside(has)), part = [...wires.values()].filter(w => (has(w.w.from) || has(w.w.to)) && !slid.has(w)); act.free = part.filter(unbent); act.wires = part.filter(w => !unbent(w)); } if (act.kind === 'link') for (const [id, v] of views) for (const c of takes(v, id, act.from)) v.tags[(act.from.side === 'out' ? 'in' : 'out') + c.key][0].classList.add('fits'); }
   if (act.kind === 'pan') moveView({ x: act.x + dx, y: act.y + dy });
   else if (act.kind === 'move') { for (const [i, [x, y]] of act.at) { const v = views.get(i); v.x = snap(x + dx / k); v.y = snap(y + dy / k); place(v); } const X = snap(dx / k), Y = snap(dy / k); act.along.forEach(([w, was]) => { w.bends = by(was, X, Y); shift(w, X, Y); }); act.carried.forEach(w => shift(w, X, Y)); act.wires.forEach(route); if (act.free.length) routeUnbent(act.free); }
   else if (act.kind === 'bend') { const w = wires.get(act.key), p = [Math.round(act.from[0]) + snap(dx / k), Math.round(act.from[1]) + snap(dy / k)]; w.bends = w.bends.length ? w.bends.map((q, j) => j === act.k ? p : q) : [p]; route(w); }
   else if (act.kind === 'size') { const v = views.get(act.node); v.s = { w: Math.max(60, snap(act.was.w + dx / k)), h: Math.max(30, snap(act.was.h + dy / k)) }; v.el.style.width = v.s.w + 'px'; v.el.style.height = v.s.h + 'px'; }
   else if (act.kind === 'link') { const v = views.get(act.from.id), p = portAt(v, act.from.side, act.from.key), [x, y] = toWorld(e.clientX, e.clientY); draft.setAttribute('d', (act.from.side === 'out' ? trace(app.lines, p, [x, y]) : trace(app.lines, [x, y], p)).d); }
   else { const b = stage.getBoundingClientRect(); band.hidden = false; band.style.cssText = `left:${Math.min(act.cx, e.clientX) - b.left}px;top:${Math.min(act.cy, e.clientY) - b.top}px;width:${Math.abs(dx)}px;height:${Math.abs(dy)}px`;
-    const [x1, y1] = toWorld(Math.min(act.cx, e.clientX), Math.min(act.cy, e.clientY)), [x2, y2] = toWorld(Math.max(act.cx, e.clientX), Math.max(act.cy, e.clientY)); const hit = [...views].filter(([, v]) => v.x < x2 && v.x + v.s.w > x1 && v.y < y2 && v.y + v.s.h > y1).map(([i]) => i); picked.clear(); [...act.had, ...hit].forEach(i => picked.add(i)); picturedLink = null; showPicked(); }
+    const [x1, y1] = toWorld(Math.min(act.cx, e.clientX), Math.min(act.cy, e.clientY)), [x2, y2] = toWorld(Math.max(act.cx, e.clientX), Math.max(act.cy, e.clientY)); const hit = [...views].filter(([, v]) => v.area ? v.x >= x1 && v.y >= y1 && v.x + v.s.w <= x2 && v.y + v.s.h <= y2 : v.x < x2 && v.x + v.s.w > x1 && v.y < y2 && v.y + v.s.h > y1).map(([i]) => i); picked.clear(); [...act.had, ...hit].forEach(i => picked.add(i)); picturedLink = null; showPicked(); }
 });
+/* The smallest area around a point. Its inside lets the pointer through, so a plain click there selects it, unless that click clears a selection. */
+const areaAt = (x, y) => [...views].filter(([, v]) => v.area && x > v.x && x < v.x + v.s.w && y > v.y && y < v.y + v.s.h).sort((a, b) => a[1].s.w * a[1].s.h - b[1].s.w * b[1].s.h)[0]?.[0];
 function finish(e) {
   if (!act || e.pointerId !== act.id) return; const a = act; act = null; stage.classList.remove('pan', 'move', 'link', 'box', 'size', 'bend'); band.hidden = true; draft.setAttribute('d', ''); document.querySelectorAll('.fits').forEach(b => b.classList.remove('fits'));
   if (a.along) { a.along.forEach(([w]) => { shift(w, 0, 0); w.shape = ''; }); a.carried.forEach(w => { shift(w, 0, 0); w.shape = ''; }); routed = ''; } if (e.type === 'pointercancel') return draw();
   if (a.kind === 'move') { if (a.moved) { change(d => { movable(d).forEach(n => { if (a.at.has(n.id)) { const v = views.get(n.id); n.x = v.x; n.y = v.y; } }); slide(d, a.along.map(q => q[0])); }); seal(); routeUnbent(); } else if (!a.shift && a.ids.length > 1) pick([a.node]); }
   else if (a.kind === 'bend') { if (a.moved) { const w = wires.get(a.key); setPath(w, w.bends); seal(); pick([], a.key, a.k); } }
   else if (a.kind === 'size') { if (a.moved) { const v = views.get(a.node); change(d => { const n = d.notes.find(t => t.id === a.node); n.w = v.s.w; n.h = v.s.h; }); seal(); } }
-  else if (a.kind === 'pan') { if (!a.moved && (picked.size || picturedLink)) pick([]); } else if (a.kind === 'box') { boxed = a.moved && e.button === 2; told(); }
+  else if (a.kind === 'pan') { if (!a.moved) { const id = picked.size || picturedLink ? null : areaAt(...toWorld(e.clientX, e.clientY)); if (id) { pick([id]); focusNode(id); } else if (picked.size || picturedLink) pick([]); } } else if (a.kind === 'box') { boxed = a.moved && e.button === 2; told(); }
   else if (!a.moved) { /* a click on an icon: offer what fits, already placed beside this node */ const v = views.get(a.from.id), out = a.from.side === 'out', [px, py] = portAt(v, a.from.side, a.from.key); addFrom({ ...a.from, tidy: true }, e.clientX + 14, e.clientY - 20, px + (out ? 110 : -110), py); }
   else { const t = target(a.from, e.clientX, e.clientY); if (t && t.id) connect(a.from, t); else if (t) { if (t.blocked) say(t.blocked); } else addFrom(a.from, e.clientX, e.clientY, ...toWorld(e.clientX, e.clientY)); }
 }
 /* The right button draws a box, so its menu stays away, except on text that was clicked and not dragged from. */
 addEventListener('contextmenu', e => { if (boxed || (stage.contains(e.target) && !e.target.closest('.limit, .writing textarea'))) e.preventDefault(); boxed = false; });
-stage.addEventListener('pointerup', finish); stage.addEventListener('pointercancel', finish);
+addEventListener('pointerup', finish); addEventListener('pointercancel', finish);
 stage.addEventListener('dblclick', e => { if (e.target.closest('.tag')) return; const wire = e.target.closest('[data-link]'); if (wire) { pick([], wire.dataset.link); return addBend(toWorld(e.clientX, e.clientY)); } const box = e.target.closest('.node.outpost'); const note = e.target.closest('.node.note'); if (note) writeNote(note.dataset.id); else if (box && !e.target.closest('.port')) enter(box.dataset.id); else if (!e.target.closest('.node, #empty button, #empty a, #crumbs')) addAt(e.clientX, e.clientY); });
 stage.addEventListener('wheel', e => { if (e.target.closest('#empty')) return; e.preventDefault(); if (pickerOpen()) closePicker(false); zoom(wheelBy(e), e.clientX, e.clientY); }, { passive: false });
 stage.addEventListener('pointerleave', () => { if (!act) mouse = null; });

@@ -2,7 +2,9 @@
 
 /* Charlie's note, on the start panel and under About in the "?" sheet. */
 export const NOTE = 'Hi, this is a fan project I made for the many who love the complicated world of Factorio. It’s still growing, so if something breaks or you want something added, open an issue on GitHub.';
+/* The first link is the main one. It also has a small permanent place beside the tabs. */
 export const LINKS = [['charlieramus.com', 'https://charlieramus.com'], ['Code on GitHub', 'https://github.com/charlieramus/factorio-modeler']];
+export const MORE = 'See more of my work at';
 export const WUBE = 'Factorio item and machine art © Wube Software Ltd. Unofficial fan project, not affiliated with or endorsed by Wube.';
 
 /* The menu bar, by button. now: { undo, redo, any, machines, dark, sa }, for what there is at the moment.
@@ -24,7 +26,7 @@ export const TIPS = {
   file: () => ['File', 'share, save, open or clear a factory, or save a picture of it'],
   options: now => ['Settings', now.sa ? 'choose the belts, links, planet, quality and research' : 'choose the belts, links and research'],
   theme: now => now.dark ? ['Light', 'switch to the light theme'] : ['Dark', 'switch to the dark theme'],
-  help: () => ['Help', 'see every shortcut, and who made this', '?'],
+  help: () => ['Shortcuts', 'see every key, and who made this', '?'],
 };
 export const off = (id, now) => typeof TIPS[id](now) === 'string';
 export const sentence = (id, now) => { const t = TIPS[id](now); return typeof t === 'string' ? t : `${t[0]}: ${t[1]}.${t[2] ? ` (${t[2]})` : ''}`; };

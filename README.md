@@ -36,7 +36,7 @@ Draw a factory on a canvas and see how many machines each step needs, what flows
 
 ## Using the canvas
 
-- **Double-click** empty space (or press N) to add a recipe. It shows only what the planet in Settings allows.
+- **Double-click** empty space (or press N) to add a recipe. In Space Age it shows what the current planet can make, and if nothing matches, what other planets can. The planet is at the top right.
 - **Drag an icon** to another machine to link them, or to empty space to pick from the recipes that fit. Clicking an icon does the same.
 - **Type a limit** in the strip under a machine: how many of them, such as `2` or `1/2`. Everything linked is sized from it. For things gathered by hand it is a rate.
 - **Or type the rate you want**: press M, or click the × in the strip, to count in items instead of machines.
@@ -49,7 +49,7 @@ Draw a factory on a canvas and see how many machines each step needs, what flows
 - **Modules, beacons and quality** are set per machine, slot by slot, in its panel, which compares the result with nothing fitted. Shift+C copies a loadout, Shift+V pastes it onto the selection, and Apply to gives it to every machine that can take it.
 - **Stats** (I) is a sidebar for everything, one outpost or the selection: power, what is made and left over, what comes in, raw inputs, machines and what they cost in parts or raw items, and modules and beacons. Click a row to see which machines are behind it. Customize hides and reorders the sections.
 - **File** copies a share link, saves a file or a picture, and opens files. A link holds the whole factory, so nothing is uploaded. Links and files always open in a new tab.
-- **Point at** anything in the menu bar to read what it does. Press **?** for every shortcut, and for who made this.
+- **Point at** anything in the menu bar to read what it does. **Shortcuts** in the menu bar, or **?**, lists every key and says who made this.
 - **Drag** pans, **scroll** zooms, **right-drag** or **Shift-drag** selects several. Ctrl+C, X, V, D, A, Z and Y do what you expect; F fits everything on screen; arrow keys move the selection.
 
 ## Looking at a blueprint
