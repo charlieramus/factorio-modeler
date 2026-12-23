@@ -104,24 +104,31 @@ function configure(D, o, r) {
   cfg.net = net; cfg.ins = inn.concat(cfg.fuel ? [[cfg.fuel, cfg.fuelPer]] : []); return cfg;
 }
 
-function solve(D, o) {
-  const P = D.planets[o.planet], targets = o.targets.filter(t => D.items[t.id] && t.rate > 0);
-  if (!targets.length) return { rows: [], items: {}, imports: {}, surplus: {}, power: 0, fuel: 0 };
-  const wantBarrel = targets.some(t => /-barrel$/.test(t.id));
-  let cfgs = [];
+/* The recipes that can run under these options, each in its chosen machine. */
+function usable(D, o, barrels = false) {
+  const P = D.planets[o.planet], out = [];
   for (const r of D.recipes) {
     if (o.avoid[r.id] || !meets(r.sc, P.props)) continue;
     if ((r.k === 'mine' || r.k === 'gather') && !P.src.includes(r.id)) continue;
     if (r.k === 'recycle' && !o.recycle) continue;
-    if (r.k === 'barrel' && !wantBarrel) continue;
-    const c = configure(D, o, r); if (!c) continue;
-    if (r.o.length === 1 && o.inputs[r.o[0][0]]) continue;
-    cfgs.push(c);
+    if (r.k === 'barrel' && !barrels) continue;
+    const c = configure(D, o, r); if (c) out.push(c);
   }
-  /* What can be made here from local resources? Loops that only need a starter (kovarex, eggs, seeds) count as makeable. */
-  const have = new Set(Object.keys(o.inputs).filter(i => o.inputs[i])); const imp = new Set();
-  if (D.items['yumako-seed'] && o.planet === 'gleba') { have.add('yumako-seed'); have.add('jellynut-seed'); have.add('pentapod-egg'); }
-  const close = () => { for (let ch = true; ch;) { ch = false; for (const c of cfgs) { if (!c.r.i.every(([i, a]) => have.has(i) || c.net[i] > 0)) continue; for (const [i, a] of c.outs) if (a > 0 && !have.has(i)) { have.add(i); ch = true; } } } };
+  return out;
+}
+/* Things that are there to begin with, because what makes them needs a first one. */
+const starters = (D, planet) => D.items['yumako-seed'] && planet === 'gleba' ? ['yumako-seed', 'jellynut-seed', 'pentapod-egg'] : [];
+/* Adds to `have` all that these recipes can make from it, with what their machines burn counted only if `fuel`. Loops that only need a starter (kovarex, eggs, seeds) count as makeable. */
+function reach(cfgs, have, fuel = false) { for (let ch = true; ch;) { ch = false; for (const c of cfgs) { if (!(fuel ? c.ins : c.r.i).every(([i]) => have.has(i) || c.net[i] > 0)) continue; for (const [i, a] of c.outs) if (a > 0 && !have.has(i)) { have.add(i); ch = true; } } } return have; }
+
+/* o.inputs: what is given, as item -> true, or a number for what one of it costs the plan. */
+function solve(D, o) {
+  const P = D.planets[o.planet], targets = o.targets.filter(t => D.items[t.id] && t.rate > 0);
+  if (!targets.length) return { rows: [], items: {}, imports: {}, surplus: {}, power: 0, fuel: 0 };
+  const wantBarrel = targets.some(t => /-barrel$/.test(t.id));
+  let cfgs = usable(D, o, wantBarrel).filter(c => !(c.r.o.length === 1 && o.inputs[c.r.o[0][0]]));
+  /* What can be made here from local resources? */
+  const have = new Set([...Object.keys(o.inputs).filter(i => o.inputs[i]), ...starters(D, o.planet)]), imp = new Set(), close = () => reach(cfgs, have);
   close();
   /* Never import something just to shred it: recycling only applies to things made or mined here. */
   cfgs = cfgs.filter(c => !(c.r.k === 'recycle' || c.r.id === 'scrap-recycling') || c.r.i.every(([i]) => have.has(i)));
@@ -137,7 +144,8 @@ function solve(D, o) {
 
   const attempt = wide => {
     const rowsI = [...needed], idx = {}; rowsI.forEach((i, k) => idx[i] = k);
-    const use = cfgs.filter(c => c.outs.some(([i]) => needed.has(i) && c.net[i] > 0) && c.r.i.every(([i]) => have.has(i)));
+    /* A recipe that only makes what is given has had none of its ingredients counted, so it must not run. */
+    const use = cfgs.filter(c => c.outs.some(([i]) => needed.has(i) && c.net[i] > 0) && c.r.i.every(([i]) => have.has(i)) && c.ins.every(([i]) => needed.has(i)));
     const cols = [], costs = [], tag = [];
     for (const c of use) { const col = []; for (const i in c.net) if (idx[i] !== undefined && Math.abs(c.net[i]) > 1e-12) col.push([idx[i], c.net[i]]);
       let cost = 1e-5; if (c.perMachine) cost += 0.02 / c.perMachine;
@@ -145,7 +153,7 @@ function solve(D, o) {
       if (c.r.k === 'mine') cost += c.r.c[0] === 'pump' ? 0.02 : c.r.c[0] === 'mine:basic-fluid' ? 1 : 1 * c.outs[0][1] / (1 + c.prod) ;
       cols.push(col); costs.push(cost); tag.push(c); }
     for (const i of rowsI) { const given = o.inputs[i];
-      if (given || imp.has(i) || (wide && !D.items[i].f)) { cols.push([[idx[i], 1]]); costs.push(given ? 1e-4 : imp.has(i) ? 100 : 1e4); tag.push(i); } }
+      if (given || imp.has(i) || (wide && !D.items[i].f)) { cols.push([[idx[i], 1]]); costs.push(given ? given === true ? 1e-4 : given : imp.has(i) ? 100 : 1e4); tag.push(i); } }
     const b = new Float64Array(rowsI.length); let mx = 0; targets.forEach(t => { b[idx[t.id]] += t.rate; }); b.forEach(v => mx = Math.max(mx, v));
     /* Work in per-column scaled units so huge fluid recipes and tiny probabilities stay well conditioned. */
     const sc = cols.map(c => c.reduce((s, e) => Math.max(s, Math.abs(e[1])), 0) || 1);
@@ -171,4 +179,4 @@ function solve(D, o) {
   rows.sort((a, b) => a.depth - b.depth || b.machines - a.machines);
   return { rows, items, imports, surplus, power, fuel, wide, targets: tg };
 }
-export { lockedFor, solve, configure, defaults, moduleEffect, machinesFor };
+export { lockedFor, solve, usable, reach, starters, configure, defaults, moduleEffect, machinesFor };

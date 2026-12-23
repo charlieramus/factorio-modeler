@@ -24,6 +24,8 @@ r = run('sa', 'scrap', 1, { planet: 'fulgora' }); near('scrap', r.items.scrap.ma
 near('legendary prod3', S.moduleEffect(FDATA.sa, 'productivity-module-3', 5).productivity, 0.25); near('uncommon prod1', S.moduleEffect(FDATA.sa, 'productivity-module', 1).productivity, 0.05);
 r = run('sa', 'agricultural-science-pack', 1, { planet: 'gleba', off: S.lockedFor('gleba') }); near('agri makes itself on gleba', m(r, 'agricultural-science-pack') > 0 ? 1 : 0, 1);
 for (const planet of ['nauvis', 'vulcanus', 'fulgora', 'gleba', 'aquilo', 'space-platform']) { const r = run('sa', 'electromagnetic-science-pack', 1, { planet, recycle: true, off: {} }); near('no imports to shred ' + planet, r.rows.filter(w => (w.kind === 'recycle' || w.id === 'scrap-recycling') && w.ins.some(([i]) => r.imports[i])).length, 0); }
+/* Uranium-238 is given at a price, and is also what is left of enriching. No recipe may run on ingredients that nobody counted. */
+for (const [item, given] of [['captive-biter-spawner', 'uranium-238'], ['fusion-generator', 'quantum-processor'], ['carbon-fiber', 'yumako-mash']]) { const r = run('sa', item, 1, { planet: 'aquilo', off: {}, inputs: { [given]: 100 } }), made = new Set([...r.rows.flatMap(w => w.outs.map(o => o[0])), ...Object.keys(r.imports)]); near('all of it is accounted for: ' + item, r.error ? 1 : r.rows.flatMap(w => w.ins).filter(([i]) => !made.has(i)).length, 0); }
 const only = process.argv[2]; // optional: mode/planet, so sweeps can run side by side
 for (const mode of ['base', 'sa']) for (const planet in FDATA[mode].planets) {
   if (only && only !== mode + '/' + planet) continue;

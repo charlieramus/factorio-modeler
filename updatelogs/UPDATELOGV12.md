@@ -42,7 +42,34 @@ which planet makes what with the wiki or player guides, and note differences.
 
 ## Stage 1 Report
 
-_Pending._
+**Done.** `npm test` (39 runs) and `npm run build` pass.
+
+**What there is now.** `spread(D, settings, { item, rate, home, given, at, last })` in `src/spread.js`, with no page code. It gives a part for each planet (the planner's own result, what is sent, what comes in), or an error that names an item. `at` holds what the user moved, `given` what is supplied. It decides only *where*; `solve()` decides *how*, once per planet.
+
+**How it decides**
+- What a planet can make from its own ground it makes itself. Any other solid thing is flown in finished, not as ore.
+- The smallest set of planets that can do it is used, then the one that ships the least. An item is made where the least has to be brought in, home first.
+- Fluids never travel. Things flown in are never put in a recycler.
+- The product follows the same rule as its parts. Holmium plates are made on Fulgora alone; before, Auto-build made them on Nauvis from flown ore.
+
+**Every item, from a Nauvis home.** 303 plans, 24 of them over several planets, nothing left coming from nowhere. The 6 without a plan are the known ones (wires, two remotes, fusion plasma), each named. The balance on each planet is worked out again from the bare recipes. Items made on Nauvis alone match the old plan row for row. The slowest item took 0.36 s with the tests running side by side.
+
+**Loops.** Eggs on Nauvis need bioflux from Gleba, and that settles. If a circle does not settle the message names the item. None of the 303 items or the 81 moves tried does that.
+
+**By hand**, for 1 a second, no modules. An electromagnetic plant gives 1.5 processors a craft.
+
+| Product | Made on | Sent there, per second |
+|---|---|---|
+| Quantum processor | Aquilo | 1 / 1.5 = 0.667 each of processing units (Nauvis), tungsten carbide (Vulcanus), superconductors (Fulgora), carbon fibre (Gleba); 1.333 lithium plates are made there from 0.267 holmium plates, and 0.013 more go into the coolant |
+| Railgun | Aquilo | 20 quantum processors made there take 13.333 of each part; 10 more superconductors make 23.333; 10 tungsten plates |
+| Promethium science | Space platform | 10 a craft from 10 eggs, 1 processor and 25 chunks: 1 egg (Nauvis) and 0.1 processors (Aquilo). Aquilo takes a tenth of the first row. Gleba sends 0.033 bioflux for the spawners |
+
+**Against the [wiki](https://wiki.factorio.com/Promethium_science_pack).** It agrees: promethium science only on a platform, from something of every planet; eggs only on Nauvis; [lithium](https://wiki.factorio.com/Lithium) only on Aquilo with holmium plates shipped from Fulgora; carbide on Vulcanus, superconductors on Fulgora, carbon fibre on Gleba. Differences:
+- Players may also make quantum processors on the platform. We make them on Aquilo, because their coolant is made there.
+- Players often bring the chunks to the eggs, because eggs spoil in 30 minutes. We do not plan spoiling.
+- Speed module 3 and artillery come out wholly on Vulcanus. Many would ship the tungsten home. Stage 2 lets the user move them.
+
+**Found on the way.** `solve()` could run a recipe without counting its ingredients when all it made was already supplied, such as uranium-238 left over from enriching. Fixed, with a test that fails without the fix. The solver's rules for what can run are now `usable()` and `reach()`, shared with the new planner.
 
 ---
 
