@@ -2,9 +2,10 @@
 import { D, app, change, doc, itemName, level, saveSoon, seal, setApp } from './store.js';
 import { COLOURS, NAME, deep } from './doc.js';
 import { carried, isSplitter, recipe } from './flow.js';
-import { addBend, countIn, dropBend, duplicate, enter, feed, groupPicked, limitText, nameOf, nodeBox, pathOf, picked, picturedBend, picturedLink, remove, resetPath, results, roundAll, seen, setLimit, setStyle, splitHere, stageBox, ungroupPicked } from './canvas.js';
+import { addBend, countIn, dropBend, duplicate, enter, feed, groupPicked, limitText, nameOf, nodeBox, pathOf, picked, picturedBend, picturedLink, remove, resetPath, results, roundAll, say, seen, setLimit, setStyle, splitHere, stageBox, ungroupPicked } from './canvas.js';
 import { $, fmt, h, parseLimit, per, power, rate, select } from './format.js';
 import { icon } from './icons.js';
+import { keepLoad } from './loadout.js';
 import { STYLES } from './paths.js';
 import { nameFor } from './side.js';
 import { stats } from './stats.js';
@@ -18,13 +19,14 @@ const number = (label, value, max, onset) => h('input', { type: 'number', min: 0
 /* Modules this machine and recipe can really use: the planner's configure() drops any other. */
 const moduleFits = (M, r, m) => { const ok = k => !M.ae || M.ae.includes(k); return m.cat === 'productivity' ? !!r.p && ok('productivity') : Object.keys(m.e).every(k => m.e[k] < 0 || k === 'consumption' || k === 'pollution' || ok(k)); };
 const modules = f => [['', 'None'], ...Object.keys(D().modules).filter(f).sort((a, b) => D().modules[a].cat.localeCompare(D().modules[b].cat) || a.localeCompare(b)).map(i => [i, D().modules[i].n])];
+const droppedText = l => l.map(([id, k]) => `${k} ${(id === 'beacon' ? 'beacon' : D().modules[id].n.toLowerCase()) + (k > 1 ? 's' : '')}`).join(' and ');
 const button = (label, onclick) => h('button', { type: 'button', onclick }, label), actions = () => h('div', { class: 'acts' }, picked.size > 0 && button('Duplicate', duplicate), button('Delete', remove));
 
 function one(n) {
   const R = results.nodes.get(n.id), r = recipe(D(), n.recipe), c = R.cfg, M = c && c.mid && D().machines[c.mid], shown = [h('h2', {}, r.n)];
   if (!c) return [...shown, h('p', { class: 'warn' }, 'No machine can make this with the planet in Settings.'), actions()];
-  if (M) { shown.push(field('Machine', select('Machine', c.mid, c.all.map(i => [i, D().machines[i].n]), v => { app.last[app.mode + ' ' + r.c[0]] = v; saveSoon(); edit(n.id, x => { x.machine = v; }); seal(); })));
-    if (M.m && r.k !== 'farm') { shown.push(field(`Modules (${M.m})`, select('Modules', c.mods, modules(i => moduleFits(M, r, D().modules[i])), v => { edit(n.id, x => { x.module = v; }); seal(); })));
+  if (M) { shown.push(field('Machine', select('Machine', c.mid, c.all.map(i => [i, D().machines[i].n]), v => { app.last[app.mode + ' ' + r.c[0]] = v; saveSoon(); let gone = []; edit(n.id, x => { gone = keepLoad(D(), x, doc().settings, y => { y.machine = v; }); }); seal(); if (gone.length) say(`Took out ${droppedText(gone)}, which ${D().machines[v].n.toLowerCase()} cannot take.`); })));
+    if (M.m && r.k !== 'farm') { shown.push(field(`Modules (${M.m})`, select('Modules', (c.load.mods.find(Boolean) || { id: '' }).id, modules(i => moduleFits(M, r, D().modules[i])), v => { edit(n.id, x => { x.module = v; }); seal(); })));
       if (!M.nb) { shown.push(field('Beacons', select('Beacon module', n.beacon, modules(i => ['speed', 'efficiency'].includes(D().modules[i].cat)), v => { edit(n.id, x => { x.beacon = v; if (v && !x.beaconN) x.beaconN = 1; }); seal(); }))); if (n.beacon) shown.push(field('Count', number('Beacons per machine', n.beaconN, 30, v => edit(n.id, x => { x.beaconN = Math.round(v); }, 'beacons ' + n.id)))); } }
     if (M.fuel) shown.push(field('Fuel', select('Fuel', c.fuel, D().fuels.filter(f => f[2].some(x => M.fuel.includes(x))).map(f => [f[0], itemName(f[0])]), v => { edit(n.id, x => { x.fuel = v; }); seal(); }))); }
   const held = R.problem === 'needs-limit' ? 'Nothing here has a limit yet. Type one in the bottom of any connected machine.' : R.problem === 'unsettled' ? 'This loop does not settle. Set a limit in it or remove a link.' : R.why === 'input' ? `Held back by ${itemName(R.short).toLowerCase()}${n.aim && R.cap > 0 ? `: making ${rate(R.outs.find(p => p.item === n.aim).rate)} of ${limitText(n)}${per()}` : ''}.` : R.why === 'demand' ? 'Making only what its links can use.' : n.aim ? 'Making its target.' : 'Running at its limit.';

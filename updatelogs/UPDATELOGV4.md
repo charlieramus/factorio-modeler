@@ -47,7 +47,25 @@ official wiki's formulas and report the working. Old documents must solve identi
 
 ## Stage 1 Report
 
-_Pending._
+**A node now holds a full loadout:** a module per slot, any number of beacon groups with their own count and modules, and a quality for the machine, each module and each beacon. A blank quality follows Settings. `configure()` in `src/solver.js` still does all the maths, for the canvas and auto-build alike. The new `src/loadout.js` only stores, checks and moves loadouts.
+
+**Stored the shortest way.** One module in every slot and one plain kind of beacon keep the fields they always had. `mods`, `beacons` and `quality` appear only when those cannot say it. So an old document is not rewritten, and a factory without a mixed loadout still makes the same share link, character for character. Mixed ones use the new share format 3.
+
+**Three loadouts by hand,** from the wiki's [Module](https://wiki.factorio.com/Module), [Beacon](https://wiki.factorio.com/Beacon) and [Quality](https://wiki.factorio.com/Quality) pages (effects add up, 20% floor, beacon strength is efficiency ÷ √n, each quality level adds 30% to a good effect):
+
+| Loadout | Working | App |
+|---|---|---|
+| Assembling machine 3 with 2 productivity 3, 1 speed 3, 1 efficiency 3 | speed 1.25 × (1 − 0.3 + 0.5); power 375 × (1 + 1.6 + 0.7 − 0.5) + 12.5 | 1.5, +20%, 1,062.5 kW |
+| Rare electric furnace, legendary speed 3 and productivity 3, 5 normal beacons (2 speed 3) and 3 epic (rare speed 2, efficiency 3) | speed 3.2 × (1 + 1.25 − 0.15 + 10 × 0.5 × 0.53025 + 3 × 0.48 × 0.74235); power 180 × (2.5 + 3.71175 + 0.2227) + 6; beacons 5 × 480 + 3 × 240 | 18.6247, +25%, 1,164.2 kW, 3,120 kW |
+| The limits: 2 efficiency 3; 8 productivity 3 in a cryogenic plant; 5 legendary productivity 3 in an electromagnetic plant with 20 research levels | power 150 × 0.2 + 5; speed 2 × 0.2; +375% held at +300% | 35 kW, 0.4, +300% |
+
+The game data rounds 1 ÷ √8 to 0.3535, so the second is within 0.02% of the wiki's exact formula.
+
+**Old documents:** 300 random factories written by the code on `main` (5,762 nodes, 4,023 of them with modules or beacons, 7,414 links) open from links and from files as the same document, with exactly the same numbers for every node, link and sidebar total. Build costs agree within rounding error.
+
+**Changing the machine** keeps what fits and the message line says what was taken out. The app has no way to change a node's recipe, so that path is only covered by a test.
+
+**Verify:** `npm test` passes, 25 runs in 16.2 s, including the new `tests/loadout.test.js` with 4,207 checks. `npm run build` passes. The panel for mixed loadouts is Stage 2.
 
 ---
 

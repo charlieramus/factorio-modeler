@@ -219,9 +219,8 @@ const known = new Map(), named = new WeakMap();
 export function nodeConfig(D, n, s) {
   const r = recipe(D, n.recipe); if (!r) return null;
   if (!named.has(s)) named.set(s, JSON.stringify(s)); if (!known.has(D)) known.set(D, new Map());
-  const seen = known.get(D), key = [n.recipe, n.machine, n.module, n.beacon, n.beaconN, n.fuel, named.get(s)].join('|'); if (seen.has(key)) return seen.get(key);
-  const c = configure(D, { ...defaults(s.mode), ...s, off: {}, targets: [], fuel: n.fuel || 'coal', machine: n.machine ? { [r.id]: n.machine } : {},
-    module: '', fallback: '', rowModule: { [r.id]: n.module || '' }, beacon: n.beacon || '', beaconN: n.beaconN || 0 }, r);
+  const seen = known.get(D), key = [n.recipe, n.machine, n.module, n.beacon, n.beaconN, n.mods || n.beacons || n.quality !== undefined ? JSON.stringify([n.mods, n.beacons, n.quality]) : '', n.fuel, named.get(s)].join('|'); if (seen.has(key)) return seen.get(key);
+  const c = configure(D, { ...defaults(s.mode), ...s, off: {}, targets: [], fuel: n.fuel || 'coal', machine: n.machine ? { [r.id]: n.machine } : {}, fit: n }, r);
   if (seen.size > 5000) seen.clear(); seen.set(key, c); return c;
 }
 
@@ -241,7 +240,7 @@ export function capOf(n, c) {
 }
 
 const NONE = { n: 0, kw: 0 };
-/* graph: { nodes: [{ id, recipe, machine, module, beacon, beaconN, fuel, limit, aim, rate }], links: [{ id, from, to, item }] },
+/* graph: { nodes: [{ id, recipe, machine, module, beacon, beaconN, mods, beacons, quality, fuel, limit, aim, rate }], links: [{ id, from, to, item }] },
    and splitters: { id, kind: 'splitter', inFirst, outFirst, filter } with fromSlot and toSlot on their links. Limits count machines, or crafts per second for recipes that need no machine. */
 export function evaluate(D, graph, s) {
   const split = new Map(graph.nodes.filter(isSplitter).map(n => [n.id, { n, items: carried(n, graph.links) }])), made = graph.nodes.filter(n => !isSplitter(n));
@@ -264,7 +263,7 @@ export function evaluate(D, graph, s) {
     const ins = sum(c.ins).map(([item, rate]) => { const linked = given.has(key(n.id, item)); return { item, rate, linked, missing: linked ? 0 : rate }; });
     const outs = sum(c.outs).map(([item, rate]) => ({ item, rate, linked: taken.has(key(n.id, item)), spare: left(rate - (taken.get(key(n.id, item)) || 0)) }));
     /* Beacons are always on, and every machine is counted with its own. */
-    const many = c.nbeacon ? Math.ceil(u.units - 1e-6) * c.nbeacon : 0, beacons = many ? { n: many, kw: many * c.beaconKw } : NONE;
+    const sets = c.nbeacon ? Math.ceil(u.units - 1e-6) : 0, beacons = sets > 0 ? { n: sets * c.nbeacon, kw: c.load.beacons.reduce((s, g) => s + sets * g.n * g.kw, 0) } : NONE;
     const v = { cfg: c, machines: c.mid ? u.units : 0, crafts, kw: c.kw * (c.mid ? u.units : 0) + beacons.kw, beacons, fuelMW: c.fuelMW * (c.mid ? u.units : 0), fuel: c.fuel || null, ins, outs, why: u.why, short: u.short, problem: u.problem, cap: capOf(n, c) };
     nodes.set(n.id, v); total.kw += v.kw; total.fuelMW += v.fuelMW; if (c.mid) bump(total.machines, c.mid, v.machines);
     ins.forEach(p => bump(total.missing, p.item, p.missing)); outs.forEach(p => bump(total.spare, p.item, p.spare)); }
