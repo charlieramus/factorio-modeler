@@ -1,9 +1,11 @@
 /* The row of factories, the menus, and everything that moves a factory in or out of the app. */
-import { DATA, allTabs, current, deleteTab, doc, duplicateTab, newTab, openTab, renameTab } from './store.js';
+import { DATA, allTabs, building, current, deleteTab, doc, duplicateTab, newTab, openTab, renameTab } from './store.js';
 import { NAME } from './doc.js';
 import { fit, say } from './canvas.js';
 import { fromFile, fromLink, toFile, toLink } from './share.js';
 import { picture } from './picture.js';
+import { buildPicture } from './buildview.js';
+import { seen } from './buildside.js';
 import { $, h } from './format.js';
 import { icon } from './icons.js';
 
@@ -34,9 +36,9 @@ export function showTabs() {
 /* ---- in and out ---- */
 const save = (blob, name) => { const a = h('a', { href: URL.createObjectURL(blob), download: name }); a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 10000); };
 const fileName = ext => (current().name.replace(/[^\p{L}\p{N} _-]/gu, '').trim() || 'factory') + ext;
-const some = () => doc().nodes.length > 0 || (say('There is nothing here yet.'), false);
+const some = () => (building() ? seen().list : doc().nodes).length > 0 || (say('There is nothing here yet.'), false);
 export const saveFile = () => { if (some()) { save(new Blob([toFile(current())], { type: 'application/json' }), fileName('.json')); say('Saved to your downloads.'); } };
-export async function savePicture() { if (!some()) return; const blob = await picture(); if (blob) { save(blob, fileName('.png')); say('Picture saved to your downloads.'); } else say('This browser could not make the picture.'); }
+export async function savePicture() { if (!some()) return; const blob = await (building() ? buildPicture() : picture()); if (blob) { save(blob, fileName('.png')); say('Picture saved to your downloads.'); } else say('This browser could not make the picture.'); }
 export async function shareLink() {
   if (!some()) return; let url; try { url = location.href.split('#')[0] + '#f=' + await toLink(current()); } catch (e) { return say('This browser cannot make a link. Save a file instead.'); }
   const size = url.length.toLocaleString('en-US'), more = location.protocol === 'file:' ? ' It only works on this computer, because this page is a file.' : url.length > 8000 ? ' Some chat apps cut links this long. A file is safer.' : '';

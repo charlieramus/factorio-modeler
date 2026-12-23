@@ -1,10 +1,11 @@
 /* The canvas: draws nodes and links, and turns pointer actions into edits. Nodes are DOM elements, links are SVG. */
-import { D, app, building, change, current, doc, itemName, level, saveSoon, seal, seeView, setLevel } from './store.js';
+import { D, OUT, app, building, change, current, doc, itemName, level, saveSoon, seal, seeView, setLevel } from './store.js';
 import { autobuild, preferred } from './autobuild.js';
 import { CELL, MID, layout, size } from './layout.js';
 import { BENDS, COLOURS, GRID, countBy, deep, drop, freshId, grab, group, newSplitter, ports, roundUp, setBends, slots, snap, survey, things, trail, ungroup } from './doc.js';
 import { configure, lockedFor } from './solver.js';
 import { nearest, roomy, trace } from './paths.js';
+import { fitted, wheelBy, zoomed } from './view.js';
 import { route as wayRound } from './route.js';
 import { evaluate, isSplitter, limitFor, nodeConfig, recipe, settings } from './flow.js';
 import { $, fmt, h, parseLimit, per, power, rate } from './format.js';
@@ -24,16 +25,16 @@ const portAt = (v, side, key) => { const l = side === 'in' ? v.p.ins : v.p.outs,
 
 /* ---- view ---- */
 /* The sidebar lies over the left of the canvas, `inset` wide. A view is measured from its right edge, so opening it covers nothing. */
-let inset = 0; export function setInset(w) { if (w === inset) return; inset = w; document.documentElement.style.setProperty('--inset', w + 'px'); showView(); }
+export let inset = 0; export function setInset(w) { if (w === inset) return; inset = w; document.documentElement.style.setProperty('--inset', w + 'px'); showView(); }
 /* Measured on what holds both canvases, because the one for plans is hidden while a build is open. */
 export const stageBox = () => { const b = work.getBoundingClientRect(); return new DOMRect(b.left + inset, b.top, b.width - inset, b.height); };
 const showView = () => { const v = seeView(); world.style.transform = `translate(${v.x + inset}px,${v.y}px) scale(${v.k})`; stage.style.setProperty('--k', v.k); };
 const moveView = o => { Object.assign(seeView(), o); showView(); saveSoon(); };
 const toWorld = (cx, cy) => { const v = seeView(), b = stageBox(); return [(cx - b.left - v.x) / v.k, (cy - b.top - v.y) / v.k]; };
-export function zoom(by, cx = stageBox().left + stageBox().width / 2, cy = stageBox().top + stageBox().height / 2) { const v = seeView(), b = stageBox(), k = Math.min(2.5, Math.max(0.1, v.k * by)), px = cx - b.left, py = cy - b.top; moveView({ k, x: px - (px - v.x) * k / v.k, y: py - (py - v.y) * k / v.k }); }
+export function zoom(by, cx = stageBox().left + stageBox().width / 2, cy = stageBox().top + stageBox().height / 2) { const b = stageBox(); moveView(zoomed(seeView(), by, cx - b.left, cy - b.top, OUT.plan)); }
 export function fit(ids) {
   const vs = [...views].filter(([id]) => !ids || ids.includes(id)).map(v => v[1]); if (!vs.length) return moveView({ x: 0, y: 0, k: 1 }); let a = 1 / 0, b = 1 / 0, c = -1 / 0, d = -1 / 0; for (const v of vs) { a = Math.min(a, v.x); b = Math.min(b, v.y); c = Math.max(c, v.x + v.s.w); d = Math.max(d, v.y + v.s.h); } if (!ids) for (const w of wires.values()) for (const [x, y] of w.bends) { a = Math.min(a, x); b = Math.min(b, y); c = Math.max(c, x); d = Math.max(d, y); }
-  const wide = stageBox().width, W = wide - (picked.size && wide > 700 ? 316 : 0), H = stage.clientHeight - (picked.size && innerWidth <= 640 ? innerHeight * 0.42 + 8 : 0), m = Math.min(70, W * 0.1), k = Math.min(1.25, Math.max(0.1, Math.min((W - 2 * m) / (c - a), (H - 2 * m) / (d - b)))); moveView({ k, x: (W - (a + c) * k) / 2, y: (H - (b + d) * k) / 2 });
+  const wide = stageBox().width, W = wide - (picked.size && wide > 700 ? 316 : 0), H = stage.clientHeight - (picked.size && innerWidth <= 640 ? innerHeight * 0.42 + 8 : 0), box = [a, b, c, d]; moveView(fitted(box, W, H, OUT.plan));
 }
 function reveal(id) { const v = views.get(id), s = seeView(), wide = stageBox().width; if (!v) return; const l = v.x * s.k + s.x, t = v.y * s.k + s.y, r = l + v.s.w * s.k, b = t + v.s.h * s.k; const dx = l < 20 ? 20 - l : r > wide - 20 ? wide - 20 - r : 0, dy = t < 20 ? 20 - t : b > stage.clientHeight - 20 ? stage.clientHeight - 20 - b : 0; if (dx || dy) moveView({ x: s.x + dx, y: s.y + dy }); }
 
@@ -331,7 +332,7 @@ function finish(e) {
 addEventListener('contextmenu', e => { if (boxed || (stage.contains(e.target) && !e.target.closest('.limit, .writing textarea'))) e.preventDefault(); boxed = false; });
 stage.addEventListener('pointerup', finish); stage.addEventListener('pointercancel', finish);
 stage.addEventListener('dblclick', e => { if (e.target.closest('.tag')) return; const wire = e.target.closest('[data-link]'); if (wire) { pick([], wire.dataset.link); return addBend(toWorld(e.clientX, e.clientY)); } const box = e.target.closest('.node.outpost'); const note = e.target.closest('.node.note'); if (note) writeNote(note.dataset.id); else if (box && !e.target.closest('.port')) enter(box.dataset.id); else if (!e.target.closest('.node, #empty button, #empty a, #crumbs')) addAt(e.clientX, e.clientY); });
-stage.addEventListener('wheel', e => { if (e.target.closest('#empty')) return; e.preventDefault(); if (pickerOpen()) closePicker(false); zoom(Math.exp(-Math.max(-120, Math.min(120, e.deltaY * (e.deltaMode ? 30 : 1))) * 0.0016), e.clientX, e.clientY); }, { passive: false });
+stage.addEventListener('wheel', e => { if (e.target.closest('#empty')) return; e.preventDefault(); if (pickerOpen()) closePicker(false); zoom(wheelBy(e), e.clientX, e.clientY); }, { passive: false });
 stage.addEventListener('pointerleave', () => { if (!act) mouse = null; });
 stage.addEventListener('click', e => { if (e.detail === 0) { const p = portOf(e.target); if (p) { const b = e.target.closest('.port').getBoundingClientRect(), [px, py] = portAt(views.get(p.id), p.side, p.key); addFrom({ ...p, tidy: true }, b.right, b.top, px + (p.side === 'out' ? 110 : -110), py); } } });   // keyboard press on an icon
 stage.addEventListener('focusin', e => { const n = e.target.closest('.node'); if (n && !act && e.target.matches(':focus-visible')) { if (!picked.has(n.dataset.id)) pick([n.dataset.id]); reveal(n.dataset.id); } });

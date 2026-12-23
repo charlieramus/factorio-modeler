@@ -22,7 +22,7 @@ const two = see(L, doc([{ name: 'beacon', position: at(1.5, 1.5), items: [{ id: 
 
 /* Boxes: turned buildings, and rails, which do not follow the grid. */
 same('boxes', see(L, doc([{ name: 'steam-engine', position: at(2.5, 1.5), direction: 4 }, { name: 'splitter', position: at(1, 0.5) }, { name: 'splitter', position: at(0.5, 1), direction: 12 }])).list.map(v => v.box), [[0, 0, 5, 3], [0, 0, 2, 1], [0, 0, 1, 2]]);
-const [r] = see(L, doc([{ name: 'straight-rail', position: at(1, 1), direction: 2 }])).list; ok('slanted rail', r.box[2] - r.box[0] > 2.8, r.box); same('bounds', bounds(see(L, doc([{ name: 'lab', position: at(1.5, 1.5) }, { name: 'pipe', position: at(-3.5, 9.5) }])).list), [-4, 0, 3, 10]);
+const [r] = see(L, doc([{ name: 'straight-rail', position: at(1, 1), direction: 2 }])).list; same('slanted rail', r.box, [0, 0, 2, 2]); same('1.1 curve', see(L, doc([{ name: 'curved-rail', position: at(4, 4) }], V11)).list[0].box, [2, 1, 5, 8]); same('bounds', bounds(see(L, doc([{ name: 'lab', position: at(1.5, 1.5) }, { name: 'pipe', position: at(-3.5, 9.5) }])).list), [-4, 0, 3, 10]);
 same('tally', tally(see(L, doc([{ name: 'pipe', position: at(0, 0) }, { name: 'lab', position: at(0, 0) }, { name: 'pipe', position: at(0, 0) }]))), [['pipe', 2], ['lab', 1]]);
 
 /* Which game. */

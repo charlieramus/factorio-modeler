@@ -5,6 +5,8 @@ import { carried, isSplitter, recipe } from './flow.js';
 import { addBend, countIn, dropBend, duplicate, enter, feed, groupPicked, limitText, nameOf, nodeBox, pathOf, picked, picturedBend, picturedLink, remove, resetPath, results, roundAll, seen, setLimit, setStyle, splitHere, stageBox, ungroupPicked } from './canvas.js';
 import { $, field, fmt, h, number, parseLimit, per, power, rate, select } from './format.js';
 import { icon } from './icons.js';
+import { boxOf, picked as chosenBuilding } from './buildview.js';
+import { about } from './buildside.js';
 import { effect, fitting } from './fitting.js';
 import { STYLES } from './paths.js';
 import { nameFor } from './side.js';
@@ -59,16 +61,19 @@ function link(l) {
     h('div', { class: 'acts' }, button('Add waypoint', () => addBend()), bends > 0 && button('Reset path', resetPath)), picturedBend !== null && h('div', { class: 'acts' }, button('Remove this waypoint', () => dropBend())),
     l.from && l.to && h('div', { class: 'acts' }, button('Insert a splitter', () => splitHere())), h('div', { class: 'acts' }, button('Delete link', () => remove(true)))];
 }
+/* At the right of the canvas, or at its left when that would cover the machine, whose box this is. Never over the sidebar. On a phone it is a sheet at the bottom. */
+function seat(b) {
+  const s = stageBox(), left = !!b && innerWidth > 640 && b.right + 50 > s.right - 316 && b.left > s.left + 330; panel.classList.toggle('left', left);
+  panel.style.cssText = innerWidth > 640 ? `top:${s.top + 12}px;max-height:${s.height - 24}px;${left ? `left:${s.left + 12}px` : ''}` : '';
+}
 let held = '';
 export function showPanel() {
-  if (building()) { held = ''; panel.hidden = true; return panel.replaceChildren(); }
+  if (building()) { held = ''; const v = chosenBuilding(); panel.hidden = !v; panel.replaceChildren(...(v ? about(v) : [])); if (v) seat(boxOf(v)); return; }
   const d = doc(), l = picturedLink && seen.wires.get(picturedLink), n = picked.size === 1 && [...d.nodes, ...d.outposts, ...d.notes].find(x => picked.has(x.id)), who = l ? l.key : n ? n.id : picked.size ? 'many' : '';
   /* Redrawing must not steal the caret from a field being typed in, or the place of a list just used. */
   const f = who === held && panel.contains(document.activeElement) ? document.activeElement : null, name = e => e.dataset.k || e.getAttribute('aria-label') || e.textContent, label = f && name(f), text = f && f.tagName === 'INPUT' && f.type !== 'checkbox' ? f.value : null; held = who;
   panel.hidden = !who; if (!who) return panel.replaceChildren(); panel.replaceChildren(...(l ? link(l) : !n ? many() : n.id[0] === 't' ? note(n) : n.id[0] === 'g' ? outpost(n) : isSplitter(n) ? splitter(n) : one(n)).filter(Boolean));
-  /* At the right of the canvas, or at its left when that would cover the machine. Never over the sidebar. On a phone it is a sheet at the bottom. */
-  const b = n && nodeBox(n.id), s = stageBox(), left = !!b && innerWidth > 640 && b.right + 50 > s.right - 316 && b.left > s.left + 330; panel.classList.toggle('left', left);
-  panel.style.cssText = innerWidth > 640 ? `top:${s.top + 12}px;max-height:${s.height - 24}px;${left ? `left:${s.left + 12}px` : ''}` : '';
+  seat(n && nodeBox(n.id));
   if (label) { const e = [...panel.querySelectorAll('button, input, select')].find(x => name(x) === label); if (e) { if (text !== null) e.value = text; e.focus({ preventScroll: true }); } }
 }
 

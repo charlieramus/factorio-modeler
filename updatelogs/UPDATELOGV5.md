@@ -126,7 +126,19 @@ panning the largest, aiming for 60 fps.
 
 ## Stage 3 Report
 
-_Pending._
+**`src/buildview.js` draws a build on one canvas.** Buildings are blocks at their true size, coloured by what they do, in both themes. Belts have an arrow in the colour of their speed, inserters a round hand where they pick up and an arrow where they drop, undergrounds a bar on the side that goes under, and splitters an arrow on each half. A machine shows what it makes, with the machine itself small in the corner and its modules along the bottom.
+
+**Looking around** is the same as on a plan: both use the zoom and fit in the new `src/view.js`. Zoomed out, a build shows only blocks. Pointing at a building names it, and clicking opens a panel with its recipe, quality, modules, direction, position and size. Ticks in the sidebar show pole areas, beacon areas and pipe connections. Save as a picture works for builds, up to 8,000 pixels a side.
+
+**Time per frame**, panning 5,004 buildings at 1440 × 900 in headless Chromium: 16.7 ms at three zooms, which is 60 fps. The drawing itself takes 10.6 ms with everything on screen, 6.6 ms closer and 1.8 ms close up. It leaves little to spare on a much slower computer.
+
+**Opened with /browse:** 17 buildings by hand, a generated layout of 401 and one of 5,004, and a public rail junction of 4,005. Screenshots are in `docs/screenshots/v5/`, outside git because they show the icons. The build without icons and a narrow window work too. There is still no real factory blueprint among the test strings, only rails and small pieces.
+
+**Rails:** where 1.1 rails end was worked out from the public junctions, where every straight piece meets the next. 2.x curved rails, slants and ramps are drawn as plain blocks, because no blueprint we have holds any.
+
+**Not drawn:** pipe connections of mirrored buildings, which V6 stage 3 handles. Pole areas grow with quality by one tile to each side per level. That rule is from memory of the wiki and not checked again.
+
+All 32 test runs and the build pass.
 
 ---
 

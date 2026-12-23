@@ -5,6 +5,7 @@ import { DATA, newTab } from './store.js';
 import { fromString } from './blueprint.js';
 import { MOST, clean, gameOf, see } from './builddoc.js';
 import { say } from './canvas.js';
+import { fitBuild } from './buildview.js';
 import { $, h } from './format.js';
 
 const dialog = $('#blueprint'), MANY = 12, SOME = 4;
@@ -22,7 +23,7 @@ function told(name, seen) {
 /* Gives what is wrong, or nothing once it is open. */
 function start(found) {
   if (found.count > MOST) return 'This blueprint is too large to open.'; const doc = clean({ blueprint: found.blueprint }), seen = see(L, doc);
-  const t = newTab({ kind: 'build', mode: gameOf(DATA, base, seen), name: plain(found.label), doc }); say(told(t.name, seen));
+  const t = newTab({ kind: 'build', mode: gameOf(DATA, base, seen), name: plain(found.label), doc }); fitBuild(); say(told(t.name, seen));
 }
 const shut = () => { if (dialog.open) dialog.close(); };
 function choose(found) {

@@ -3,7 +3,7 @@
    draw and check. Nothing else should read the blueprint itself: it is untrusted. */
 import { object } from './doc.js';
 import { modern, shallow, versionOf } from './blueprint.js';
-import { size } from './tiles.js';
+import { rail, size } from './tiles.js';
 
 export const MOST = 100000;
 const list = v => Array.isArray(v) ? v : [], FAR = 1e6, LONG = 200;
@@ -20,8 +20,8 @@ function wants(items) {
 }
 /* The box a building fills, measured from its middle: whole tiles for what follows the grid, its real shape for rails, and a guess of one tile for what we do not know. */
 const RAIL = /rail(-[ab])?$/;
-export const onGrid = b => !!b && b.d > 0 && !RAIL.test(b.t);
-function box(b, d) { if (!b) return [-0.5, -0.5, 0.5, 0.5]; if (onGrid(b)) { const [w, h] = size(b, d); return [-w / 2, -h / 2, w / 2, h / 2]; } const [x1, y1, x2, y2] = b.b, a = d * Math.PI / 8, c = Math.abs(Math.cos(a)), s = Math.abs(Math.sin(a)), w = Math.max(x2 - x1, 0.6) / 2, h = Math.max(y2 - y1, 0.6) / 2, X = w * c + h * s, Y = w * s + h * c; return [-X, -Y, X, Y]; }
+const onGrid = b => !!b && b.d > 0 && !RAIL.test(b.t);
+function box(b, d, name) { if (!b) return [-0.5, -0.5, 0.5, 0.5]; const way = RAIL.test(b.t) && rail(name, d); if (way) { const [[p, q], , [r, s]] = way; return [Math.min(p, r, -0.7), Math.min(q, s, -0.7), Math.max(p, r, 0.7), Math.max(q, s, 0.7)]; } if (onGrid(b)) { const [w, h] = size(b, d); return [-w / 2, -h / 2, w / 2, h / 2]; } const [x1, y1, x2, y2] = b.b, a = d * Math.PI / 8, c = Math.abs(Math.cos(a)), s = Math.abs(Math.sin(a)), w = Math.max(x2 - x1, 0.6) / 2, h = Math.max(y2 - y1, 0.6) / 2, X = w * c + h * s, Y = w * s + h * c; return [-X, -Y, X, Y]; }
 
 const read = new WeakMap();
 /* The buildings in a build, checked, in 2.x terms. L is the building data, for both games.
@@ -31,7 +31,7 @@ export function see(L, doc) {
   if (read.has(doc)) return read.get(doc); const { blueprint, updated } = modern(doc.blueprint), out = { list: [], unknown: new Map(), odd: 0, updated, version: versionOf(doc.blueprint) };
   list(blueprint.entities).slice(0, MOST).forEach((e, i) => {
     const who = named(e && typeof e === 'object' && e.name), p = object(object(e).position); if (!who || ![p.x, p.y].every(v => Number.isFinite(v) && Math.abs(v) <= FAR)) { out.odd++; return; }
-    const b = Object.hasOwn(L.buildings, who.name) ? L.buildings[who.name] : null, d = Number.isInteger(e.direction) && e.direction >= 0 && e.direction < 16 ? e.direction : 0, z = box(b, d), r = named(e.recipe); if (!b) out.unknown.set(who.name, (out.unknown.get(who.name) || 0) + 1);
+    const b = Object.hasOwn(L.buildings, who.name) ? L.buildings[who.name] : null, d = Number.isInteger(e.direction) && e.direction >= 0 && e.direction < 16 ? e.direction : 0, z = box(b, d, who.name), r = named(e.recipe); if (!b) out.unknown.set(who.name, (out.unknown.get(who.name) || 0) + 1);
     out.list.push({ i, name: who.name, b, x: p.x, y: p.y, d, box: [p.x + z[0], p.y + z[1], p.x + z[2], p.y + z[3]], out: e.type === 'output', recipe: r ? r.name : '', q: typeof e.quality === 'string' ? e.quality.slice(0, LONG) : 'normal', items: wants(e.items), e });
   });
   read.set(doc, out); return out;
