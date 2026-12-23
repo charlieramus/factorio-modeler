@@ -1,6 +1,6 @@
 /* The rules for changing a build: placing, removing, moving, turning and mirroring buildings. No page code.
    An item is a building that is not in a build yet, or where one is going: { name, x, y, d, out, mirror, more, no }. `d` is its direction in 16 steps, `out` whether an underground is the way out,
-   `more` everything else in its entry, understood or not, `no` its number in the blueprint it came from, and `sieve` whether it was one of the filter inserters of 1.1.
+   `more` everything else in its entry, understood or not, `no` its number in the blueprint it came from, and `sieve` whether it is one of the filter inserters of 1.1, when that is known.
    Nothing here changes what it is given. plan…() works out an edit and what is in its way, and commit() writes it on a copy. So the same plan can be shown before it is made. */
 import { formerly, isOld } from './blueprint.js';
 import { groundOf, see, stand, tilesOf } from './builddoc.js';
@@ -106,7 +106,8 @@ export const idle = p => !p.set.size && !p.drop.size && !p.add.length;
 /* An entry for an item, or the one it had with only what is different changed. In a 1.1 blueprint it is written the 1.1 way. */
 function write(L, it, no, old, raw = null, v = null) {
   const e = raw ? { ...raw } : { ...(no === undefined ? {} : { entity_number: no }), name: '' }, b = L.buildings[it.name], d = old ? it.d >> 1 : it.d;
-  if (v?.name !== it.name) e.name = !old ? it.name : (it.sieve || /filter-/.test(raw?.name) || !raw && it.more?.filters?.length) && /^(fast|bulk)-inserter$/.test(it.name) ? it.name === 'fast-inserter' ? 'filter-inserter' : 'stack-filter-inserter' : formerly(it.name);
+  const sieve = it.sieve ?? (/filter-/.test(raw?.name) || !raw && it.more?.filters?.length > 0);
+  if (v?.name !== it.name || old && it.sieve !== undefined && it.sieve !== /filter-/.test(raw.name)) e.name = !old ? it.name : sieve && /^(fast|bulk)-inserter$/.test(it.name) ? it.name === 'fast-inserter' ? 'filter-inserter' : 'stack-filter-inserter' : formerly(it.name);
   if (v?.x !== it.x || v.y !== it.y) e.position = { x: it.x, y: it.y }; if (v?.d !== it.d) { if (d) e.direction = d; else delete e.direction; }
   if (b && ENDS.has(b.t)) { if (v?.out !== it.out || v.name !== it.name) e.type = it.out ? 'output' : 'input'; } else if (v && ENDS.has(v.b?.t)) delete e.type; if ((e.mirror === true) !== !!it.mirror) { if (it.mirror) e.mirror = true; else delete e.mirror; }
   const more = it.more || {}; for (const k in e) if (!OWN.has(k) && !Object.hasOwn(more, k)) delete e[k]; for (const k in more) if (e[k] !== more[k]) e[k] = more[k]; return e;

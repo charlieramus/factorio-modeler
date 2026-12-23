@@ -2,7 +2,7 @@
 import { DATA, OUT, app, building, current, doc, saveLater, seeView } from './store.js';
 import { bounds, groundOf } from './builddoc.js';
 import { poleReach } from './check.js';
-import { faceOf, lineOf, nameOf, problems, recipeOf, seen } from './buildside.js';
+import { faceOf, lineOf, nameOf, problems, recipeOf, seen, ready } from './buildside.js';
 import { inset, say, stageBox } from './canvas.js';
 import { paintIcon, sheetReady } from './icons.js';
 import { $, h } from './format.js';
@@ -98,18 +98,22 @@ let had = null; export function chosenAll() { const s = seen(); if (had && had.s
 export const followed = () => picked() ? line.length : 0;
 export const flagged = () => picked() ? group.map(find).filter(Boolean) : [];
 /* What to mark: each building with a problem once, by the worst it has. */
-const worst = new WeakMap(); function marked() { const l = problems(); let m = worst.get(l); if (!m) { m = new Map(); for (const p of l) for (const v of p.of) if (m.get(v) !== 'error') m.set(v, p.level); worst.set(l, m); } return m; }
+const worst = new WeakMap(); let last = null; function marked() {
+  /* While a check is going on, the marks of the one before stay faint on what is still there. */
+  if (!ready()) { const m = new Map(); if (last?.tab === current()) for (const v of seen().list) { const k = last.by.get(v.e); if (k) m.set(v, k); } m.old = true; return m; } const l = problems(); let m = worst.get(l); if (!m) { m = new Map(); for (const p of l) for (const v of p.of) if (m.get(v) !== 'error') m.set(v, p.level); worst.set(l, m); } if (last?.m !== m) last = { m, tab: current(), by: new Map([...m].map(([v, k]) => [v.e, k])) }; return m; }
 /* An error has a solid outline and a triangle with "!", something worth a look a dashed one and a disc with "?", so that neither the colour nor the sign is needed to tell them apart. */
 function signs(c, X, Y, t, w, high) {
-  const s = Math.max(7, Math.min(18, t * 0.62)), by = { look: [], error: [] }; for (const [v, k] of marked()) if (X(v.box[2]) > -s && X(v.box[0]) < w + s && Y(v.box[3]) > -s && Y(v.box[1]) < high + s) by[k].push(v);
+  const s = Math.max(7, Math.min(18, t * 0.62)), by = { quiet: [], look: [], error: [] }, all = marked(); if (all.old) c.globalAlpha = 0.35; for (const [v, k] of all) if (X(v.box[2]) > -s && X(v.box[0]) < w + s && Y(v.box[3]) > -s && Y(v.box[1]) < high + s) by[k].push(v);
   c.font = `700 ${s * 0.72}px Verdana,sans-serif`; c.textAlign = 'center'; c.textBaseline = 'middle';
+  /* Something not finished yet only gets a small ring. */
+  if (s >= 9 && by.quiet.length) { c.strokeStyle = ink('dim'); c.lineWidth = 2; c.beginPath(); for (const v of by.quiet) { const x = X(v.box[2]) - s * 0.5, y = Y(v.box[1]) + s * 0.5; c.moveTo(x + s * 0.22, y); c.arc(x, y, s * 0.22, 0, 7); } c.stroke(); } delete by.quiet;
   for (const k in by) { const l = by[k]; if (!l.length) continue; c.fillStyle = c.strokeStyle = ink(k === 'error' ? 'warn' : 'first'); c.lineWidth = 2; if (t >= 7) { c.setLineDash(k === 'look' ? [4, 3] : []); c.beginPath(); for (const v of l) c.rect(X(v.box[0]) + 1, Y(v.box[1]) + 1, (v.box[2] - v.box[0]) * t - 2, (v.box[3] - v.box[1]) * t - 2); c.stroke(); c.setLineDash([]); }
     const at = l.map(v => [X(v.box[2]) - s * 0.2, Y(v.box[1]) + s * 0.2]); c.beginPath(); for (const [x, y] of at) if (k === 'look') { c.moveTo(x + s / 2, y); c.arc(x, y, s / 2, 0, 7); } else { c.moveTo(x, y - s * 0.62); c.lineTo(x + s * 0.68, y + s * 0.5); c.lineTo(x - s * 0.68, y + s * 0.5); c.closePath(); }
-    c.strokeStyle = ink('ground'); c.stroke(); c.fill(); if (s >= 11) { c.fillStyle = ink('ground'); for (const [x, y] of at) c.fillText(k === 'look' ? '?' : '!', x, y + s * (k === 'look' ? 0.04 : 0.08)); } }
+    c.strokeStyle = ink('ground'); c.stroke(); c.fill(); if (s >= 11) { c.fillStyle = ink('ground'); for (const [x, y] of at) c.fillText(k === 'look' ? '?' : '!', x, y + s * (k === 'look' ? 0.04 : 0.08)); } } c.globalAlpha = 1;
 }
 /* The belts before a selected one have a dashed outline and nothing inside; those after it are filled in with a solid outline. A belt in both is in a loop, and gets both. Everything a pipe is joined to is filled in. */
 function trail(c, X, Y, t, w, high, v) {
-  const l = line.length ? { up: [], down: line.map(find).filter(Boolean) } : lineOf(v); if (!l) return; const near = l => l.filter(({ box: b }) => X(b[2]) > 0 && X(b[0]) < w && Y(b[3]) > 0 && Y(b[1]) < high), rect = ({ box: b }, d) => c.rect(X(b[0]) + d, Y(b[1]) + d, (b[2] - b[0]) * t - 2 * d, (b[3] - b[1]) * t - 2 * d);
+  const l = line.length ? { up: [], down: line.map(find).filter(Boolean) } : ready() ? lineOf(v) : null; if (!l) return; const near = l => l.filter(({ box: b }) => X(b[2]) > 0 && X(b[0]) < w && Y(b[3]) > 0 && Y(b[1]) < high), rect = ({ box: b }, d) => c.rect(X(b[0]) + d, Y(b[1]) + d, (b[2] - b[0]) * t - 2 * d, (b[3] - b[1]) * t - 2 * d);
   c.strokeStyle = c.fillStyle = ink('sel'); c.lineWidth = Math.max(1, Math.min(2, t * 0.1)); c.beginPath(); for (const v of near(l.down)) rect(v, c.lineWidth / 2); c.globalAlpha = 0.4; c.fill(); c.globalAlpha = 1; c.stroke();
   c.strokeStyle = ink('first'); c.beginPath(); for (const v of near(l.up)) rect(v, c.lineWidth * 1.5); if (t >= 7) c.setLineDash([Math.max(2, t * 0.18), Math.max(2, t * 0.14)]); c.stroke(); c.setLineDash([]);
 }

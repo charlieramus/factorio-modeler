@@ -7,9 +7,10 @@ import { MOST, clean, see } from './builddoc.js';
 import { asEnd, idle, locked, mirrored, partner, planMove, planPut, planRemove, planTurn, snap, spread, standing, turned } from './buildedit.js';
 import { apply, blueprintOf, boxOf, clipOf, converted, flip, itemsAt, layLine, layPairs, layPoles, lineFrom, lineTo, moveBy, pivotOf, planItems, planPaste, planTier, spin } from './buildgroup.js';
 import { poleReach } from './check.js';
-import { nameOf, recipeOf, seen } from './buildside.js';
+import { holdOff, nameOf, recipeOf, seen } from './buildside.js';
 import { choose, ask, chosenAll, chooseMany, ghost, look, onPaint, picked, spotAt, TILE, under } from './buildview.js';
 import { allowed, pickBuilding, setSlot, showBar, slotAt, tellHeld } from './buildings.js';
+import { copySettings, hasSettings, openRecipe, pasteSettings } from './buildfit.js';
 import { openString } from './open.js';
 import { say, stageBox } from './canvas.js';
 import { tiles, turn } from './tiles.js';
@@ -24,7 +25,7 @@ const tileOf = ([x, y]) => [Math.floor(x), Math.floor(y)], FIXED = 'Rails and tr
 
 /* ---- making edits ---- */
 /* Do a plan as one undo step. Says why when it cannot, or when only part of it could. */
-function make(p) {
+export function make(p) {
   if (!p) return false; if (p.why) { say(p.why); return false; } const n = p.blocked.length;
   if (n) { const [{ v, by }] = p.blocked; say(`${n > 1 ? `${n} of these have` : `${nameOf(v.name)} has`} no room: ${lower(by[0].name)} is in the way.`); }
   if (idle(p) && !p.wires?.length) return false; const did = change(d => apply(L, DATA, d, p)); seal(); if (did && !n) say(''); return did;
@@ -60,6 +61,8 @@ function put(anyway) {
 function holdMany(l, wires, from = null, grab = null) { const [a, b, z, o] = boxOf(L, l); brush = { items: l, wires, from, grab: grab || tileOf([(a + z) / 2, (b + o) / 2]) }; if (!from) choose(null); refresh(); }
 
 /* ---- what the keys work on ---- */
+/* Everything waits for the end of a drag. */
+holdOff(() => !!act);
 const target = () => { const p = here(); if (p && turnedAt && String(p) === turnedAt.p) { const v = seen().list.find(o => o.e.entity_number === turnedAt.no); if (v) return v; } return (p && under(p)) || picked(); };
 /* A splitter that turns can leave the tile the cursor is on. Until the cursor moves, the keys still mean the same building. */
 let turnedAt = null; const stay = (v, did) => { if (did && here()) turnedAt = { p: String(here()), no: v.e.entity_number }; };
@@ -113,7 +116,7 @@ function step([dx, dy], far, wide = false) {
   hover.hidden = true; const s = seeView(), t = TILE * s.k, b = stageBox(), m = Math.max(40, t * 2), x = middle(key)[0] * t + s.x, y = middle(key)[1] * t + s.y, low = b.height - 90, by = (v, hi) => v < m ? m - v : v > hi - m ? hi - m - v : 0; const mx = by(x, b.width), my = by(y, low); if (mx || my) look({ x: s.x + mx, y: s.y + my });
   if (brush && !brush.items && (wide || act)) { act ||= { kind: 'lay', keys: true, path: [middle(from || key)], line: lineFrom(from || key), last: from || key }; extend(key); } else if (wide && !brush) { anchor ||= from || key; chooseMany(inBox(anchor, key)); } else anchor = null; refresh();
 }
-function enter() { if (!key) step([0, 0], 0); if (brush) { put(); act = null; return refresh(); } choose(under(middle(key))); }
+function enter() { if (!key) step([0, 0], 0); if (brush) { put(); act = null; return refresh(); } const v = under(middle(key)); if (v && v === picked() && openRecipe()) return; choose(v); }
 
 /* ---- pointers ---- */
 /* The tiles from one to the next, so that a fast pointer leaves none out. */
@@ -126,8 +129,8 @@ const inBox = (p, q) => { const [a, b, z, o] = [Math.min(p[0], q[0]), Math.min(p
 const boxed = () => { const l = inBox(act.from, act.last); return act.add ? [...new Set([...act.add, ...l])] : l; };
 site.addEventListener('pointerdown', e => {
   if (act?.keys) act = null; if (act || e.target !== ground) return; const touch = e.pointerType === 'touch', p = spotAt(e.clientX, e.clientY), t = tileOf(p), v = seeView(), common = { id: e.pointerId, cx: e.clientX, cy: e.clientY, moved: false, last: t }, more = e.ctrlKey || e.metaKey; at = p; key = anchor = null;
-  if (e.button === 1 || space || touch && !brush) act = { ...common, kind: 'pan', x: v.x, y: v.y, tap: e.button === 0 && !space }; else if (e.button === 2) { act = { ...common, kind: 'erase', gone: new Map() }; sweep(t); } else if (brush?.items) act = { ...common, kind: 'drop', anyway: e.shiftKey };
-  else if (brush) act = { ...common, kind: 'lay', path: [p], line: lineFrom(t) }; else { const on = under(p); act = { ...common, kind: !more && on && chosenAll().includes(on) ? 'lift' : 'box', from: t, add: more ? chosenAll() : null }; }
+  if (e.button === 1 || space || touch && !brush) act = { ...common, kind: 'pan', x: v.x, y: v.y, tap: e.button === 0 && !space }; else if (e.button === 2 && e.shiftKey && !brush) { const v = under(p); copySettings(v ? [v] : []); return e.preventDefault(); } else if (e.button === 2) { act = { ...common, kind: 'erase', gone: new Map() }; sweep(t); } else if (brush?.items) act = { ...common, kind: 'drop', anyway: e.shiftKey };
+  else if (brush) act = { ...common, kind: 'lay', path: [p], line: lineFrom(t) }; else { const on = under(p); act = { ...common, kind: !more && on && chosenAll().includes(on) ? 'lift' : 'box', from: t, add: more ? chosenAll() : null, shift: e.shiftKey }; }
   site.focus({ preventScroll: true }); site.setPointerCapture(e.pointerId); e.preventDefault(); hover.hidden = true; say(''); refresh();
 });
 site.addEventListener('pointermove', e => {
@@ -141,7 +144,7 @@ const end = e => {
   if (!act || e.pointerId !== act.id) return; const a = act, up = e.type === 'pointerup', p = spotAt(e.clientX, e.clientY); site.classList.remove('pan'); if (up) at = p;
   if (up && (a.kind === 'lay' || a.kind === 'drop')) put(a.anyway); const l = up && a.kind === 'box' && a.moved ? boxed() : null; act = null; if (a.lifted && brush) brush = null;
   if (up && a.kind === 'erase') { if (a.gone.size) make(planRemove(L, doc(), a.gone.keys())); else if (a.fixed) say(FIXED); } if (l) chooseMany(l);
-  else if (up && !a.moved && (a.kind === 'box' || a.kind === 'lift' || a.tap)) { const v = under(p); if (a.add) chooseMany(!v ? a.add : a.add.includes(v) ? a.add.filter(o => o !== v) : [...a.add, v]); else choose(v); } refresh();
+  else if (up && !a.moved && (a.kind === 'box' || a.kind === 'lift' || a.tap)) { const v = under(p); if (a.shift && v && hasSettings()) pasteSettings([v]); else if (a.add) chooseMany(!v ? a.add : a.add.includes(v) ? a.add.filter(o => o !== v) : [...a.add, v]); else choose(v); } refresh();
 };
 site.addEventListener('pointerup', end); site.addEventListener('pointercancel', end); site.addEventListener('pointerleave', () => { hover.hidden = true; hover.dataset.gone = ''; if (!act && !key) { at = null; refresh(); } });
 site.addEventListener('contextmenu', e => e.preventDefault()); addEventListener('blur', () => { space = false; site.classList.remove('grab'); });
@@ -155,7 +158,7 @@ export function handKey(e) {
   if (act && k === 'escape') { if (act.lifted) brush = null; act = null; site.classList.remove('pan'); refresh(); return true; } if (act && !(act.keys && (ARROWS[k] || k === 'enter'))) return true;
   if (ARROWS[k]) step(ARROWS[k], cmd ? 5 : 1, e.shiftKey); else if (cmd) { if (k === 'a') { chooseMany(seen().list); return true; } if (k !== 'c' && k !== 'x' || String(getSelection())) return false; return copySome(k === 'x'); }
   else if (WASD[k]) { const s = seeView(); look({ x: s.x + WASD[k][0] * 80, y: s.y + WASD[k][1] * 80 }); refresh(); } else if (k === ' ') { if (!ours) return false; space = true; site.classList.add('grab'); }
-  else if (k === 'enter') { if (!ours) return false; enter(); } else if (k === 'q') pipette(); else if (k === 'r') rotate(e.shiftKey ? -1 : 1); else if (k === 'h' || k === 'v') mirror(k === 'v'); else if (k === 'e' || k === 'n') list(); else if (k === 'u') tier(e.shiftKey ? -1 : 1); else if (k === 'm') { if (!brush) carry(); }
+  else if (k === 'enter') { if (!ours) return false; enter(); } else if (e.shiftKey && (k === 'c' || k === 'v')) (k === 'c' ? copySettings : pasteSettings)(some()); else if (k === 'q') pipette(); else if (k === 'r') rotate(e.shiftKey ? -1 : 1); else if (k === 'h' || k === 'v') mirror(k === 'v'); else if (k === 'e' || k === 'n') list(); else if (k === 'u') tier(e.shiftKey ? -1 : 1); else if (k === 'm') { if (!brush) carry(); }
   else if (digit) { const n = (+digit[1] + 9) % 10; if (e.shiftKey) { const name = brush?.name || (!brush && target()?.name) || ''; if (name && can(name)) { setSlot(n, name); say(`${nameOf(name)} is in slot ${digit[1]} now.`); } } else use(n); } else if (k === 'delete' || k === 'backspace' || k === 'x') return removeSome(); else if (k === 'escape') { if (brush) drop(); else if (chosenAll().length) choose(null); else if (key) { key = null; refresh(); } else return false; } else return false; return true;
 }
 const list = () => pickBuilding(doc(), k => hold(k));
@@ -165,7 +168,7 @@ function use(k) { const name = slotAt(k); if (!name) { if (brush?.name) setSlot(
 /* ---- the panel for several ---- */
 const button = (t, key, f) => h('button', { type: 'button', title: key, 'aria-label': t, onclick: f }, t);
 /* What can be done to what is selected. */
-export const deeds = () => { const l = chosenAll(); return [h('div', { class: 'acts' }, button('Copy', 'Ctrl+C', () => copySome(false)), button('Cut', 'Ctrl+X', () => copySome(true)), button('Move', 'M', () => { key = null; at = null; carry(); site.focus({ preventScroll: true }); })), h('div', { class: 'acts' }, button('Turn', 'R', () => rotate(1)), button('Mirror', 'H, or V for top to bottom', () => mirror(false)), button('Delete', 'Delete', removeSome)), l.some(v => v.b?.up || Object.values(L.buildings).some(b => b.up === v.name)) && h('div', { class: 'acts' }, button('Upgrade', 'U', () => tier(1)), button('Downgrade', 'Shift+U', () => tier(-1)))].filter(Boolean); };
+export const deeds = () => { const l = chosenAll(); return [h('div', { class: 'acts' }, button('Copy', 'Ctrl+C', () => copySome(false)), button('Cut', 'Ctrl+X', () => copySome(true)), button('Move', 'M', () => { key = null; at = null; carry(); site.focus({ preventScroll: true }); })), h('div', { class: 'acts' }, button('Turn', 'R', () => rotate(1)), button('Mirror', 'H, or V for top to bottom', () => mirror(false)), button('Delete', 'Delete', removeSome)), h('div', { class: 'acts' }, button('Copy settings', 'Shift+C, or Shift and the right button', () => copySettings()), button('Paste settings', 'Shift+V, or Shift+click', () => pasteSettings())), l.some(v => v.b?.up || Object.values(L.buildings).some(b => b.up === v.name)) && h('div', { class: 'acts' }, button('Upgrade', 'U', () => tier(1)), button('Downgrade', 'Shift+U', () => tier(-1)))].filter(Boolean); };
 
 /* ---- showing it ---- */
 function words() {

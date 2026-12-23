@@ -7,7 +7,9 @@ import { $, field, fmt, h, number, parseLimit, per, power, rate, select } from '
 import { icon } from './icons.js';
 import { boxOf, chosenAll, followed, picked as chosenBuilding } from './buildview.js';
 import { deeds } from './hand.js';
-import { about, aboutMany } from './buildside.js';
+import { controls } from './buildfit.js';
+import { fixButton } from './problems.js';
+import { about, aboutMany, ready } from './buildside.js';
 import { holds } from './carried.js';
 import { effect, fitting } from './fitting.js';
 import { STYLES } from './paths.js';
@@ -74,8 +76,9 @@ function seat(b) {
   panel.style.cssText = innerWidth > 640 ? `top:${s.top + 12 + below}px;max-height:${s.height - 24 - below}px;${left ? `left:${s.left + 12}px` : ''}` : '';
 }
 let held = '';
+const aBuilding = v => { const c = controls([v]), [title, ...rest] = about(v, followed(), c.shows, fixButton); return [title, ...c.out, ...rest, ...(ready() ? holds(v) : []), ...deeds()]; };
 let seated = -1; export function showPanel() {
-  if (building()) { held = ''; const v = chosenBuilding(), l = v ? [] : chosenAll(), on = panel.contains(document.activeElement) ? document.activeElement.getAttribute('aria-label') : null, top = panel.scrollTop, same = v && seated === v.i; seated = v ? v.i : -1; panel.hidden = !v && !l.length; panel.replaceChildren(...(v ? [...about(v, followed()), ...holds(v), ...deeds()] : l.length ? [...aboutMany(l), ...deeds()] : [])); if (l.length) seat(null); if (v) seat(boxOf(v)); if (same) panel.scrollTop = top; if (on && !panel.hidden) [...panel.querySelectorAll('button, input')].find(e => e.getAttribute('aria-label') === on)?.focus({ preventScroll: true }); return; }
+  if (building()) { held = ''; const v = chosenBuilding(), l = v ? [] : chosenAll(), on = panel.contains(document.activeElement) ? document.activeElement.getAttribute('aria-label') : null, top = panel.scrollTop, same = v && seated === v.i; seated = v ? v.i : -1; panel.hidden = !v && !l.length; panel.replaceChildren(...(v ? aBuilding(v) : l.length ? [...aboutMany(l), ...controls(l).out, ...deeds()] : [])); if (l.length) seat(null); if (v) seat(boxOf(v)); if (same) panel.scrollTop = top; if (on && !panel.hidden) [...panel.querySelectorAll('button, input, select')].find(e => e.getAttribute('aria-label')?.split(',')[0] === on.split(',')[0])?.focus({ preventScroll: true }); return; }
   const d = doc(), l = picturedLink && seen.wires.get(picturedLink), n = picked.size === 1 && [...d.nodes, ...d.outposts, ...d.notes].find(x => picked.has(x.id)), who = l ? l.key : n ? n.id : picked.size ? 'many' : '';
   /* Redrawing must not steal the caret from a field being typed in, or the place of a list just used. */
   const f = who === held && panel.contains(document.activeElement) ? document.activeElement : null, name = e => e.dataset.k || e.getAttribute('aria-label') || e.textContent, label = f && name(f), text = f && f.tagName === 'INPUT' && f.type !== 'checkbox' ? f.value : null; held = who;

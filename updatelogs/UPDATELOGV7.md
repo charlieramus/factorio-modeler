@@ -129,7 +129,31 @@ result as a full one over random edits. Report the time from edit to updated pro
 
 ## Stage 3 Report
 
-_Pending._
+**The panel sets what a building has:** recipe, modules for each slot, quality in Space Age, inserter filters and whether they allow or refuse, splitter priorities and filter, and which end an underground is. It works on one building or on several of the same kind. The rules are in `src/buildset.js`, with no page code, and the controls in `src/buildfit.js`.
+
+- **No second copies:** the module slots and their menu are V4's, from `src/fitting.js`. What fits is decided by V4's `moduleFits()`, `beaconFits()` and `refit()`, and the recipe list is the planner's. In a build the menu has no "as in Settings", because a build has no Settings.
+- Changing a recipe takes out modules that no longer fit. Things a building asks for besides modules stay.
+- In a 1.1 blueprint, a fast or bulk inserter that gets a filter becomes the filter inserter of that version, and back.
+
+**Copying settings:** Shift and the right button copies, Shift+click pastes, or Shift+C and Shift+V, or the buttons. Each paste is one undo step. A building's own quality stays.
+
+**Checks after each edit:** up to 800 buildings they run at once. Above that the edit is drawn first and checked right after, and never during a drag. Until then the sections say "Checking…", dimmed and out of use, and the marks on the build are faint. Full checks were fast enough, so there is no partial check: only the reading of the buildings is redone in part. Most of the time goes into following belts, where one edit can change everything after it.
+
+| Buildings | Click handled | Drawn | Problems updated |
+|---|---|---|---|
+| 200 | 7 ms | 7 ms | 7 ms, slowest 9 |
+| 1,000 | 4 ms | 5 ms | 16 ms, slowest 20 |
+| 5,000 | 5 ms | 12 ms | 55 ms, slowest 73 |
+
+Medians of 15 edits each in the browser, from the click. The test build is rows of the same machines and belts; a denser one takes longer.
+
+**No nagging:** a machine without a recipe is a new, quiet level: a small ring on it and one line in the sidebar, not counted as a problem, until an inserter reaches it or a pipe joins it.
+
+**"Turn it round"** is offered for an underground that faces the wrong way and for an inserter the checker calls turned round. It is tried first, and nothing changes unless there are fewer errors afterwards.
+
+**Tests:** `tests/buildset.test.js`. 1,232 random edits in both ways of writing gave exactly the problems that reading and checking everything anew gives, 9,954 in all. For every building with slots and every module, what the panel lets in is what the checker allows. Every recipe on offer passes the check too. All 52 test runs pass in 30.8 s and the build passes: 564 kB, 165.1 kB zipped. In the browser: recipe, modules, a filter, copying settings with one undo, and turning an underground round, with no console errors.
+
+Screenshot, kept out of git: `docs/screenshots/v7/settings.png`.
 
 ---
 

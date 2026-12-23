@@ -1,10 +1,10 @@
 /* The stats sidebar, for everything, one outpost or the selection. On a build it shows buildside.js instead. Its sections can be hidden and put in any order. */
-import { D, SECTIONS, app, building, doc, itemName, level, setApp } from './store.js';
+import { D, SECTIONS, app, building, doc, itemName, level, setApp, current } from './store.js';
 import { deep } from './doc.js';
 import { light, lit, placeCalled, picked, results, roundAll, say, setInset } from './canvas.js';
 import { $, fmt, h, per, power, rate } from './format.js';
 import { gem, icon } from './icons.js';
-import { buildSections, summary } from './buildside.js';
+import { buildSections, summary, ready } from './buildside.js';
 import { problemSection } from './problems.js';
 import { outsideSection } from './carried.js';
 import { costOf, flown, stats } from './stats.js';
@@ -107,11 +107,16 @@ function put(...kids) {
 }
 const aside = () => { if (narrow.matches) { over = false; setApp({}); } };
 const closer = what => h('button', { type: 'button', 'aria-label': 'Close ' + what, title: 'Close (I)', onclick: () => toggleSide(false) }, '×');
+/* The parts that come from checking. While that goes on, the ones from before stay in sight, dimmed and out of use, and say so. */
+let found = null; function checked(before) {
+  if (ready()) return (found = { tab: current(), l: [problemSection(showSide, before), outsideSection(before)] }).l; if (found?.tab !== current()) return [h('section', {}, h('h3', {}, h('div', { class: 'sum' }, h('span', {}, 'Problems'), h('b', {}, 'Checking…')))), null];
+  for (const e of found.l) if (e && !e.inert) { e.inert = true; e.classList.add('stale'); e.querySelector('.sum b').textContent = 'Checking…'; } return found.l;
+}
 export function showSide() {
   clearTimeout(timer); waiting.clear();
   const open = sideOpen(), build = building(), d = doc(), R = results; side.hidden = !open; side.setAttribute('aria-label', build ? 'Build' : 'Stats'); setInset(open && !narrow.matches ? side.offsetLeft + side.offsetWidth : 0); opener.hidden = open || (!build && !d.nodes.length); opener.title = `Open the ${build ? 'build' : 'stats'} (I)`;
   if (!opener.hidden) { let l; if (build) l = summary(); else { const t = stats(D(), d, R); l = ['▸ Stats', `${fmt(t.count)} machine${t.count === 1 ? '' : 's'}, ${power(t.kw)}`]; } opener.replaceChildren(h('span', {}, l[0]), h('b', {}, l[1])); } if (!open) return side.replaceChildren();
-  if (build) return put(h('div', { class: 'top' }, h('h2', {}, 'Build'), closer('the build')), buildSections(problemSection(showSide, aside), outsideSection(aside)));
+  if (build) return put(h('div', { class: 'top' }, h('h2', {}, 'Build'), closer('the build')), buildSections(...checked(aside)));
   const now = scoped(), scope = now.kind, t = stats(D(), d, R, now.ids), shown = app.parts.filter(k => !app.hide[k] && (k !== 'ship' || now.several)), here = scope === 'planet' || now.several ? called(placeAt(d, level())) : '';
   const body = !t.nodes ? [why(scope === 'picked' ? 'Select some machines to see their numbers.' : scope === 'planet' ? `Nothing on ${here} yet.` : 'Nothing here yet.')] : [t.unsized > 0 && h('p', { class: 'warn' }, `${t.unsized} here ${t.unsized > 1 ? 'have' : 'has'} no size yet and count${t.unsized > 1 ? '' : 's'} as nothing. Type a number under a machine to set how many.`),
     ...shown.map(k => section(k, t, now, { all: '', planet: ', ' + here, here: ', this outpost', picked: ', selection' }[scope])), !shown.length && why('Every section is hidden. Customize brings them back.')];

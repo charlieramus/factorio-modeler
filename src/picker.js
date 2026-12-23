@@ -10,7 +10,7 @@ const PLAIN = r => r.k !== 'recycle';
 function here(r, s) { return !ruledOut(D(), r, s.planet) && !!nodeConfig(D(), { recipe: r.id }, s) && r.o.some(([i]) => !D().items[i].h && i !== 'fluid-unknown'); }
 
 /* ask: null, or { item, side } where side 'in' wants recipes that use the item and 'out' ones that make it. */
-function matches(query, ask) {
+export function matches(query, ask) {
   const words = query.toLowerCase().split(/\s+/).filter(Boolean), found = [];
   for (const r of D().recipes) {
     if (ask && !(ask.side === 'in' ? r.i : r.o).some(([i]) => i === ask.item)) continue;
@@ -47,12 +47,14 @@ export function openList(x, y, { label, field, hint, find, pick }) {
   const w = box.offsetWidth, hh = box.offsetHeight; box.style.left = Math.max(8, Math.min(innerWidth - w - 8, x)) + 'px'; box.style.top = Math.max(8, Math.min(innerHeight - hh - 8, y)) + 'px'; input.focus({ preventScroll: true });
 }
 
+/* A recipe as a line of the list, with what goes in and what comes out. */
+const pic = i => icon(i, itemName(i)); export const recipeRow = (r, value) => ({ value, kids: [pic(r.o[0][0]), h('span', { class: 'rn' }, r.n), h('span', { class: 'mix' }, r.i.slice(0, 5).map(([i]) => pic(i)), h('i', {}, '→'), r.o.slice(0, 4).map(([i]) => pic(i)))] });
 /* Recipes. Calls pick(recipe, planet), where planet is set only for a recipe that needs another one. more: other choices, [{ value, icon, label }], kept in view below the recipes. */
 export function openPicker(x, y, ask, pick, more = []) {
   const find = query => {
-    const { near: all, away } = search(query, ask), q = query.trim().toLowerCase(), others = more.filter(m => m.label.toLowerCase().includes(q)), pic = i => icon(i, itemName(i)), note = t => h('p', {}, t);
+    const { near: all, away } = search(query, ask), q = query.trim().toLowerCase(), others = more.filter(m => m.label.toLowerCase().includes(q)), note = t => h('p', {}, t);
     return [away.length && note(`Not on ${D().planets[placeAt(doc(), level()).planet].n}, but on another planet:`), ...away.map(([r, planet]) => ({ value: [r, planet], kids: [pic(r.o[0][0]), h('span', { class: 'rn' }, r.n), h('span', { class: 'where' }, face(planet), D().planets[planet].n)] })),
-      ...all.slice(0, SHOW).map(r => ({ value: [r], kids: [pic(r.o[0][0]), h('span', { class: 'rn' }, r.n), h('span', { class: 'mix' }, r.i.slice(0, 5).map(([i]) => pic(i)), h('i', {}, '→'), r.o.slice(0, 4).map(([i]) => pic(i)))] })),
+      ...all.slice(0, SHOW).map(r => recipeRow(r, [r])),
       all.length > SHOW ? note(`${all.length - SHOW} more. Type to narrow it down.`) : !all.length && !away.length && note(ask ? `Nothing that ${ask.side === 'in' ? 'uses' : 'makes'} ${itemName(ask.item).toLowerCase()} matches.` : 'No recipe matches.'),
       ...others.map(m => ({ value: [m.value], more: true, kids: [pic(m.icon), h('span', { class: 'rn' }, m.label)] }))].filter(Boolean);
   };
