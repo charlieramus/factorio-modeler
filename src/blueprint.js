@@ -8,7 +8,8 @@ const TEXT = 8e6, DATA = 64e6, DEEP = 100, CURRENT = 2 * 2 ** 48;
 const BAD = 'This is not a blueprint string, or part of it is missing.', HUGE = 'This blueprint is too large to open.', NEW = 'This blueprint string is in a newer format than this app can read.', EMPTY = 'This book has no blueprints in it.';
 const OTHER = { deconstruction_planner: 'This is a deconstruction planner, not a blueprint.', upgrade_planner: 'This is an upgrade planner, not a blueprint.' };
 const list = v => Array.isArray(v) ? v : [], text = v => typeof v === 'string' ? v : '';
-const shallow = (v, left = DEEP) => !v || typeof v !== 'object' || left > 0 && Object.values(v).every(x => shallow(x, left - 1));
+/* Whether nothing in it is nested so deep that reading it could fail. */
+export const shallow = (v, left = DEEP) => !v || typeof v !== 'object' || left > 0 && Object.values(v).every(x => shallow(x, left - 1));
 
 /* The version is four 16-bit numbers in one, with the major version on top. Null when there is none. */
 export function versionOf(bp) { const v = object(bp).version; if (!Number.isFinite(v) || v < 0) return null; return [48, 32, 16].map(k => Math.floor(v / 2 ** k) % 65536); }

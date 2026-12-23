@@ -85,7 +85,23 @@ has added some to tests/blueprints/. Otherwise build them by hand and say so.
 
 ## Stage 2 Report
 
-_Pending._ Items 1 and 2 are done early on `freebuild-spike`: `src/blueprint.js`, `tests/blueprint.test.js` and `tools/read_blueprint.js`. Still to do: build documents, tabs, pasting, and telling the user about unknown buildings. Sizes are capped at 8 MB of text and 64 MB unpacked, because one public book is already 1.5 MB of text.
+**A build is kept exactly as its blueprint came.** `src/builddoc.js` stores `{ blueprint }` untouched, and `see()` makes a separate checked reading of it to draw and check: names, positions, directions, recipes and modules, in 2.x terms. A bad field only loses that field. An entry that is not a building stays in the blueprint and is counted.
+
+**Tabs have a kind** (`src/store.js`). Undo, autosave, duplicate, delete and two windows work for both. A plan is still saved byte for byte as before, without a kind. While a build is open the plan buttons are hidden and their keys do nothing.
+
+**Opening** (`src/open.js`): paste anywhere outside a text field, or File, then Open blueprint. A book lists its blueprints with their folders and sizes, with a search box above 12. Colour codes in names are taken out. The sidebar lists the buildings and, separately, the ones we do not know.
+
+**Two changes beyond the spec:**
+- One tab too big for the browser to save used to stop every tab after it from being saved. Now the others are saved and the message names the one that is not.
+- Copying machines on a plan also puts their names on the system clipboard. Otherwise Ctrl+V could open a blueprint string copied earlier.
+
+**The game** of a build is the base game unless something in it needs Space Age. The game switch is hidden on builds, and buildings are always read with the data for both games.
+
+**Tests:** `tests/builddoc.test.js`, and `tests/store.test.js`, the first tests the store has had. There are no strings from Charlie in `tests/blueprints/`, so the fixtures are built by hand. 576 public blueprints with 67,704 buildings, from the same strings as stage 1, also come through with nothing lost; 99 buildings in them are from a mod. The slowest took 36 ms to read. Files and share links hold plans only until V7, and `src/share.js` reads and writes them as before. All 32 test runs and the build pass.
+
+**Checked with /browse:** pasting, the 568-blueprint book, bad strings, both dialogs, every plan key and button on a build, and a reload.
+
+**For V7:** undo keeps up to 200 whole copies of a build, which is heavy at 5,000 buildings. Nothing edits builds yet, so it does not matter until then.
 
 ---
 

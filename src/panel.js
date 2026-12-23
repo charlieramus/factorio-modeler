@@ -1,5 +1,5 @@
 /* The small panel for whatever is selected, and the Settings dialog. */
-import { D, app, change, doc, itemName, level, seal, setApp } from './store.js';
+import { D, app, building, change, doc, itemName, level, seal, setApp } from './store.js';
 import { COLOURS, NAME, deep } from './doc.js';
 import { carried, isSplitter, recipe } from './flow.js';
 import { addBend, countIn, dropBend, duplicate, enter, feed, groupPicked, limitText, nameOf, nodeBox, pathOf, picked, picturedBend, picturedLink, remove, resetPath, results, roundAll, seen, setLimit, setStyle, splitHere, stageBox, ungroupPicked } from './canvas.js';
@@ -61,6 +61,7 @@ function link(l) {
 }
 let held = '';
 export function showPanel() {
+  if (building()) { held = ''; panel.hidden = true; return panel.replaceChildren(); }
   const d = doc(), l = picturedLink && seen.wires.get(picturedLink), n = picked.size === 1 && [...d.nodes, ...d.outposts, ...d.notes].find(x => picked.has(x.id)), who = l ? l.key : n ? n.id : picked.size ? 'many' : '';
   /* Redrawing must not steal the caret from a field being typed in, or the place of a list just used. */
   const f = who === held && panel.contains(document.activeElement) ? document.activeElement : null, name = e => e.dataset.k || e.getAttribute('aria-label') || e.textContent, label = f && name(f), text = f && f.tagName === 'INPUT' && f.type !== 'checkbox' ? f.value : null; held = who;

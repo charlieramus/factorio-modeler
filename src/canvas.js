@@ -1,5 +1,5 @@
 /* The canvas: draws nodes and links, and turns pointer actions into edits. Nodes are DOM elements, links are SVG. */
-import { D, app, change, current, doc, itemName, level, saveSoon, seal, seeView, setLevel } from './store.js';
+import { D, app, building, change, current, doc, itemName, level, saveSoon, seal, seeView, setLevel } from './store.js';
 import { autobuild, preferred } from './autobuild.js';
 import { CELL, MID, layout, size } from './layout.js';
 import { BENDS, COLOURS, GRID, countBy, deep, drop, freshId, grab, group, newSplitter, ports, roundUp, setBends, slots, snap, survey, things, trail, ungroup } from './doc.js';
@@ -13,7 +13,7 @@ import { gem, icon } from './icons.js';
 import { closePicker, openPicker, pickerOpen } from './picker.js';
 
 const SVG = 'http://www.w3.org/2000/svg', SPLITTER = Symbol('splitter'), AUTO = Symbol('auto-build');
-const stage = $('#stage'), world = $('#world'), lines = $('#lines'), draft = $('#draft'), band = $('#band');
+const stage = $('#stage'), work = $('#work'), world = $('#world'), lines = $('#lines'), draft = $('#draft'), band = $('#band');
 const views = new Map(), wires = new Map();
 export const picked = new Set(), lit = new Set(); export let picturedLink = null, picturedBend = null, results = null, seen = { boxes: new Map(), wires: new Map() };
 const hears = []; export const onPick = f => hears.push(f); const told = () => hears.forEach(f => f());
@@ -25,7 +25,8 @@ const portAt = (v, side, key) => { const l = side === 'in' ? v.p.ins : v.p.outs,
 /* ---- view ---- */
 /* The sidebar lies over the left of the canvas, `inset` wide. A view is measured from its right edge, so opening it covers nothing. */
 let inset = 0; export function setInset(w) { if (w === inset) return; inset = w; document.documentElement.style.setProperty('--inset', w + 'px'); showView(); }
-export const stageBox = () => { const b = stage.getBoundingClientRect(); return new DOMRect(b.left + inset, b.top, b.width - inset, b.height); };
+/* Measured on what holds both canvases, because the one for plans is hidden while a build is open. */
+export const stageBox = () => { const b = work.getBoundingClientRect(); return new DOMRect(b.left + inset, b.top, b.width - inset, b.height); };
 const showView = () => { const v = seeView(); world.style.transform = `translate(${v.x + inset}px,${v.y}px) scale(${v.k})`; stage.style.setProperty('--k', v.k); };
 const moveView = o => { Object.assign(seeView(), o); showView(); saveSoon(); };
 const toWorld = (cx, cy) => { const v = seeView(), b = stageBox(); return [(cx - b.left - v.x) / v.k, (cy - b.top - v.y) / v.k]; };
@@ -153,7 +154,7 @@ function showUnit(n, v, free) {
 const WHY = { 'needs-limit': 'needs a limit', unavailable: 'no machine here', unsettled: 'loop does not settle' };
 let solved = null, solvedFor = null, shownTab = null, said = '', offer = null;
 /* A line at the bottom. act: [label, function] adds a button; the line then stays until something else is said or edited. */
-export const say = (t, act = null) => { said = t; offer = act; $('#msg').replaceChildren(t || (results && results.errors[0]) || '', ...(act ? [h('button', { type: 'button', onclick: () => { say(''); act[1](); } }, act[0])] : [])); $('#msg').classList.toggle('bad', !t); };
+export const say = (t, act = null) => { said = t; offer = act; $('#msg').replaceChildren(t || (!building() && results && results.errors[0]) || '', ...(act ? [h('button', { type: 'button', onclick: () => { say(''); act[1](); } }, act[0])] : [])); $('#msg').classList.toggle('bad', !t); };
 function crumbs(d, at) { const go = (id, name, here) => h('button', { type: 'button', 'aria-current': here && 'page', onclick: () => enter(id) }, name), path = trail(d, at); $('#crumbs').hidden = !path.length; $('#crumbs').replaceChildren(...(path.length ? [go('', 'Factory'), ...path.flatMap(g => [h('i', {}, '›'), go(g.id, g.name, g.id === at)])] : [])); }
 export function draw() {
   const d = doc(), at = level(), moved = shownTab !== current(); if (solvedFor !== d) { solved = evaluate(D(), d, d.settings); solvedFor = d; if (!moved) { said = ''; offer = null; } } results = solved; if (moved) { shownTab = current(); picked.clear(); lit.clear(); picturedLink = null; } seen = survey(d, results, at);
@@ -259,7 +260,8 @@ export function remove(all) {
 }
 let clip = null, mouse = null, pastes = 0;
 const taken = () => ({ mode: app.mode, ...grab(doc(), picked) });
-export const copy = () => { if (picked.size) { clip = taken(); pastes = 0; } };
+/* The names go on the system clipboard, so that a blueprint string copied earlier is not what gets pasted next. */
+export const copy = () => { if (picked.size) { clip = taken(); pastes = 0; navigator.clipboard?.writeText([...picked].map(nameOf).join('\n')).catch(() => {}); } };
 function put(set, dx, dy) { if (!set || !set.top.length || set.mode !== app.mode) return; let ids; change(d => { ids = drop(d, set, dx, dy, level()); }); seal(); pick(ids); focusNode(ids[0]); }
 export const duplicate = () => put(taken(), 40, 40);
 export function paste() { if (!clip) return; if (!mouse) { pastes++; return put(clip, 40 * pastes, 40 * pastes); } const [x, y] = toWorld(...mouse), top = things(clip).filter(v => clip.top.includes(v.id)); put(clip, x - Math.min(...top.map(n => n.x)), y - Math.min(...top.map(n => n.y))); }
