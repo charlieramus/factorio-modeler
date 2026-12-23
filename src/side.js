@@ -6,6 +6,7 @@ import { $, fmt, h, per, power, rate } from './format.js';
 import { gem, icon } from './icons.js';
 import { buildSections, summary } from './buildside.js';
 import { problemSection } from './problems.js';
+import { outsideSection } from './carried.js';
 import { costOf, flown, stats } from './stats.js';
 import { addUp, perPlanet, workOut } from './raw.js';
 import { onSite, placeAt } from './place.js';
@@ -104,12 +105,13 @@ function put(...kids) {
   const name = e => e.getAttribute('aria-label') || e.textContent, at = document.activeElement, label = at && side.contains(at) && at !== side && name(at), top = side.firstChild ? side.firstChild.scrollTop : 0;
   side.replaceChildren(h('div', { class: 'roll' }, kids)); side.firstChild.scrollTop = top; if (label) { const e = [...side.querySelectorAll('button, input')].find(b => name(b) === label); if (e) e.focus({ preventScroll: true }); }
 }
+const aside = () => { if (narrow.matches) { over = false; setApp({}); } };
 const closer = what => h('button', { type: 'button', 'aria-label': 'Close ' + what, title: 'Close (I)', onclick: () => toggleSide(false) }, '×');
 export function showSide() {
   clearTimeout(timer); waiting.clear();
   const open = sideOpen(), build = building(), d = doc(), R = results; side.hidden = !open; side.setAttribute('aria-label', build ? 'Build' : 'Stats'); setInset(open && !narrow.matches ? side.offsetLeft + side.offsetWidth : 0); opener.hidden = open || (!build && !d.nodes.length); opener.title = `Open the ${build ? 'build' : 'stats'} (I)`;
   if (!opener.hidden) { let l; if (build) l = summary(); else { const t = stats(D(), d, R); l = ['▸ Stats', `${fmt(t.count)} machine${t.count === 1 ? '' : 's'}, ${power(t.kw)}`]; } opener.replaceChildren(h('span', {}, l[0]), h('b', {}, l[1])); } if (!open) return side.replaceChildren();
-  if (build) return put(h('div', { class: 'top' }, h('h2', {}, 'Build'), closer('the build')), buildSections(problemSection(showSide, () => { if (narrow.matches) { over = false; setApp({}); } })));
+  if (build) return put(h('div', { class: 'top' }, h('h2', {}, 'Build'), closer('the build')), buildSections(problemSection(showSide, aside), outsideSection(aside)));
   const now = scoped(), scope = now.kind, t = stats(D(), d, R, now.ids), shown = app.parts.filter(k => !app.hide[k] && (k !== 'ship' || now.several)), here = scope === 'planet' || now.several ? called(placeAt(d, level())) : '';
   const body = !t.nodes ? [why(scope === 'picked' ? 'Select some machines to see their numbers.' : scope === 'planet' ? `Nothing on ${here} yet.` : 'Nothing here yet.')] : [t.unsized > 0 && h('p', { class: 'warn' }, `${t.unsized} here ${t.unsized > 1 ? 'have' : 'has'} no size yet and count${t.unsized > 1 ? '' : 's'} as nothing. Type a number under a machine to set how many.`),
     ...shown.map(k => section(k, t, now, { all: '', planet: ', ' + here, here: ', this outpost', picked: ', selection' }[scope])), !shown.length && why('Every section is hidden. Customize brings them back.')];

@@ -2,7 +2,7 @@
 import { RULES, unchecked } from './check.js';
 import { problems, seen } from './buildside.js';
 import { choose, fitBuild, flagged } from './buildview.js';
-import { doc } from './store.js';
+import { DATA, doc } from './store.js';
 import { h } from './format.js';
 
 const MOST = 40, SIGN = { error: '▲', look: '●' }, n = v => v.toLocaleString('en-US'), turned = new Map();
@@ -11,10 +11,10 @@ const isOpen = k => turned.has(k) ? turned.get(k) : k.startsWith('error');
 const place = v => `${n(Math.round(v.x * 100) / 100)}, ${n(Math.round(v.y * 100) / 100)}`;
 /* `before` runs before the view moves, so that a narrow window can put the sidebar away. */
 export function problemSection(redraw, before) {
-  const all = problems(), groups = new Map(), errors = all.filter(p => p.level === 'error').length, left = unchecked(seen(), doc()), on = flagged();
+  const all = problems(), groups = new Map(), errors = all.filter(p => p.level === 'error').length, left = unchecked(seen(), doc(), DATA), on = flagged();
   for (const p of all) { const k = p.level + ' ' + p.rule; groups.has(k) ? groups.get(k).push(p) : groups.set(k, [p]); }
-  const go = p => { before(); choose(p.of[0], p.of); fitBuild(p.of, 6); };
-  const one = p => p.of.length ? h('li', {}, h('button', { type: 'button', class: 'line', 'aria-pressed': String(on.length === p.of.length && p.of.every((v, k) => v === on[k])), 'aria-label': `${p.text}, at ${place(p.of[0])}, show`, title: `${p.text}, at ${place(p.of[0])}`, onclick: () => go(p) }, h('span', {}, p.text), h('small', {}, place(p.of[0])))) : h('li', {}, h('p', { class: 'why' }, p.text + '.'));
+  const go = p => { before(); choose(p.of[0], [...p.of, ...(p.hit || [])], p.trail); fitBuild([...p.of, ...(p.hit || []).slice(0, 3), ...(p.trail || [])], 6); }, same = p => { const l = [...p.of, ...(p.hit || [])]; return on.length === l.length && l.every((v, k) => v === on[k]); };
+  const one = p => p.of.length ? h('li', {}, h('button', { type: 'button', class: 'line', 'aria-pressed': String(same(p)), 'aria-label': `${p.text}, at ${place(p.of[0])}, show`, title: `${p.text}, at ${place(p.of[0])}`, onclick: () => go(p) }, h('span', {}, p.text), h('small', {}, place(p.of[0])))) : h('li', {}, h('p', { class: 'why' }, p.text + '.'));
   const group = ([k, l]) => { const open = isOpen(k), [level, rule] = k.split(' '), [title, why] = RULES[rule]; return h('div', { class: 'fault ' + level }, h('button', { type: 'button', class: 'line', 'aria-expanded': String(open), 'aria-label': `${level === 'error' ? 'Error' : 'Worth a look'}: ${title}, ${l.length}`, onclick: () => { turned.set(k, !open); redraw(); } }, h('i', { 'aria-hidden': 'true' }, SIGN[level]), h('span', {}, title), h('b', {}, n(l.length))),
     open && h('p', { class: 'why' }, why), open && h('ul', {}, l.slice(0, MOST).map(one)), open && l.length > MOST && h('p', { class: 'why' }, `And ${n(l.length - MOST)} more, marked on the build.`)); };
   const part = (title, level) => { const l = [...groups].filter(([k]) => k.startsWith(level)); return l.length > 0 && [h('h4', {}, title), l.map(group)]; };

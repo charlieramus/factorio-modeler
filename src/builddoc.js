@@ -1,13 +1,21 @@
 /* What a build is: real buildings on the ground, as a blueprint holds them. No page code.
    A build is { blueprint }, kept exactly as it came from the string, so that nothing in it is lost, understood or not. see() makes a separate, checked reading of it to
-   draw and check. Nothing else should read the blueprint itself: it is untrusted. */
+   draw and check. Nothing else should read the blueprint itself: it is untrusted.
+   `said` is there once the user has said what comes in somewhere: by spot, such as "4.5,0.5", a list of item names for each lane, or null for a lane not spoken of. */
 import { object } from './doc.js';
 import { modern, shallow, versionOf } from './blueprint.js';
 import { rail, size } from './tiles.js';
 
 export const MOST = 100000;
 const list = v => Array.isArray(v) ? v : [], FAR = 1e6, LONG = 200;
-export const clean = raw => { const b = object(object(raw).blueprint); return { blueprint: shallow(b) ? b : {} }; };
+const SPOTS = 5000, ITEMS = 50, SPOT = /^-?[\d.]{1,12},-?[\d.]{1,12}$/;
+function told(raw) {
+  const out = {}; for (const [k, v] of Object.entries(object(raw)).slice(0, SPOTS)) { if (!SPOT.test(k)) continue; const l = list(v).slice(0, 2).map(x => Array.isArray(x) ? [...new Set(x.filter(i => typeof i === 'string' && i && i.length <= LONG && !/^[?~]/.test(i)))].slice(0, ITEMS) : null); if (l.some(Boolean)) out[k] = l; }
+  return out;
+}
+export const clean = raw => { const b = object(object(raw).blueprint), said = told(object(raw).said); return { blueprint: shallow(b) ? b : {}, ...(Object.keys(said).length ? { said } : {}) }; };
+/* Change what comes in at a spot, on a build being edited. Null for a lane takes back what was said. */
+export function tell(d, key, lanes) { const said = { ...d.said }; if (lanes && lanes.some(Boolean)) said[key] = lanes; else delete said[key]; if (Object.keys(said).length) d.said = said; else delete d.said; }
 
 /* A name on its own, or { name, quality } as 2.x writes it. Null when it is neither. */
 const named = v => { const n = typeof v === 'string' ? v : object(v).name, q = object(v).quality; return typeof n === 'string' && n && n.length <= LONG ? { name: n, q: typeof q === 'string' && q.length <= LONG ? q : 'normal' } : null; };

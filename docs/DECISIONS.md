@@ -194,3 +194,30 @@ Source: the developer's release notes: [1.3.1 summary panel](https://store.steam
 - **One planet's numbers count what it sends as used elsewhere and what it receives as brought in.** Everything counts neither. The planets add up to everything, which is tested on random factories.
 - **Raw inputs are worked back where a thing is made.** For one planet, what is flown in is left out, because it counts on the planet that sends it. What nobody supplies is worked back on this planet if it can be made here, otherwise on one that can.
 - **Crops count as raw** as soon as the farm is drawn, and so does what a mine digs up where the game has no such ground. Both used to be left out.
+
+## 2026-12-23: What belts carry
+
+- **Where inserters drop:** the far lane, or the right one when the belt runs along the inserter, or the inside of a bend. They take from both lanes ([wiki](https://wiki.factorio.com/Inserters)). Drills drop at the point in the game's data, which is the near lane.
+- **We trace what can arrive.** A machine always counts as making its product, so one that lacks something does not make everything after it look wrong too.
+- **A belt that starts at open ground may bring anything**, on each lane where nothing is dropped before something is taken. A belt that starts right behind another, or in line with one up to three tiles back, brings nothing.
+- **What the user says comes in** is stored by spot, as x,y of the tile or building, for each lane. Null is not said, an empty list is nothing.
+- **Real blueprints to test with** are the public books of deniszholob and raynquist on GitHub. The first is GPL-3.0 and the second has no licence, so they stay out of the repository: give the folder to a test as an argument. The 2.x ones are the MIT-licensed test set of FactoryGameFan/factorio-blueprint-editor, which could be added with its notice.
+
+## 2026-12-23: Connection mistakes
+
+- **An error needs a cause that can be pointed at:** a belt that does not run into the next one or stops short of it, an inserter turned round, a belt that ends before the machine. A machine that lacks something without such a cause is only worth a look, because people feed machines by hand and save parts of a factory. Two cases need no cause: a coal burner that is fed but gets no fuel, and a lab whose belt carries only things that are not science.
+- **What may come from outside is never a mistake.** It is listed under "Needs from outside" with where it should come in.
+- **One mistake is shown once**, at the piece to change, with the number of machines it stops. Causes at the same spot are joined, so a belt with ore and coal is one line.
+- **An inserter is called turned round** only if it has no filter and the machine lacks what lies on the belt it drops on, or nothing takes the product and it takes from where nothing useful is.
+- **A belt that begins right behind an underground end** was laid over it on purpose.
+- **A single underground end is worth a look, not an error**, unless another single end in line was clearly meant for it: up to three tiles too far, of another kind, or turned the wrong way. Real designs use single ends to block a lane. This took errors of this rule in the 2.x test set from 132 to none.
+- **No power close to the edge** is worth a look, because a pole of the next blueprint may reach it.
+- **Fuel goes on from boiler to boiler** by inserter ([wiki](https://wiki.factorio.com/Boiler)).
+
+## 2026-12-23: Fluids
+
+- **Mirrored buildings** are flipped left to right before they are turned: `mirror` negates x. A developer describes it so on the [forum](https://forums.factorio.com/viewtopic.php?p=681024), and of 283 mirrored buildings in real 2.x blueprints none then joins two fluids. Without flipping, 26 networks do.
+- **Slots:** a recipe's fluids take a machine's slots in order. Some recipes name the slot (`fluidbox_index` in [the game's recipes](https://github.com/wube/factorio-data), 2.1.28): basic oil takes crude in the second and gives gas in the third, simple coal liquefaction gives heavy oil in the first.
+- **A fluid alone on its side can use any slot there.** Not written down that we found, but real plastic plants take gas on the first slot in 43 cases and on the second in 41. Two fluids over three slots use the outer ones, going by three cryogenic plants.
+- **A pump splits a network in two** and carries fluid one way. Valves too.
+- **A line of pipes comes from outside only at its end.** When the same line goes on after a gap of up to three tiles, the gap is a mistake.

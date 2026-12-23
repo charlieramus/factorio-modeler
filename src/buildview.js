@@ -2,11 +2,12 @@
 import { DATA, OUT, app, building, current, doc, saveLater, seeView } from './store.js';
 import { bounds } from './builddoc.js';
 import { poleReach } from './check.js';
-import { faceOf, nameOf, problems, recipeOf, seen } from './buildside.js';
+import { faceOf, lineOf, nameOf, problems, recipeOf, seen } from './buildside.js';
 import { inset, say, stageBox } from './canvas.js';
 import { paintIcon, sheetReady } from './icons.js';
 import { $, h } from './format.js';
 import { rail, turn } from './tiles.js';
+import { endsOf } from './trace.js';
 import { fitted, wheelBy, zoomed } from './view.js';
 
 export const TILE = 32;
@@ -69,19 +70,23 @@ function paint(c, s, { x, y, t, w, h: high, dpr = 1, lines = true, marks = null 
   if (app.over.pipes && t >= 5) { c.fillStyle = ink('first'); c.strokeStyle = ink('ground'); c.lineWidth = 1; c.beginPath(); for (const { v } of some) for (const e of pipeEnds(v)) { const [dx, dy] = turn([0, -1], e.d), cx = e.x + dx * 0.5, cy = e.y + dy * 0.5, s = e.f === 'in' ? -1 : 1, z = 0.24; if (e.f === 'both') { c.rect(X(cx) - z * 0.7 * t, Y(cy) - z * 0.7 * t, z * 1.4 * t, z * 1.4 * t); continue; } c.moveTo(X(cx + dx * z * s), Y(cy + dy * z * s)); c.lineTo(X(cx - dx * z * s + dy * z), Y(cy - dy * z * s + dx * z)); c.lineTo(X(cx - dx * z * s - dy * z), Y(cy - dy * z * s - dx * z)); c.closePath(); } c.fill(); c.stroke(); }
   if (marks) marks(c, X, Y, t);
 }
-/* Where a building joins pipes, on the ground, as { x, y, d, f }. Not for mirrored ones, whose ends we cannot place yet, and only the ends its recipe uses where the others go away. */
+/* Where a building joins pipes, on the ground, as { x, y, d, f }: only the ends its recipe uses where the others go away. */
 export function pipeEnds(v) {
-  if (!v.b || !v.b.pipes || v.e.mirror) return []; const uses = v.b.po ? recipeOf(v.recipe).fluids : null;
-  return v.b.pipes.filter(p => !uses || uses[p.k]).flatMap(p => p.c.filter(c => !c.u).map(c => { const [x, y] = turn(c.at, v.d); return { x: v.x + x, y: v.y + y, d: (c.d + v.d) % 16, f: c.f }; }));
+  if (!v.b || !v.b.pipes) return []; const uses = v.b.po ? recipeOf(v.recipe).fluids : null;
+  return endsOf(v).filter(e => !e.u && (!uses || uses[v.b.pipes[e.slot].k])).map(e => ({ x: e.x + 0.5, y: e.y + 0.5, d: e.d, f: e.f }));
 }
 
 /* ---- the open build ---- */
-let chosen = null, group = [], asked = false; const hears = []; export const onChoose = f => hears.push(f);
+let chosen = null, group = [], line = [], asked = false; const hears = []; export const onChoose = f => hears.push(f);
+/* Buildings are remembered by their place in the blueprint, because saying what comes in makes a new reading of the build. */
+const byPlace = new WeakMap(), find = i => { const s = seen(); let m = byPlace.get(s); if (!m) byPlace.set(s, m = new Map(s.list.map(v => [v.i, v]))); return m.get(i) || null; };
 /* The selected building, or null. */
-export const picked = () => chosen && building() && chosen.doc === doc() ? seen().list.find(v => v.i === chosen.i) || null : null;
-/* Select a building. `all` are the ones outlined with it, such as the others in a problem. */
-export function choose(v, all = v ? [v] : []) { chosen = v ? { doc: doc(), i: v.i } : null; group = all; ask(); hears.forEach(f => f()); }
-export const flagged = () => picked() ? group : [];
+export const picked = () => chosen && building() && chosen.tab === current() ? find(chosen.i) : null;
+/* Select a building. `all` are the ones outlined with it, such as the others in a problem, and `route` the way something was followed, shown instead of what the building is joined to. */
+export function choose(v, all = v ? [v] : [], route = []) { line = route.map(o => o.i); chosen = v ? { tab: current(), i: v.i } : null; group = all.map(o => o.i); ask(); hears.forEach(f => f()); }
+/* How many buildings the followed way has, when a problem shows one. */
+export const followed = () => picked() ? line.length : 0;
+export const flagged = () => picked() ? group.map(find).filter(Boolean) : [];
 /* What to mark: each building with a problem once, by the worst it has. */
 const worst = new WeakMap(); function marked() { const l = problems(); let m = worst.get(l); if (!m) { m = new Map(); for (const p of l) for (const v of p.of) if (m.get(v) !== 'error') m.set(v, p.level); worst.set(l, m); } return m; }
 /* An error has a solid outline and a triangle with "!", something worth a look a dashed one and a disc with "?", so that neither the colour nor the sign is needed to tell them apart. */
@@ -92,13 +97,19 @@ function signs(c, X, Y, t, w, high) {
     const at = l.map(v => [X(v.box[2]) - s * 0.2, Y(v.box[1]) + s * 0.2]); c.beginPath(); for (const [x, y] of at) if (k === 'look') { c.moveTo(x + s / 2, y); c.arc(x, y, s / 2, 0, 7); } else { c.moveTo(x, y - s * 0.62); c.lineTo(x + s * 0.68, y + s * 0.5); c.lineTo(x - s * 0.68, y + s * 0.5); c.closePath(); }
     c.strokeStyle = ink('ground'); c.stroke(); c.fill(); if (s >= 11) { c.fillStyle = ink('ground'); for (const [x, y] of at) c.fillText(k === 'look' ? '?' : '!', x, y + s * (k === 'look' ? 0.04 : 0.08)); } }
 }
+/* The belts before a selected one have a dashed outline and nothing inside; those after it are filled in with a solid outline. A belt in both is in a loop, and gets both. Everything a pipe is joined to is filled in. */
+function trail(c, X, Y, t, w, high, v) {
+  const l = line.length ? { up: [], down: line.map(find).filter(Boolean) } : lineOf(v); if (!l) return; const near = l => l.filter(({ box: b }) => X(b[2]) > 0 && X(b[0]) < w && Y(b[3]) > 0 && Y(b[1]) < high), rect = ({ box: b }, d) => c.rect(X(b[0]) + d, Y(b[1]) + d, (b[2] - b[0]) * t - 2 * d, (b[3] - b[1]) * t - 2 * d);
+  c.strokeStyle = c.fillStyle = ink('sel'); c.lineWidth = Math.max(1, Math.min(2, t * 0.1)); c.beginPath(); for (const v of near(l.down)) rect(v, c.lineWidth / 2); c.globalAlpha = 0.4; c.fill(); c.globalAlpha = 1; c.stroke();
+  c.strokeStyle = ink('first'); c.beginPath(); for (const v of near(l.up)) rect(v, c.lineWidth * 1.5); if (t >= 7) c.setLineDash([Math.max(2, t * 0.18), Math.max(2, t * 0.14)]); c.stroke(); c.setLineDash([]);
+}
 export function ask() { if (!asked && building()) { asked = true; requestAnimationFrame(show); } }
 function show() {
   asked = false; if (!building()) return; const w = site.clientWidth, high = site.clientHeight, dpr = devicePixelRatio || 1, v = seeView(); if (!w || !high) return;
   if (ground.width !== Math.round(w * dpr) || ground.height !== Math.round(high * dpr)) { ground.width = Math.round(w * dpr); ground.height = Math.round(high * dpr); }
-  PEN.setTransform(dpr, 0, 0, dpr, 0, 0); const p = picked(); paint(PEN, seen(), { x: v.x + inset, y: v.y, t: TILE * v.k, w, h: high, dpr, marks: (c, X, Y, t) => { if (p) for (const { box: [a, b, z, o] } of group) for (const [k, wide] of [['ground', 6], ['sel', 3]]) { c.strokeStyle = ink(k); c.lineWidth = wide; c.strokeRect(X(a) - 2, Y(b) - 2, (z - a) * t + 4, (o - b) * t + 4); } if (app.over.marks) signs(c, X, Y, t, w, high); } });
+  PEN.setTransform(dpr, 0, 0, dpr, 0, 0); const p = picked(); paint(PEN, seen(), { x: v.x + inset, y: v.y, t: TILE * v.k, w, h: high, dpr, marks: (c, X, Y, t) => { if (p) trail(c, X, Y, t, w, high, p); if (p) for (const { box: [a, b, z, o] } of flagged()) for (const [k, wide] of [['ground', 6], ['sel', 3]]) { c.strokeStyle = ink(k); c.lineWidth = wide; c.strokeRect(X(a) - 2, Y(b) - 2, (z - a) * t + 4, (o - b) * t + 4); } if (app.over.marks) signs(c, X, Y, t, w, high); } });
 }
-let shown = null; export function drawBuild() { if (shown !== current()) { shown = current(); chosen = null; group = []; hover.hidden = true; } ask(); }
+let shown = null; export function drawBuild() { if (shown !== current()) { shown = current(); chosen = null; group = []; line = []; hover.hidden = true; } ask(); }
 const look = o => { Object.assign(seeView(), o); hover.hidden = true; ask(); saveLater(); };
 export function zoomBuild(by, cx, cy) { const b = stageBox(); look(zoomed(seeView(), by, cx === undefined ? b.width / 2 : cx - b.left, cy === undefined ? b.height / 2 : cy - b.top, OUT.build)); }
 export const panBuild = (dx, dy) => { const v = seeView(); look({ x: v.x + dx, y: v.y + dy }); };
