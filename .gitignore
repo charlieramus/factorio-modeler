@@ -1,0 +1,8 @@
+node_modules/
+dist/
+offline/
+.gstack/
+__pycache__/
+*.log
+.env*
+.DS_Store

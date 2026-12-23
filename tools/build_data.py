@@ -1,0 +1,104 @@
+"""Turn extract.py's prototype dumps into the compact JSON used by the app.
+usage: build.py base.json sa.json <base locale cfg> <version> <out dir>"""
+import sys, json, re, os
+basef, saf, loc, version, out = sys.argv[1:6]
+names={}
+if os.path.isfile(loc):
+    sec=None
+    for line in open(loc,encoding='utf8'):
+        line=line.strip()
+        if line.startswith('['): sec=line[1:-1]
+        elif '=' in line and sec in('item-name','fluid-name','entity-name','recipe-name','equipment-name'):
+            k,v=line.split('=',1)
+            if '__' not in v: names.setdefault(sec,{})[k]=v
+def nm(i,*secs):
+    for s in secs:
+        if i in names.get(s,{}): return names[s][i]
+    return i.replace('-',' ').capitalize()
+ITEM=['item','module','tool','ammo','capsule','armor','gun','rail-planner','item-with-entity-data','repair-tool','space-platform-starter-pack']
+def kw(s):
+    m=re.match(r'([\d.]+)([kMGT]?)[WJ]',s); return float(m[1])*{'':.001,'k':1,'M':1e3,'G':1e6,'T':1e9}[m[2]]
+def rng(p): return p['amount'] if 'amount' in p else (p['amount_min']+p['amount_max'])/2
+def outp(p):
+    pr=p.get('independent_probability',p.get('probability',1))
+    if 'shared_probability' in p: pr*=p['shared_probability']['max']-p['shared_probability']['min']
+    a=rng(p)+p.get('extra_count_fraction',0); ign=p.get('ignored_by_productivity',p.get('ignored_by_stats',0))
+    return [p['name'],round(a*pr,9),round(max(0,a-ign)*pr,9)]     # name, expected amount, amount productivity acts on
+def conds(p): return [[c['property'],c.get('min'),c.get('max')] for c in p.get('surface_conditions') or []]
+def build(d,mode):
+    items={}
+    for t in ITEM:
+        for n,p in d.get(t,{}).items():
+            if not p.get('parameter'): items[n]={'n':nm(n,'item-name','entity-name','equipment-name'),**({'sp':p['spoil_ticks']/60} if p.get('spoil_ticks') else {}),**({'h':1} if p.get('hidden') else {})}
+    for n,p in d['fluid'].items():
+        if not p.get('parameter'): items[n]={'n':nm(n,'fluid-name'),'f':1}
+    R=[]
+    def add(id,name,cats,t,i,o,kind,prod=0,sc=(),**x): R.append({'id':id,'n':name,'c':cats,'t':t,'i':i,'o':o,'k':kind,**({'p':1} if prod else {}),**({'sc':sc} if sc else {}),**x})
+    for n,r in d['recipe'].items():
+        if r.get('parameter') or not r.get('results'): continue
+        i=[[x['name'],x['amount']] for x in r.get('ingredients') or []]; o=[outp(x) for x in r['results']]
+        if any(x[0] not in items for x in i+o): continue
+        cats=r.get('categories') or ['crafting']
+        kind='recycle' if cats==['recycling'] and n!='scrap-recycling' else 'barrel' if n.endswith('-barrel') and n!='barrel' else 'craft'
+        name=(items[i[0][0]]['n']+' recycling') if kind=='recycle' and n.endswith('-recycling') else nm(n,'recipe-name') if n in names.get('recipe-name',{}) else items[n]['n'] if n in items else nm(n)
+        add(n,name,cats,r.get('energy_required',0.5),i,o,kind,r.get('allow_productivity'),conds(r))
+    for n,r in d['resource'].items():
+        m=r['minable']; o=[outp(x) for x in m['results']] if m.get('results') else [[m['result'],m.get('count',1),m.get('count',1)]]
+        i=[[m['required_fluid'],m['fluid_amount']/10]] if m.get('required_fluid') else []   # engine: fluid_amount is per 10 mining operations
+        add('mine:'+n,'Mine '+items[o[0][0]]['n'].lower() if not items[o[0][0]].get('f') else 'Pump '+items[o[0][0]]['n'].lower(),['mine:'+r.get('category','basic-solid')],m['mining_time'],i,o,'mine',1)
+    fl={}
+    PL={}
+    for n,p in {**d['planet'],**d.get('surface',{})}.items():
+        g=p.get('map_gen_settings') or {}; s=g.get('autoplace_settings') or {}
+        ents=set((s.get('entity') or {}).get('settings') or {})|set(g.get('autoplace_controls') or {})
+        tiles=set((s.get('tile') or {}).get('settings') or {})
+        props={k:v.get('default_value') for k,v in d['surface-property'].items()}; props.update(p.get('surface_properties') or {})
+        src=['mine:'+e for e in d['resource'] if e in ents]+sorted({'pump:'+d['tile'][t]['fluid'] for t in tiles if d['tile'].get(t,{}).get('fluid')})
+        PL[n]={'n':n.replace('-',' ').capitalize(),'props':props,'src':src}
+    for f in sorted({t['fluid'] for t in d['tile'].values() if t.get('fluid')}):
+        s=d['offshore-pump']['offshore-pump']['pumping_speed']*60; add('pump:'+f,'Pump '+items[f]['n'].lower(),['pump'],1,[],[[f,s,s]],'mine')
+    PL['nauvis']['src']+=['gather:wood','gather:raw-fish']
+    for w in('wood','raw-fish'): add('gather:'+w,'Gather '+items[w]['n'].lower(),[],0,[],[[w,1,1]],'gather')
+    if 'space-platform' in PL:
+        for c,p in d['asteroid-chunk'].items():
+            if c in items and not p.get('parameter'): add('gather:'+c,'Collect '+items[c]['n'].lower(),[],0,[],[[c,1,1]],'gather'); PL['space-platform']['src'].append('gather:'+c)
+    for seed,p in d['item'].items():
+        if p.get('plant_result'):
+            pl=d['plant'][p['plant_result']]; sc=conds(pl) or [['pressure',2000,2000]]
+            add('farm:'+p['plant_result'],'Grow '+nm(p['plant_result'],'entity-name').lower(),['farm'],pl['growth_ticks']/60,[[seed,1]],[outp(x) for x in pl['minable']['results']],'farm',0,sc)
+    for t in ITEM:
+        for n,p in d.get(t,{}).items():
+            if p.get('spoil_result'): add('spoil:'+n,items[n]['n']+' spoiling',[],p['spoil_ticks']/60,[[n,1]],[[p['spoil_result'],1,1]],'spoil')
+            if p.get('burnt_result'): add('burn:'+n,'Burn '+items[n]['n'].lower()+' in reactor',['reactor'],kw(p['fuel_value'])/kw(d['reactor']['nuclear-reactor']['consumption']),[[n,1]],[[p['burnt_result'],1,1]],'burn')
+            if p.get('rocket_launch_products'): add('launch:'+n,'Launch '+items[n]['n'].lower(),[],0,[[n,1],['rocket-part',d['rocket-silo']['rocket-silo']['rocket_parts_required']]],[outp(x) for x in p['rocket_launch_products']],'launch')
+    add('boil:steam','Boil steam',['boil'],1,[['water',60/ (10 if mode in('base','sa') else 1)]],[['steam',60,60]],'boil')
+    M={}
+    def mach(n,p,cats,speed,e=None,**x):
+        es=p.get('energy_source') or {'type':'void'}; rc=p.get('effect_receiver') or {}
+        k=kw(e or p.get('energy_usage','0W')); el=es['type']=='electric'
+        M[n]={'n':nm(n,'entity-name','item-name'),'s':speed,'c':cats,'m':p.get('module_slots',0),'kw':k,**({'dr':kw(es['drain']) if 'drain' in es else k/30} if el else {}),
+          **({'fuel':es.get('fuel_categories') or ['chemical'],'fe':es.get('effectivity',1)} if es['type']=='burner' else {}),
+          **({'bp':rc['base_effect']['productivity']} if rc.get('base_effect',{}).get('productivity') else {}),
+          **({'nb':1} if rc.get('uses_beacon_effects') is False else {}),**({'ae':p['allowed_effects']} if 'allowed_effects' in p else {}),
+          **({'sc':conds(p)} if conds(p) else {}),**({'fr':p['fixed_recipe']} if p.get('fixed_recipe') else {}),**x}
+    for t in('assembling-machine','furnace','rocket-silo'):
+        for n,p in d[t].items(): mach(n,p,p['crafting_categories'],p['crafting_speed'])
+    for n,p in d['mining-drill'].items(): mach(n,p,['mine:'+c for c in p['resource_categories']],p['mining_speed'],mine=1)
+    mach('offshore-pump',d['offshore-pump']['offshore-pump'],['pump'],1,'0W')
+    M['offshore-pump'].update(kw=0,dr=0); 
+    b=d['boiler']['boiler']; mach('boiler',b,['boil'],1,b['energy_consumption'])
+    r=d['reactor']['nuclear-reactor']; mach('nuclear-reactor',r,['reactor'],1); M['nuclear-reactor'].pop('fuel',None); M['nuclear-reactor']['kw']=0
+    if 'agricultural-tower' in d:
+        a=d['agricultural-tower']['agricultural-tower']; mach('agricultural-tower',a,['farm'],(2*a['radius']+1)**2-1)   # plots around the tower
+    fuels=[[n,kw(p['fuel_value'])/1e3,p.get('fuel_categories') or ['chemical']] for t in ITEM for n,p in d.get(t,{}).items() if p.get('fuel_value')]
+    bc=d['beacon']['beacon']
+    res={n:[[e['recipe'],e['change']] for e in t['effects'] if e['type']=='change-recipe-productivity'] for n,t in d['technology'].items() if t.get('effects')}
+    return {'items':items,'recipes':R,'machines':M,'planets':PL,'fuels':fuels,
+      'modules':{n:{'n':nm(n,'item-name'),'cat':p['category'],'e':p['effect']} for n,p in d['module'].items() if not p.get('parameter')},
+      'beacon':{'slots':bc['module_slots'],'eff':bc['distribution_effectivity'],'effq':bc.get('distribution_effectivity_bonus_per_quality_level',0),'profile':bc['profile'][:30],'kw':kw(bc['energy_usage']),'ae':bc['allowed_effects']},
+      'belts':sorted([[nm(n,'entity-name'),b['speed']*480] for n,b in d['transport-belt'].items()],key=lambda x:x[1]),
+      'quality':sorted([[n.capitalize(),q['level']] for n,q in d['quality'].items() if n!='quality-unknown'],key=lambda x:x[1]),
+      'research':{n:v for n,v in res.items() if v}}
+D={'version':version,'base':build(json.load(open(basef)),'base'),'sa':build(json.load(open(saf)),'sa')}
+for m in('base','sa'): json.dump({'version':version,**D[m]},open(os.path.join(out,m+'.json'),'w',encoding='utf8'),separators=(',',':'))
+for m in('base','sa'): print(m,{k:len(v) for k,v in D[m].items()},{k:sum(r['k']==k for r in D[m]['recipes']) for k in sorted({r['k'] for r in D[m]['recipes']})})

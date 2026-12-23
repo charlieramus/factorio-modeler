@@ -1,0 +1,17 @@
+{
+  "name": "factorio-modeler",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite --open",
+    "build": "vite build",
+    "offline": "vite build --mode offline",
+    "preview": "vite preview",
+    "test": "node tests/solver.test.js"
+  },
+  "devDependencies": {
+    "vite": "^8.4.5",
+    "vite-plugin-singlefile": "^2.3.4"
+  }
+}

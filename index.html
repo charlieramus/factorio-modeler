@@ -1,0 +1,18 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Factorio Modeler</title>
+<meta name="description" content="Plan Factorio and Space Age factories: machines, raw materials, belts and power for any item.">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml"></head><body>
+<header><h1>Factorio Modeler</h1><div class="seg" id="mode"><button data-v="base">Base game</button><button data-v="sa">Space Age</button></div>
+<div class="seg" id="unit"><button data-v="60">per min</button><button data-v="1">per sec</button></div><span id="ver"></span><button id="reset" class="quiet">Clear plan</button></header>
+<main><aside>
+<section><h2>Make</h2><div id="targets"></div><input id="add" list="itemlist" placeholder="Add an item, e.g. Rocket fuel" autocomplete="off" aria-label="Add an item to make"><datalist id="itemlist"></datalist></section>
+<section id="planetbox"><h2>Where</h2><select id="planet" aria-label="Planet"></select><label class="chk"><input type="checkbox" id="recycle"> Allow recycling recipes</label></section>
+<section><h2>Machines</h2><p class="hint">Untick what you haven't unlocked. The best ticked machine is used.</p><div id="machines"></div><label class="f">Burner fuel<select id="fuel"></select></label></section>
+<section><h2>Modules and beacons</h2><label class="f">Fill slots with<select id="module"></select></label><label class="f">Where that isn't allowed<select id="fallback"></select></label>
+<label class="f">Beacon module<select id="beacon"></select></label><label class="f">Beacons per machine<input type="number" id="beaconN" min="0" max="30"></label></section>
+<section id="qualbox"><h2>Quality of your gear</h2><label class="f">Machines<select id="machineQ"></select></label><label class="f">Modules<select id="moduleQ"></select></label><label class="f">Beacons<select id="beaconQ"></select></label><label class="f">Beacon modules<select id="beaconModQ"></select></label></section>
+<section><h2>Research</h2><label class="f">Mining productivity %<input type="number" id="mining" min="0" step="10"></label><div id="research"></div><label class="f">Fluid field yield %<input type="number" id="yield" min="1" step="10"></label></section>
+</aside><div id="out"><div id="chips"></div><div id="msg" role="status"></div><div id="sum"></div>
+<div class="seg" id="view"><button data-v="table">Table</button><button data-v="graph">Flow</button></div><div id="table"></div><div id="graph"></div></div></main>
+<footer>Unofficial fan project. Not affiliated with or endorsed by Wube Software.</footer>
+<script type="module" src="/src/main.js"></script></body></html>
