@@ -30,6 +30,14 @@ To update for a new game version (needs [uv](https://docs.astral.sh/uv/)):
 
 `node tests/solver.test.js sa/fulgora` checks one planet, so sweeps can run side by side.
 
+## Icons
+
+The icons are not in this repository. Without them the app shows text tiles. To build them from your own copy of the game (needs uv; anything your copy lacks, such as Space Age items, comes from the Factorio wiki):
+
+    uv run --with pillow python tools/build_icons.py "<Factorio>"
+
+This writes `src/generated/`, which git ignores. Factorio's item and machine art is © Wube Software Ltd. and is not covered by any licence here, so check Wube's terms before publishing a build that includes it.
+
 ## How it chooses recipes
 
 `solver.js` is a linear program that minimises raw material use, then machine count. "Avoid" on a row makes it find another way. Clicking an ingredient treats it as supplied from elsewhere.
@@ -42,4 +50,4 @@ To update for a new game version (needs [uv](https://docs.astral.sh/uv/)):
 - Agricultural tower crane speed (towers are assumed to have all 48 plots planted)
 - Space Age item names are derived from internal ids, so a few differ from the in-game name
 
-Unofficial fan project, not affiliated with or endorsed by Wube Software.
+Unofficial fan project, not affiliated with or endorsed by Wube Software. Factorio item and machine art © Wube Software Ltd.

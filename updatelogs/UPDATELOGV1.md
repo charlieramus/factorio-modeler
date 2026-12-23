@@ -103,7 +103,22 @@ Look at the sheet yourself and say whether any icon is wrong or badly cropped.
 
 ## Stage 2 Report
 
-_Pending._
+Added `tools/build_icons.py` (run with uv and Pillow) and `src/icons.js`. The sheet and its index go to `src/generated/`, which git ignores.
+
+| | found / total | from the game | from the wiki | missing |
+|---|---|---|---|---|
+| Base game | 207 / 207 | 195 | 12 | none |
+| Space Age | 309 / 309 | 194 | 115 | none |
+
+Totals count visible items plus every machine. The sheet is one 1152 x 1152 WebP of 701 KB with 18 x 18 cells of 64px. WebP rather than PNG because the offline page carries the whole image inside itself.
+
+**Downloads.** Names are looked up 50 to a request and files fetched four at a time with a generic User-Agent, one retry, and a cache in `~/.cache/factorio-modeler-icons`. A file is used only if it comes from the wiki's own host, is under 2 MB, starts with a PNG signature and decodes at a sane size. Nine Space Age names differ on the wiki and sit in a small alias table (Tesla gun, Plasma, Fluoroketone (cold) and so on).
+
+**At runtime** `icon(id, name)` returns an element: a slice of the sheet, or a coloured tile with the item's initials. The image address is set once as a CSS variable, so the offline page does not repeat it per icon.
+
+**Looked at the sheet:** no wrong item, no mipmap strip showing, nothing badly cropped. `copper-cable` and `copper-wire` look alike because the game draws them alike.
+
+Verify: `npm run build` and `npm run offline` pass both with and without the sheet. The offline page is 1,180 KB with it and 216 KB without. `npm test` passes. Wube's copyright notice is in the footer and README.
 
 ---
 

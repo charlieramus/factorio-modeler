@@ -1,4 +1,5 @@
 import './style.css';
+import './icons.js';
 import { D, P, nm, ui } from './state.js';
 import { $ } from './format.js';
 import { lockedFor } from './solver.js';
