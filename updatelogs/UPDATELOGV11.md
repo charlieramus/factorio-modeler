@@ -97,7 +97,14 @@ art, in both themes and a narrow window, and get an answer before going on.
 
 ## Stage 2 Report
 
-_Pending._
+**Done.** Charlie saw the screenshots on 2026-12-23 and said to go on. `npm test` (35 runs) and `npm run build` pass.
+
+- **The badge** (`src/badge.js`) names the planet of the open level, with its picture, and follows as you go in and out. Its menu lists the planets of this factory to go to, "Add a planet…" and "Change this planet…". A factory on one planet still gets the six planets to choose from at once.
+- **Adding a planet** (`addSection()` in `src/canvas.js`) puts an empty section on the top level, named after its planet, and opens it. A section still called after its planet is renamed when its planet changes.
+- **Pictures and colours:** `src/planets.js` gives the picture, `--p-<planet>` in `src/style.css` the colour, one set for each theme. `tools/build_icons.py` can get all six pictures: Nauvis from the game, the rest from the Factorio wiki. They are in the same sheet that stays out of git. Without it there are discs.
+- **Colours were measured.** No two planets are closer than 8 (OKLab distance × 100) in either theme, also with simulated red-green colour blindness, and each has at least 3:1 contrast with the bar. For comparison, the red and green of missing and spare are 0.8 apart in the dark theme for one kind of colour blindness. That was so before this log; they also differ by side.
+- **A section on the canvas** has its planet's picture, its name, the planet's name when that differs, and a frame in its colour. The PNG draws the same. The base game shows none of it.
+- **Nothing covers the badge:** checked at 1440, 820, 700 and 375 pixels wide, with an outpost panel, a machine panel, inside a section, and with the stats open. On a phone the stats now start below it.
 
 ---
 

@@ -4,7 +4,7 @@ import { placeAt, ruledOut } from './place.js';
 import { nodeConfig } from './flow.js';
 import { $, h } from './format.js';
 import { icon } from './icons.js';
-import { disc } from './planets.js';
+import { face } from './planets.js';
 
 const PLAIN = r => r.k !== 'recycle';
 function here(r, s) { return !ruledOut(D(), r, s.planet) && !!nodeConfig(D(), { recipe: r.id }, s) && r.o.some(([i]) => !D().items[i].h && i !== 'fluid-unknown'); }
@@ -39,7 +39,7 @@ function mark(k) { if (!rows.length) return; at = (k + rows.length) % rows.lengt
 export function openPicker(x, y, ask, pick, more = []) {
   done = pick; const res = h('div', { id: 'found', role: 'listbox', 'aria-label': 'Recipes' });
   const fill = () => { const { near: all, away } = search(input.value, ask), place = D().planets[placeAt(doc(), level()).planet].n; shown = [...away.map(([r, planet]) => ({ r, planet })), ...all.slice(0, SHOW)]; const q = input.value.trim().toLowerCase(), others = more.filter(m => m.label.toLowerCase().includes(q)), first = shown.length; shown.push(...others);
-    rows = shown.map((r, k) => h('div', { class: 'row', role: 'option', id: 'r' + k, 'aria-selected': 'false', onpointermove: () => { if (at !== k) mark(k); }, onclick: () => choose(k) }, r.planet ? [icon(r.r.o[0][0], itemName(r.r.o[0][0])), h('span', { class: 'rn' }, r.r.n), h('span', { class: 'where' }, disc(r.planet), D().planets[r.planet].n)] : r.label ? [icon(r.icon, itemName(r.icon)), h('span', { class: 'rn' }, r.label)] : [icon(r.o[0][0], itemName(r.o[0][0])), h('span', { class: 'rn' }, r.n), h('span', { class: 'mix' }, r.i.slice(0, 5).map(([i]) => icon(i, itemName(i))), h('i', {}, '→'), r.o.slice(0, 4).map(([i]) => icon(i, itemName(i))))]));
+    rows = shown.map((r, k) => h('div', { class: 'row', role: 'option', id: 'r' + k, 'aria-selected': 'false', onpointermove: () => { if (at !== k) mark(k); }, onclick: () => choose(k) }, r.planet ? [icon(r.r.o[0][0], itemName(r.r.o[0][0])), h('span', { class: 'rn' }, r.r.n), h('span', { class: 'where' }, face(r.planet), D().planets[r.planet].n)] : r.label ? [icon(r.icon, itemName(r.icon)), h('span', { class: 'rn' }, r.label)] : [icon(r.o[0][0], itemName(r.o[0][0])), h('span', { class: 'rn' }, r.n), h('span', { class: 'mix' }, r.i.slice(0, 5).map(([i]) => icon(i, itemName(i))), h('i', {}, '→'), r.o.slice(0, 4).map(([i]) => icon(i, itemName(i))))]));
     res.replaceChildren(...(away.length ? [h('p', {}, `Not on ${place}, but on another planet:`)] : []), ...rows.slice(0, first), ...(all.length > SHOW ? [h('p', {}, `${all.length - SHOW} more. Type to narrow it down.`)] : first ? [] : [h('p', {}, ask ? `Nothing that ${ask.side === 'in' ? 'uses' : 'makes'} ${itemName(ask.item).toLowerCase()} matches.` : 'No recipe matches.')]), ...(others.length ? [h('div', { class: 'more' }, rows.slice(first))] : [])); mark(0); };
   const choose = k => { const r = shown[k], f = done; if (!r) return; closePicker(); if (r.planet) f(r.r, r.planet); else f(r.label ? r.value : r); };
   const input = h('input', { id: 'find', type: 'text', autocomplete: 'off', spellcheck: 'false', role: 'combobox', 'aria-expanded': 'true', 'aria-controls': 'found', placeholder: ask ? `${ask.side === 'in' ? 'What uses' : 'What makes'} ${itemName(ask.item).toLowerCase()}?` : 'Find a recipe, item or ingredient', 'aria-label': 'Find a recipe', oninput: fill,

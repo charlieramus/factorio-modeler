@@ -72,12 +72,13 @@ def main():
         d = json.loads((ROOT / 'src' / 'data' / f'{game}.json').read_text(encoding='utf8'))
         ids = {i: v['n'] for i, v in d['items'].items() if not v.get('h') and i != 'fluid-unknown'}
         ids.update({i: v['n'] for i, v in d['machines'].items()})
+        if game == 'sa': ids.update({'planet:' + i: p['n'] for i, p in d['planets'].items()})
         games[game] = ids; want.update(ids)
     files = {}
     for f in sorted(graphics.glob('*/graphics/icons/**/*.png'), key=lambda f: len(f.parts), reverse=True): files[f.stem] = f   # the shallowest file wins
     icons, source = {}, {}
     for i in want:
-        f = files.get(i)
+        f = files.get(i.split(':')[-1])
         if f: icons[i] = square(open_png(f.read_bytes())); source[i] = 'local'
 
     name = {i: WIKI.get(i, want[i][:1].upper() + want[i][1:]) for i in want if i not in icons}

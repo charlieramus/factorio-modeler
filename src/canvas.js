@@ -13,6 +13,7 @@ import { evaluate, isSplitter, limitFor, nodeConfig, recipe, settings } from './
 import { $, fmt, h, parseLimit, per, power, rate } from './format.js';
 import { supplied } from './build.js';
 import { gem, icon } from './icons.js';
+import { face as pictureOf, planetName } from './planets.js';
 import { closePicker, openPicker, pickerOpen } from './picker.js';
 
 const SVG = 'http://www.w3.org/2000/svg', SPLITTER = Symbol('splitter'), AUTO = Symbol('auto-build');
@@ -76,13 +77,13 @@ function limitBox(n, v) {
     onkeydown: e => { if (e.key === 'Enter' || e.key === 'Escape') { e.preventDefault(); v.el.focus({ preventScroll: true }); } if (!((e.ctrlKey || e.metaKey) && /^[zy]$/i.test(e.key))) e.stopPropagation(); } });
 }
 function build(kind, n, p, cfg) {
-  const s = size(p, kind), v = { kind, p, s, x: n.x, y: n.y, tags: {}, sig: '', input: null };
+  const s = size(p, n.planet ? 'section' : kind), v = { kind, planet: n.planet || '', p, s, x: n.x, y: n.y, tags: {}, sig: '', input: null };
   const cell = (c, side, k, l) => { const tag = h('span', { class: 'amt' }), b = h('button', { class: 'port ' + side, 'data-side': side, 'data-key': c.key, tabindex: -1, type: 'button' }, c.item ? icon(c.item, itemName(c.item)) : h('span', { class: 'hole' }), tag); b.style.top = k * s.body / l.length + 'px'; b.style.height = s.body / l.length + 'px'; v.tags[side + c.key] = [b, tag]; return b; };
   v.count = h('div', { class: 'count' }); let mid;
-  if (kind === 'outpost') { v.title = h('span', { class: 'name' }); mid = h('div', { class: 'mid' }, v.title); }
+  if (kind === 'outpost') { v.title = h('span', { class: 'name' }); mid = h('div', { class: 'mid' }, n.planet && pictureOf(n.planet), v.title, n.planet && (v.on = h('span', { class: 'on-planet' }))); }
   else { const item = kind === 'splitter' ? 'splitter' : cfg && cfg.mid ? cfg.mid : recipe(D(), n.recipe).o[0][0], face = icon(item, (D().machines[item] || { n: itemName(item) }).n); face.classList.add('face'); v.face = item; v.badges = badges(cfg); mid = h('div', { class: 'mid' }, face, drawBadges(v.badges)); }
   mid.style.cssText = `left:${p.ins.length ? CELL : 0}px;width:${s.mid}px;height:${s.body}px`; if (kind === 'node') { v.input = limitBox(n, v); v.how = h('button', { class: 'how', type: 'button', tabindex: -1, onclick: () => { if (!picked.has(n.id) || picked.size > 1) pick([n.id]); flipCount(new Set([n.id])); } }); v.unit = h('span', { class: 'unit' }); v.strip = h('div', { class: 'strip' }, v.how, v.input, v.unit); }
-  v.el = h('div', { class: 'node ' + kind, 'data-id': n.id, tabindex: 0, role: 'group' }, p.ins.map((c, k) => cell(c, 'in', k, p.ins)), mid, p.outs.map((c, k) => cell(c, 'out', k, p.outs)), v.count, v.strip);
+  v.el = h('div', { class: 'node ' + kind + (n.planet ? ' section ' + n.planet : ''), 'data-id': n.id, tabindex: 0, role: 'group' }, p.ins.map((c, k) => cell(c, 'in', k, p.ins)), mid, p.outs.map((c, k) => cell(c, 'out', k, p.outs)), v.count, v.strip);
   v.el.style.width = s.w + 'px'; v.el.style.height = s.h + 'px'; return v;
 }
 /* A note is a card with text. An area is a coloured rectangle that lets clicks through to the canvas, all but its title. */
@@ -166,12 +167,12 @@ export function draw() {
   const { planet } = placeAt(d, at), here = things(d).filter(v => v.in === at), live = new Set(here.map(n => n.id)); crumbs(d, at);
   for (const [id, v] of views) if (!live.has(id)) { v.el.remove(); views.delete(id); } for (const id of picked) if (!live.has(id)) picked.delete(id);
   for (const n of here) {
-    if (n.id[0] === 't') { drawNote(n); continue; } const kind = n.id[0] === 'g' ? 'outpost' : isSplitter(n) ? 'splitter' : 'node', R = results.nodes.get(n.id), cfg = R && R.cfg, p = cells(kind, n), sig = [app.mode, kind, n.recipe, cfg && cfg.mid, JSON.stringify(badges(cfg)), ...p.ins.map(c => c.key + c.item), '>', ...p.outs.map(c => c.key + c.item)].join('|'); let v = views.get(n.id);
+    if (n.id[0] === 't') { drawNote(n); continue; } const kind = n.id[0] === 'g' ? 'outpost' : isSplitter(n) ? 'splitter' : 'node', R = results.nodes.get(n.id), cfg = R && R.cfg, p = cells(kind, n), sig = [app.mode, kind, n.planet, n.recipe, cfg && cfg.mid, JSON.stringify(badges(cfg)), ...p.ins.map(c => c.key + c.item), '>', ...p.outs.map(c => c.key + c.item)].join('|'); let v = views.get(n.id);
     if (!v || v.sig !== sig) { const nv = build(kind, n, p, cfg), had = v && v.el === document.activeElement; if (v) v.el.replaceWith(nv.el); else $('#nodes').append(nv.el); nv.sig = sig; views.set(n.id, v = nv); if (had) v.el.focus({ preventScroll: true }); }
     v.p = p; v.x = n.x; v.y = n.y; place(v); const name = nameOf(n.id), box = seen.boxes.get(n.id), free = kind === 'node' && machineFree(n), flag = box ? box.unsized ? box.unsized + ' without a size' : '' : R.problem && (kind === 'node' || n.id && R.ins.length) ? WHY[R.problem] : '', stray = kind === 'node' && (!R.cfg || !!ruledOut(D(), recipe(D(), n.recipe), planet)), shown = stray ? 'not here' : box ? power(box.kw) : kind === 'splitter' || free ? rate(R.crafts) : fmt(R.machines), under = kind === 'node' && R.cap !== null && !R.problem && (free ? R.crafts : R.machines) < R.cap * (1 - 1e-6), short = under && n.aim;
-    v.count.classList.toggle('stray', stray); v.count.textContent = stray ? shown : short && !free ? `${shown} of ${fmt(R.cap)}` : shown; const has = v.badges ? v.badges.said : ''; v.el.title = kind === 'outpost' ? name + ' (double-click to open)' : name + (has ? '\n' + has : ''); v.el.classList.toggle('flag', !!flag); if (v.title) v.title.textContent = name;
+    v.count.classList.toggle('stray', stray); v.count.textContent = stray ? shown : short && !free ? `${shown} of ${fmt(R.cap)}` : shown; const has = v.badges ? v.badges.said : ''; v.el.title = kind === 'outpost' ? name + ' (double-click to open)' : name + (has ? '\n' + has : ''); v.el.classList.toggle('flag', !!flag); if (v.title) v.title.textContent = name; if (v.on) { const on = planetName(n.planet); v.on.textContent = name.startsWith(on) ? '' : on; v.el.title = `${name}, on ${on} (double-click to open)`; }
     if (v.input) { v.input.placeholder = R.problem === 'needs-limit' ? 'how many?' : flag; v.input.classList.toggle('under', under); showUnit(n, v, free); if (document.activeElement !== v.input) v.input.value = limitText(n); }
-    v.el.setAttribute('aria-label', `${name}, ${box ? 'outpost, ' : ''}${shown}${kind === 'node' && !free ? ' machines' : ''}${has ? ', ' + has : ''}${flag ? ', ' + flag : ''}${short ? `, held back from ${limitText(n)} ${itemName(n.aim).toLowerCase()} ${per()}` : ''}`);
+    v.el.setAttribute('aria-label', `${name}, ${n.planet ? `on ${planetName(n.planet)}, ` : box ? 'outpost, ' : ''}${shown}${kind === 'node' && !free ? ' machines' : ''}${has ? ', ' + has : ''}${flag ? ', ' + flag : ''}${short ? `, held back from ${limitText(n)} ${itemName(n.aim).toLowerCase()} ${per()}` : ''}`);
     for (const [side, l] of [['in', p.ins], ['out', p.outs]]) for (const c of l) { const [b, tag] = v.tags[side + c.key], amount = c.open && c.amount > 0 ? rate(c.amount) : '', what = c.item ? itemName(c.item) : 'Nothing yet';
       b.classList.toggle('open', c.open); b.classList.toggle('faint', !c.open && !c.linked); tag.textContent = amount; b.title = what; b.setAttribute('aria-label', `${what}, ${side === 'in' ? 'input' : 'output'}${amount ? `, ${amount} ${side === 'in' ? 'missing' : 'spare'}` : ''}`);
       if (kind === 'splitter') b.classList.toggle('first', String(side === 'in' ? n.inFirst : n.filter ? n.outFirst || 0 : n.outFirst) === c.key); }
@@ -220,9 +221,17 @@ const placeName = (planet = placeAt(doc(), level()).planet) => D().planets[plane
 /* An edit that can bring machines to another planet. It says what no longer runs or fits there. */
 function across(edit, asked = 0) { const was = doc(); change(edit); seal(); return () => { const t = shifted(D(), was, doc(), asked); if (t) say(t); }; }
 /* Put the section that a level belongs to, or the factory itself, on another planet. */
-export const setPlanet = (planet, at = level()) => across(d => settle(d, at, planet))();
+export const setPlanet = (planet, at = level()) => across(d => { const { id } = placeAt(d, at), g = d.outposts.find(v => v.id === id); if (g) renamed(g, g.planet, planet); settle(d, at, planet); })();
+/* A section still called after its old planet is called after the new one. */
+const renamed = (g, was, planet) => { const old = was ? planetName(was) : ''; if (old && new RegExp(`^${old}( \\d+)?$`).test(g.name)) g.name = planetName(planet) + g.name.slice(old.length); };
+/* A new, empty section beside what is on the top level, and go there. */
+export function addSection(planet) {
+  let id; change(d => { const top = things(d).filter(v => !v.in), last = top.filter(v => v.planet).pop(), base = planetName(planet), used = d.outposts.map(g => g.name); let name = base; for (let k = 2; used.includes(name); k++) name = `${base} ${k}`;
+    const g = { id: freshId(d.outposts, 'g'), name, planet, x: last ? last.x + 300 : top.length ? Math.min(...top.map(v => v.x)) : 0, y: last ? last.y : top.length ? Math.min(...top.map(v => v.y)) - 260 : 0, in: '' }; while (top.some(v => Math.abs(v.x - g.x) < 260 && Math.abs(v.y - g.y) < 200)) g.x += 300; id = g.id; d.outposts.push(g); }); seal();
+  enter(id); say(`This is ${planetName(planet)}. Double-click to place a recipe, or press B to auto-build. What you make here can be linked to machines on other planets from the main factory.`);
+}
 /* Make an outpost a Planet section, or with '' an ordinary outpost again. */
-export const setSection = (id, planet) => across(d => { const g = d.outposts.find(v => v.id === id); if (planet) g.planet = planet; else delete g.planet; })();
+export const setSection = (id, planet) => across(d => { const g = d.outposts.find(v => v.id === id); if (planet) { renamed(g, g.planet, planet); g.planet = planet; } else delete g.planet; })();
 const SPLIT = { value: SPLITTER, icon: 'splitter', label: 'Splitter, to share or combine links' };
 export function addAt(cx, cy) { const [x, y] = toWorld(cx, cy); openPicker(cx, cy, null, (r, planet) => add(r, x, y, null, planet), [SPLIT]); }
 function addFrom(from, cx, cy, wx, wy) {
