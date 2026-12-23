@@ -6,7 +6,8 @@ import { placeAt } from './place.js';
 import { face, planetName } from './planets.js';
 import { fromFile, fromLink, toFile, toLink } from './share.js';
 import { picture } from './picture.js';
-import { buildPicture } from './buildview.js';
+import { openExport } from './export.js';
+import { buildPicture, fitBuild } from './buildview.js';
 import { seen } from './buildside.js';
 import { $, h } from './format.js';
 import { icon } from './icons.js';
@@ -28,6 +29,8 @@ addEventListener('pointerdown', e => { if (!menu.hidden && !menu.contains(e.targ
 /* naming: the tab whose name is being typed, a factory's id or that and a section's. */
 const row = $('#tabs'); let naming = null;
 function rename(key) { naming = key; showTabs(); const i = row.querySelector('input'); if (i) { i.focus(); i.select(); } }
+/* A tab for building with real buildings on the ground, empty. */
+export function newBuild(mode) { newTab({ kind: 'build', mode }); fitBuild(); $('#site').focus({ preventScroll: true }); }
 export function remove(t) { const back = deleteTab(t.id); say(`Deleted “${t.name}”.`, back && ['Undo', back]); }
 /* While factories for both games are open, the Space Age ones say so, because opening one switches the game. */
 export function showTabs() { const both = new Set(allTabs().map(t => t.mode)).size > 1;
@@ -40,7 +43,7 @@ export function showTabs() { const both = new Set(allTabs().map(t => t.mode)).si
       own && face(own), t.kind === 'build' && h('i', { 'aria-label': 'Build: ' }, '▦'), h('span', {}, t.name), own && h('em', {}, planetName(own)), both && t.mode === 'sa' && h('small', { title: 'Space Age' }, 'SA')), main = on && naming !== t.id ? h('span', { class: here ? 'on' : 'mine' }, b, menu()) : b; if (!own) return main;
     /* A factory on several planets is one group: its own tab and one for each section, under a line in the planets' colours. */
     const planet = (id, e) => h('span', { class: 'part ' + id }, e); return h('span', { class: 'joined', role: 'group', 'aria-label': `${t.name}, a factory on several planets` }, planet(own, main), sections.map(g => { const key = t.id + ' ' + g.id, place = planetName(g.planet), same = g.name.startsWith(place), open = at === g.id; if (naming === key) return planet(g.planet, field(key, g.name, 'Section name', v => renameSection(g.id, v)));
-      const s = h('button', { type: 'button', class: 'tab', 'aria-current': open && 'page', title: `${g.name}, on ${place}, part of ${t.name}`, 'aria-label': `${same ? g.name : `${g.name}, on ${place}`}, part of ${t.name}`, onclick: () => go(g.id), ondblclick: () => rename(key) }, face(g.planet), h('span', {}, g.name), !same && h('em', {}, place)); return planet(g.planet, open ? h('span', { class: 'on' }, s, dots('Section menu', () => [['Rename', () => rename(key)], ['Delete', () => removeSection(g.id)]])) : s); })); }), h('button', { type: 'button', class: 'tab', title: 'New factory', 'aria-label': 'New factory', onclick: () => { newTab(); fit(); } }, '+')); row.querySelector('.on')?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+      const s = h('button', { type: 'button', class: 'tab', 'aria-current': open && 'page', title: `${g.name}, on ${place}, part of ${t.name}`, 'aria-label': `${same ? g.name : `${g.name}, on ${place}`}, part of ${t.name}`, onclick: () => go(g.id), ondblclick: () => rename(key) }, face(g.planet), h('span', {}, g.name), !same && h('em', {}, place)); return planet(g.planet, open ? h('span', { class: 'on' }, s, dots('Section menu', () => [['Rename', () => rename(key)], ['Delete', () => removeSection(g.id)]])) : s); })); }), h('button', { type: 'button', class: 'tab', title: 'New factory or build', 'aria-label': 'New factory or build', 'aria-haspopup': 'menu', onclick: e => openMenu(e.currentTarget, [['New factory', () => { newTab(); fit(); }], ['New build, base game', () => newBuild('base')], ['New build, Space Age', () => newBuild('sa')]]) }, '+')); row.querySelector('.on')?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
 }
 
 /* ---- in and out ---- */
@@ -49,16 +52,20 @@ const fileName = ext => (current().name.replace(/[^\p{L}\p{N} _-]/gu, '').trim()
 const some = () => (building() ? seen().list : doc().nodes).length > 0 || (say('There is nothing here yet.'), false);
 export const saveFile = () => { if (some()) { save(new Blob([toFile(current())], { type: 'application/json' }), fileName('.json')); say('Saved to your downloads.'); } };
 export async function savePicture() { if (!some()) return; const blob = await (building() ? buildPicture() : picture()); if (blob) { save(blob, fileName('.png')); say('Picture saved to your downloads.'); } else say('This browser could not make the picture.'); }
+/* Browsers cut addresses at different lengths, the shortest at about 80,000 characters. */
+const LONGEST = 64000;
+function tooLong() { const box = $('#link'); box.replaceChildren(h('form', { method: 'dialog' }, h('h2', {}, 'Too large for a link'), h('p', { class: 'why' }, 'Some browsers would cut a link this long. Copy the blueprint string instead: it opens here and in the game. Or save a file.'), h('div', { class: 'acts' }, h('button', { type: 'button', onclick: () => { box.close(); saveFile(); } }, 'Save as a file'), h('button', { type: 'button', class: 'main', onclick: () => { box.close(); openExport(); } }, 'Copy blueprint')))); box.showModal(); }
 export async function shareLink() {
   if (!some()) return; let url; try { url = location.href.split('#')[0] + '#f=' + await toLink(current()); } catch (e) { return say('This browser cannot make a link. Save a file instead.'); }
+  if (building() && url.length > LONGEST) return tooLong();
   const size = url.length.toLocaleString('en-US'), more = location.protocol === 'file:' ? ' It only works on this computer, because this page is a file.' : url.length > 8000 ? ' Some chat apps cut links this long. A file is safer.' : '';
   try { await navigator.clipboard.writeText(url); say(`Link copied, ${size} characters.${more}`); } catch (e) { const box = $('#link'); box.replaceChildren(h('form', { method: 'dialog' }, h('h2', {}, 'Share link'), h('p', { class: 'why' }, `Copy this link, ${size} characters.${more}`), h('textarea', { readonly: true, rows: 4, 'aria-label': 'Share link' }, url), h('button', { class: 'main' }, 'Done'))); box.showModal(); box.querySelector('textarea').select(); }
 }
 function take(r) {
-  if (r.error) return say(r.error); newTab({ mode: r.mode, name: r.name, doc: r.doc }); fit();
+  if (r.error) return say(r.error); newTab({ kind: r.kind, mode: r.mode, name: r.name, doc: r.doc }); if (building()) fitBuild(); else fit();
   say(r.lost ? `Opened “${current().name}” without ${r.lost} machine${r.lost > 1 ? 's' : ''} this version does not know.` : `Opened “${current().name}” in a new tab.`);
 }
-export function openFile() { const i = h('input', { type: 'file', accept: '.json,application/json' }); i.addEventListener('change', async () => { const f = i.files[0]; if (!f) return; if (f.size > 8e6) return say('This factory is too large to open.'); let t; try { t = await f.text(); } catch (e) { return say('That file could not be read.'); } take(fromFile(DATA, t)); }); i.click(); }
+export function openFile() { const i = h('input', { type: 'file', accept: '.json,application/json' }); i.addEventListener('change', async () => { const f = i.files[0]; if (!f) return; if (f.size > 64e6) return say('This factory is too large to open.'); let t; try { t = await f.text(); } catch (e) { return say('That file could not be read.'); } take(fromFile(DATA, t)); }); i.click(); }
 /* A share link always becomes a new tab. The address is then cleared, so reloading does not open it again. */
 export async function readAddress() { const m = /^#f=(.*)$/s.exec(location.hash); if (!m) return; history.replaceState(null, '', location.pathname + location.search); take(await fromLink(DATA, m[1])); }
 addEventListener('hashchange', readAddress);

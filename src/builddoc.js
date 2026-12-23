@@ -3,7 +3,7 @@
    draw and check. Nothing else should read the blueprint itself: it is untrusted.
    `said` is there once the user has said what comes in somewhere: by spot, such as "4.5,0.5", a list of item names for each lane, or null for a lane not spoken of. */
 import { object } from './doc.js';
-import { modern, shallow, versionOf } from './blueprint.js';
+import { CURRENT, isOld, modernOne, shallow, versionOf } from './blueprint.js';
 import { rail, size } from './tiles.js';
 
 export const MOST = 100000;
@@ -13,6 +13,8 @@ function told(raw) {
   const out = {}; for (const [k, v] of Object.entries(object(raw)).slice(0, SPOTS)) { if (!SPOT.test(k)) continue; const l = list(v).slice(0, 2).map(x => Array.isArray(x) ? [...new Set(x.filter(i => typeof i === 'string' && i && i.length <= LONG && !/^[?~]/.test(i)))].slice(0, ITEMS) : null); if (l.some(Boolean)) out[k] = l; }
   return out;
 }
+/* A build with nothing in it. */
+export const blank = () => ({ blueprint: { item: 'blueprint', version: CURRENT, entities: [] } });
 export const clean = raw => { const b = object(object(raw).blueprint), said = told(object(raw).said); return { blueprint: shallow(b) ? b : {}, ...(Object.keys(said).length ? { said } : {}) }; };
 /* Change what comes in at a spot, on a build being edited. Null for a lane takes back what was said. */
 export function tell(d, key, lanes) { const said = { ...d.said }; if (lanes && lanes.some(Boolean)) said[key] = lanes; else delete said[key]; if (Object.keys(said).length) d.said = said; else delete d.said; }
@@ -31,19 +33,30 @@ const RAIL = /rail(-[ab])?$/;
 const onGrid = b => !!b && b.d > 0 && !RAIL.test(b.t);
 function box(b, d, name) { if (!b) return [-0.5, -0.5, 0.5, 0.5]; const way = RAIL.test(b.t) && rail(name, d); if (way) { const [[p, q], , [r, s]] = way; return [Math.min(p, r, -0.7), Math.min(q, s, -0.7), Math.max(p, r, 0.7), Math.max(q, s, 0.7)]; } if (onGrid(b)) { const [w, h] = size(b, d); return [-w / 2, -h / 2, w / 2, h / 2]; } const [x1, y1, x2, y2] = b.b, a = d * Math.PI / 8, c = Math.abs(Math.cos(a)), s = Math.abs(Math.sin(a)), w = Math.max(x2 - x1, 0.6) / 2, h = Math.max(y2 - y1, 0.6) / 2, X = w * c + h * s, Y = w * s + h * c; return [-X, -Y, X, Y]; }
 
-const read = new WeakMap();
+/* One building as the rest of the app sees it, from its entry in 2.x terms. Null when it is not a building at all. */
+export function stand(L, e, i = -1) {
+  const who = named(e && typeof e === 'object' && e.name), p = object(object(e).position); if (!who || ![p.x, p.y].every(v => Number.isFinite(v) && Math.abs(v) <= FAR)) return null;
+  const b = Object.hasOwn(L.buildings, who.name) ? L.buildings[who.name] : null, d = Number.isInteger(e.direction) && e.direction >= 0 && e.direction < 16 ? e.direction : 0, z = box(b, d, who.name), r = named(e.recipe);
+  return { i, name: who.name, b, x: p.x, y: p.y, d, box: [p.x + z[0], p.y + z[1], p.x + z[2], p.y + z[3]], out: e.type === 'output', recipe: r ? r.name : '', q: typeof e.quality === 'string' ? e.quality.slice(0, LONG) : 'normal', items: wants(e.items), e };
+}
+/* Entries are never changed in place, so what was read from one holds for as long as it is in a build, and an edit reads only what it changed. */
+const read = new WeakMap(), ones = new WeakMap();
+function oneOf(L, raw, i, old) {
+  if (!raw || typeof raw !== 'object') return null; let had = ones.get(raw); if (!had || had.L !== L || had.old !== old) ones.set(raw, had = { L, old, v: stand(L, old ? modernOne(raw) : raw, i) });
+  if (had.v && had.v.i !== i) had.v = { ...had.v, i }; return had.v;
+}
 /* The buildings in a build, checked, in 2.x terms. L is the building data, for both games.
    Gives { list, unknown, odd, updated, version }. Each in `list` is { i, name, b, x, y, d, box, out, recipe, q, items, e }: its place in the blueprint, the data for it or null, its middle, its direction,
    the box it fills on the ground, whether an underground is the way out, its recipe, its quality, what it asks for, and all of it as inert data. `unknown` counts the names we have no data for, `odd` entries that are not buildings at all. */
 export function see(L, doc) {
-  if (read.has(doc)) return read.get(doc); const { blueprint, updated } = modern(doc.blueprint), out = { list: [], unknown: new Map(), odd: 0, updated, version: versionOf(doc.blueprint) };
-  list(blueprint.entities).slice(0, MOST).forEach((e, i) => {
-    const who = named(e && typeof e === 'object' && e.name), p = object(object(e).position); if (!who || ![p.x, p.y].every(v => Number.isFinite(v) && Math.abs(v) <= FAR)) { out.odd++; return; }
-    const b = Object.hasOwn(L.buildings, who.name) ? L.buildings[who.name] : null, d = Number.isInteger(e.direction) && e.direction >= 0 && e.direction < 16 ? e.direction : 0, z = box(b, d, who.name), r = named(e.recipe); if (!b) out.unknown.set(who.name, (out.unknown.get(who.name) || 0) + 1);
-    out.list.push({ i, name: who.name, b, x: p.x, y: p.y, d, box: [p.x + z[0], p.y + z[1], p.x + z[2], p.y + z[3]], out: e.type === 'output', recipe: r ? r.name : '', q: typeof e.quality === 'string' ? e.quality.slice(0, LONG) : 'normal', items: wants(e.items), e });
-  });
+  const bp = doc.blueprint; if (read.has(doc)) return read.get(doc); const updated = isOld(bp), out = { list: [], unknown: new Map(), odd: 0, updated, version: versionOf(bp) };
+  list(bp.entities).slice(0, MOST).forEach((raw, i) => { const v = oneOf(L, raw, i, updated); if (!v) { out.odd++; return; } if (!v.b) out.unknown.set(v.name, (out.unknown.get(v.name) || 0) + 1); out.list.push(v); });
   read.set(doc, out); return out;
 }
+/* Which buildings stand on each tile, by "x,y" of its top left corner. */
+const grounds = new WeakMap();
+export function groundOf(seen) { let on = grounds.get(seen); if (!on) { grounds.set(seen, on = new Map()); for (const v of seen.list) for (const k of tilesOf(v)) { const l = on.get(k); l ? l.push(v) : on.set(k, [v]); } } return on; }
+const under = new WeakMap(); export function tilesOf(v) { let l = under.get(v); if (!l) { l = []; for (let x = Math.floor(v.box[0]); x < v.box[2]; x++) for (let y = Math.floor(v.box[1]); y < v.box[3]; y++) l.push(x + ',' + y); under.set(v, l); } return l; }
 /* The game a build is from: the base game unless something in it needs Space Age. L here is the base game's own building data. */
 export function gameOf(DATA, L, seen) {
   const [had, more] = ['base', 'sa'].map(m => new Set(DATA[m].recipes.map(r => r.id))), only = (k, a, b) => Object.hasOwn(a, k) && !Object.hasOwn(b, k);

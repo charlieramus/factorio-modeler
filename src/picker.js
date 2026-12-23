@@ -1,5 +1,5 @@
-/* The recipe picker: type to search recipe, product and ingredient names; arrows and Enter to choose. */
-import { D, doc, itemName, level, names } from './store.js';
+/* The list to pick from: type to search, arrows and Enter to choose. Recipes are found by recipe, product and ingredient names; buildings.js lists buildings. */
+import { D, building, doc, itemName, level, names } from './store.js';
 import { placeAt, ruledOut } from './place.js';
 import { nodeConfig } from './flow.js';
 import { $, h } from './format.js';
@@ -10,7 +10,7 @@ const PLAIN = r => r.k !== 'recycle';
 function here(r, s) { return !ruledOut(D(), r, s.planet) && !!nodeConfig(D(), { recipe: r.id }, s) && r.o.some(([i]) => !D().items[i].h && i !== 'fluid-unknown'); }
 
 /* ask: null, or { item, side } where side 'in' wants recipes that use the item and 'out' ones that make it. */
-function matches(query, ask) {
+export function matches(query, ask) {
   const words = query.toLowerCase().split(/\s+/).filter(Boolean), found = [];
   for (const r of D().recipes) {
     if (ask && !(ask.side === 'in' ? r.i : r.o).some(([i]) => i === ask.item)) continue;
@@ -30,21 +30,34 @@ export function search(query, ask) {
   for (const r of all.filter(PLAIN)) { const planet = away.length < SHOW && Object.keys(D().planets).find(p => p !== s.planet && here(r, { ...s, planet: p })); if (planet) away.push([r, planet]); } return { near, away };
 }
 
-const box = $('#picker'); let done = null, rows = [], at = 0, shown = [];
+const box = $('#picker'); let done = null, rows = [], at = 0;
 export const pickerOpen = () => !box.hidden;
-export function closePicker(refocus = true) { if (box.hidden) return; box.hidden = true; box.replaceChildren(); done = null; if (refocus) $('#stage').focus({ preventScroll: true }); }
+export function closePicker(refocus = true) { if (box.hidden) return; box.hidden = true; box.replaceChildren(); done = null; if (refocus) $(building() ? '#site' : '#stage').focus({ preventScroll: true }); }
 function mark(k) { if (!rows.length) return; at = (k + rows.length) % rows.length; rows.forEach((r, j) => r.setAttribute('aria-selected', j === at)); rows[at].scrollIntoView({ block: 'nearest' }); $('#find').setAttribute('aria-activedescendant', rows[at].id); }
-
-/* Opens at a window position; calls pick(recipe, planet) once, where planet is set only for a recipe that needs another one. more: other choices, [{ value, icon, label }], kept in view below the recipes. */
-export function openPicker(x, y, ask, pick, more = []) {
-  done = pick; const res = h('div', { id: 'found', role: 'listbox', 'aria-label': 'Recipes' });
-  const fill = () => { const { near: all, away } = search(input.value, ask), place = D().planets[placeAt(doc(), level()).planet].n; shown = [...away.map(([r, planet]) => ({ r, planet })), ...all.slice(0, SHOW)]; const q = input.value.trim().toLowerCase(), others = more.filter(m => m.label.toLowerCase().includes(q)), first = shown.length; shown.push(...others);
-    rows = shown.map((r, k) => h('div', { class: 'row', role: 'option', id: 'r' + k, 'aria-selected': 'false', onpointermove: () => { if (at !== k) mark(k); }, onclick: () => choose(k) }, r.planet ? [icon(r.r.o[0][0], itemName(r.r.o[0][0])), h('span', { class: 'rn' }, r.r.n), h('span', { class: 'where' }, face(r.planet), D().planets[r.planet].n)] : r.label ? [icon(r.icon, itemName(r.icon)), h('span', { class: 'rn' }, r.label)] : [icon(r.o[0][0], itemName(r.o[0][0])), h('span', { class: 'rn' }, r.n), h('span', { class: 'mix' }, r.i.slice(0, 5).map(([i]) => icon(i, itemName(i))), h('i', {}, '→'), r.o.slice(0, 4).map(([i]) => icon(i, itemName(i))))]));
-    res.replaceChildren(...(away.length ? [h('p', {}, `Not on ${place}, but on another planet:`)] : []), ...rows.slice(0, first), ...(all.length > SHOW ? [h('p', {}, `${all.length - SHOW} more. Type to narrow it down.`)] : first ? [] : [h('p', {}, ask ? `Nothing that ${ask.side === 'in' ? 'uses' : 'makes'} ${itemName(ask.item).toLowerCase()} matches.` : 'No recipe matches.')]), ...(others.length ? [h('div', { class: 'more' }, rows.slice(first))] : [])); mark(0); };
-  const choose = k => { const r = shown[k], f = done; if (!r) return; closePicker(); if (r.planet) f(r.r, r.planet); else f(r.label ? r.value : r); };
-  const input = h('input', { id: 'find', type: 'text', autocomplete: 'off', spellcheck: 'false', role: 'combobox', 'aria-expanded': 'true', 'aria-controls': 'found', placeholder: ask ? `${ask.side === 'in' ? 'What uses' : 'What makes'} ${itemName(ask.item).toLowerCase()}?` : 'Find a recipe, item or ingredient', 'aria-label': 'Find a recipe', oninput: fill,
+/* A list to type into, at a window position. find(query) gives what it shows, in order: { kids, value } for something to choose, with `more` for what stays in view at the end, or an element that cannot be chosen.
+   pick(value) is called once. `label` names the list, `field` the box to type in and `hint` is shown in it. */
+export function openList(x, y, { label, field, hint, find, pick }) {
+  done = pick; box.setAttribute('aria-label', label); const res = h('div', { id: 'found', role: 'listbox', 'aria-label': label }); let shown = [];
+  const fill = () => { const l = find(input.value); shown = l.filter(e => e.kids); rows = []; const show = e => { if (!e.kids) return e; const k = rows.length, r = h('div', { class: 'row', role: 'option', id: 'r' + k, 'aria-selected': 'false', onpointermove: () => { if (at !== k) mark(k); }, onclick: () => choose(k) }, e.kids); rows.push(r); return r; };
+    const all = l.filter(e => !e.more).map(show), last = l.filter(e => e.more).map(show); res.replaceChildren(...all, ...(last.length ? [h('div', { class: 'more' }, last)] : [])); mark(0); };
+  const choose = k => { const e = shown[k], f = done; if (!e) return; closePicker(); f(e.value); };
+  const input = h('input', { id: 'find', type: 'text', autocomplete: 'off', spellcheck: 'false', role: 'combobox', 'aria-expanded': 'true', 'aria-controls': 'found', placeholder: hint, 'aria-label': field, oninput: fill,
     onkeydown: e => { e.stopPropagation(); if (e.key === 'ArrowDown') mark(at + 1); else if (e.key === 'ArrowUp') mark(at - 1); else if (e.key === 'Enter') choose(at); else if (e.key === 'Escape' || e.key === 'Tab') closePicker(); else return; e.preventDefault(); } });
   box.replaceChildren(input, res); box.hidden = false; fill();
   const w = box.offsetWidth, hh = box.offsetHeight; box.style.left = Math.max(8, Math.min(innerWidth - w - 8, x)) + 'px'; box.style.top = Math.max(8, Math.min(innerHeight - hh - 8, y)) + 'px'; input.focus({ preventScroll: true });
+}
+
+/* A recipe as a line of the list, with what goes in and what comes out. */
+const pic = i => icon(i, itemName(i)); export const recipeRow = (r, value) => ({ value, kids: [pic(r.o[0][0]), h('span', { class: 'rn' }, r.n), h('span', { class: 'mix' }, r.i.slice(0, 5).map(([i]) => pic(i)), h('i', {}, '→'), r.o.slice(0, 4).map(([i]) => pic(i)))] });
+/* Recipes. Calls pick(recipe, planet), where planet is set only for a recipe that needs another one. more: other choices, [{ value, icon, label }], kept in view below the recipes. */
+export function openPicker(x, y, ask, pick, more = []) {
+  const find = query => {
+    const { near: all, away } = search(query, ask), q = query.trim().toLowerCase(), others = more.filter(m => m.label.toLowerCase().includes(q)), note = t => h('p', {}, t);
+    return [away.length && note(`Not on ${D().planets[placeAt(doc(), level()).planet].n}, but on another planet:`), ...away.map(([r, planet]) => ({ value: [r, planet], kids: [pic(r.o[0][0]), h('span', { class: 'rn' }, r.n), h('span', { class: 'where' }, face(planet), D().planets[planet].n)] })),
+      ...all.slice(0, SHOW).map(r => recipeRow(r, [r])),
+      all.length > SHOW ? note(`${all.length - SHOW} more. Type to narrow it down.`) : !all.length && !away.length && note(ask ? `Nothing that ${ask.side === 'in' ? 'uses' : 'makes'} ${itemName(ask.item).toLowerCase()} matches.` : 'No recipe matches.'),
+      ...others.map(m => ({ value: [m.value], more: true, kids: [pic(m.icon), h('span', { class: 'rn' }, m.label)] }))].filter(Boolean);
+  };
+  openList(x, y, { label: 'Add a recipe', field: 'Find a recipe', hint: ask ? `${ask.side === 'in' ? 'What uses' : 'What makes'} ${itemName(ask.item).toLowerCase()}?` : 'Find a recipe, item or ingredient', find, pick: v => pick(...v) });
 }
 addEventListener('pointerdown', e => { if (!box.hidden && !box.contains(e.target)) closePicker(false); }, true);
