@@ -45,7 +45,7 @@ non-square one, an inserter, a pole and a refinery's pipes. Report the ten, and 
 
 ## Stage 1 Report
 
-Built early on the `freebuild-spike` branch, beside V9.
+Built early on the `freebuild-spike` branch, beside V9. Now moved on top of V9: all 30 test runs and the build pass, and the recipe files are byte for byte as they were on `main`.
 
 **New files:** `layout-base.json` (109 buildings, 17 kB) and `layout-sa.json` (146 buildings, 25 kB), from tag 2.1.28. They hold everything an item places, the rails a rail item lays, and the two old rails that 1.1 blueprints use.
 
