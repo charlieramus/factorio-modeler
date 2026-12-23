@@ -45,7 +45,26 @@ nested outpost. Report golden C actual vs expected and screenshots.
 
 ## Stage 1 Report
 
-_Pending._
+**Splitters.** `src/flow.js` treats a splitter as a node that passes its item on, so equal shares came for free. Priority is new in `share()`, in the exact solve and in `check()`. Golden example C, from `npm test`:
+
+| generator | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 |
+|---|---|---|---|---|---|---|---|---|
+| actual | 15 | 15 | 15 | 7.5 | 3.75 | 1.875 | 0.938 | 0.938 |
+| expected | 15 | 15 | 15 | 7.5 | 3.75 | 1.88 | 0.94 | 0.94 |
+
+Also tested: output priority to either side, input priority from either side, a filter with two items, and links on the filter's shut side. Kovarex returning its U-235 through a splitter runs at its limit of 60 with priority and runs down to 0 without, as V1's `NOW.md` predicted.
+
+**A bug the random graphs found.** Another 1,500 random graphs with 13,880 splitters are now checked: nothing made or lost, and a priority link never short while the other still gets some. One of them lost material. A ring made only of splitters can circulate any amount, so I cut the link that closes it, but a splitter whose only exit was that link then swallowed everything sent to it. Such a splitter now stands still, with tests for a ring with no exit and one with no source. 4 of 3,000 graphs are refused as unsettled, against 1 of 1,500 before.
+
+**Outposts.** A new file, `src/doc.js`, holds the document rules with no page code: validation, grouping, copying, and `survey()`, which works out what crosses each edge. Grouping is only a label on nodes, so the engine cannot see it. Still tested: 300 random factories were solved, grouped (355 outposts nested), and solved again with identical numbers; ungrouping restored every position, and every outpost's edge balanced (6,702 rates).
+
+**On the canvas.** *Splitter* in the bar, S, or *Insert a splitter* on a link. Priority links are thick, orange and marked "1st", with an arrow on the cell. *Group into an outpost* or G; Shift+G ungroups. Double-click or Enter opens an outpost, a breadcrumb or Escape returns, and links to the outside show as dashed stubs. A link dropped on an outpost joins every machine inside still open for that item.
+
+**Beyond the spec:** two different items on a splitter with no filter are worked out separately with a warning, since a link cannot show a mixed belt.
+
+Checked in headless Chromium on the production build with no console errors: a splitter switched from equal (37.5 / 37.5) to top (75 / 0) to bottom (0 / 75); an outpost inside an outpost, opened two deep, copied, its copy linked, then all 6 steps undone and redone. `<b>` in a name shows as text. Screenshots are in `docs/screenshots/` (`v2-splitter.png`, `v2-outpost.png`, `v2-outpost-open.png`), which git ignores because they contain Wube's art.
+
+Verify: `npm test` (9 of 9 runs; 3,111 flow and 1,566 document checks) and `npm run build` pass.
 
 ---
 

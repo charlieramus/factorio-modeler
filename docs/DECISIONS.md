@@ -39,3 +39,11 @@ Chosen while building `src/flow.js`; golden examples A and B hold with them.
 - **Several links into one input** are each asked for an equal share, mirroring the output rule.
 - **A branch no limit reaches** is parked at zero and flagged "needs a limit"; the rest of the group is still sized.
 - **A link from a node that cannot run here** counts as no link, so the input shows as missing.
+
+## 2026-12-22: Splitters and outposts
+
+- **A splitter is a node that passes its item on**, with the ordinary equal-share rule on both sides. Golden example C holds.
+- **Priority is offered, or asked for, everything first**; the other link shares what is left. A **filter** uses the preferred output, as in the game: that item goes there and nowhere else, and nothing else goes there. A link on the shut side stays and brings nothing.
+- **Two items on one unfiltered splitter are worked out separately**, with a warning, because a link carries one item and cannot show a mixed belt.
+- **A ring made only of splitters** can circulate any amount without changing anything outside it. When it has no size, the links closing it read zero. A splitter left with no way in or out by that stands still.
+- **An outpost is only a label on nodes** (`in`), so the engine never sees it. What crosses its edge includes inputs nothing supplies and output nobody takes, since those have to come from or go somewhere. A link drawn to an outpost joins every machine inside still open for that item.

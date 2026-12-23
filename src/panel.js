@@ -1,7 +1,8 @@
 /* The small panel for whatever is selected, and the Settings dialog. */
 import { D, app, change, doc, itemName, saveSoon, seal } from './store.js';
-import { recipe } from './flow.js';
-import { duplicate, nodeBox, picked, picturedLink, remove, results } from './canvas.js';
+import { NAME, deep } from './doc.js';
+import { carried, isSplitter, recipe } from './flow.js';
+import { duplicate, enter, groupPicked, nameOf, nodeBox, picked, picturedLink, remove, results, seen, splitHere, ungroupPicked } from './canvas.js';
 import { $, fmt, h, per, power, rate, select } from './format.js';
 import { icon } from './icons.js';
 
@@ -14,7 +15,7 @@ const number = (label, value, max, onset) => h('input', { type: 'number', min: 0
 /* Modules this machine and recipe can really use: the planner's configure() drops any other. */
 const moduleFits = (M, r, m) => { const ok = k => !M.ae || M.ae.includes(k); return m.cat === 'productivity' ? !!r.p && ok('productivity') : Object.keys(m.e).every(k => m.e[k] < 0 || k === 'consumption' || k === 'pollution' || ok(k)); };
 const modules = f => [['', 'None'], ...Object.keys(D().modules).filter(f).sort((a, b) => D().modules[a].cat.localeCompare(D().modules[b].cat) || a.localeCompare(b)).map(i => [i, D().modules[i].n])];
-const actions = () => h('div', { class: 'acts' }, picked.size > 0 && h('button', { type: 'button', onclick: duplicate }, 'Duplicate'), h('button', { type: 'button', onclick: remove }, 'Delete'));
+const button = (label, onclick) => h('button', { type: 'button', onclick }, label), actions = () => h('div', { class: 'acts' }, picked.size > 0 && button('Duplicate', duplicate), button('Delete', remove));
 
 function one(n) {
   const R = results.nodes.get(n.id), r = recipe(D(), n.recipe), c = R.cfg, M = c && c.mid && D().machines[c.mid], shown = [h('h2', {}, r.n)];
@@ -29,21 +30,39 @@ function one(n) {
   if (M) shown.push(row('Speed', '×' + fmt(c.speed))); if (c.prod) shown.push(row('Productivity', '+' + fmt(c.prod * 100) + '%')); if (R.kw) shown.push(row('Power', power(R.kw))); if (R.fuelMW) shown.push(row('Burns', power(R.fuelMW * 1000)));
   return [...shown, ...items('Uses ' + per(), R.ins.map(p => [p.item, p.rate, p.missing > 0 && 'no link'])), ...items('Makes ' + per(), R.outs.map(p => [p.item, p.rate, p.spare > 0 && rate(p.spare) + ' spare'])), actions()];
 }
-function many() {
-  let kw = 0, mw = 0; const machines = {}, miss = {}, spare = {}, put = (o, k, v) => { if (v > 1e-9) o[k] = (o[k] || 0) + v; }, flat = o => Object.entries(o).sort((a, b) => b[1] - a[1]);
-  for (const id of picked) { const R = results.nodes.get(id); if (!R) continue; kw += R.kw; mw += R.fuelMW; if (R.cfg && R.cfg.mid) put(machines, R.cfg.mid, Math.ceil(R.machines - 1e-6)); R.ins.forEach(p => put(miss, p.item, p.missing)); R.outs.forEach(p => put(spare, p.item, p.spare)); }
-  return [h('h2', {}, picked.size + ' selected'), row('Power', power(kw)), mw > 0 && row('Burns', power(mw * 1000)), Object.keys(machines).length > 0 && h('h3', {}, 'Machines to build'), h('ul', {}, flat(machines).map(([i, v]) => h('li', {}, icon(i, D().machines[i].n), h('span', {}, D().machines[i].n), h('b', {}, fmt(v))))), ...items('Missing ' + per(), flat(miss)), ...items('Spare ' + per(), flat(spare)), actions()];
+/* Totals over some nodes: power, and lists of [id, amount], largest first. */
+export function tally(ids) {
+  const t = { kw: 0, mw: 0, machines: {}, missing: {}, spare: {} }, put = (o, k, v) => { if (v > 1e-9) o[k] = (o[k] || 0) + v; };
+  for (const id of ids) { const R = results.nodes.get(id); if (!R) continue; t.kw += R.kw; t.mw += R.fuelMW; if (R.cfg && R.cfg.mid) put(t.machines, R.cfg.mid, Math.ceil(R.machines - 1e-6)); R.ins.forEach(p => put(t.missing, p.item, p.missing)); R.outs.forEach(p => put(t.spare, p.item, p.spare)); }
+  for (const k of ['machines', 'missing', 'spare']) t[k] = Object.entries(t[k]).sort((a, b) => b[1] - a[1]); return t;
+}
+const powers = t => [row('Power', power(t.kw)), t.mw > 0 && row('Burns', power(t.mw * 1000))], toBuild = t => t.machines.length ? [h('h3', {}, 'Machines to build'), h('ul', {}, t.machines.map(([i, v]) => h('li', {}, icon(i, D().machines[i].n), h('span', {}, D().machines[i].n), h('b', {}, fmt(v)))))] : [];
+function many() { const t = tally(deep(doc(), picked)); return [h('h2', {}, picked.size + ' selected'), h('div', { class: 'acts' }, button('Group into an outpost', groupPicked)), ...powers(t), ...toBuild(t), ...items('Missing ' + per(), t.missing), ...items('Spare ' + per(), t.spare), actions()]; }
+function outpost(g) {
+  const b = seen.boxes.get(g.id), t = tally(deep(doc(), [g.id])), cross = (l, word) => l.map(p => [p.item, p.rate + p.amount, p.amount > 0 && (p.rate > 0 ? rate(p.amount) + ' ' + word : p.linked ? word : 'no link')]);
+  return [h('h2', {}, g.name), field('Name', h('input', { type: 'text', value: g.name, maxlength: NAME, 'aria-label': 'Outpost name', oninput: e => change(d => { d.outposts.find(x => x.id === g.id).name = e.target.value || 'Outpost'; }, 'name ' + g.id), onblur: () => seal() })),
+    h('div', { class: 'acts' }, button('Open', () => enter(g.id)), button('Ungroup', ungroupPicked)), b.unsized > 0 && h('p', { class: 'warn' }, `${b.unsized} inside ${b.unsized > 1 ? 'have' : 'has'} no size yet.`), ...powers(t), ...items('Takes in ' + per(), cross(b.ins, 'missing')), ...items('Sends out ' + per(), cross(b.outs, 'spare')), ...toBuild(t), actions()];
+}
+function splitter(n) {
+  const R = results.nodes.get(n.id), all = carried(n, doc().links), side = [['', 'None'], ['0', 'Top'], ['1', 'Bottom']], set = (k, f) => v => { change(d => f(d.nodes.find(x => x.id === n.id), v)); seal(); }, text = v => v === null ? '' : String(v), slot = v => v === '' ? null : +v;
+  const known = [...new Set([...all, n.filter].filter(Boolean))];
+  return [h('h2', {}, 'Splitter'), field('Input priority', select('Input priority', text(n.inFirst), side, set(0, (x, v) => { x.inFirst = slot(v); }))),
+    field(n.filter ? 'Filter side' : 'Output priority', select('Output priority', text(n.filter ? n.outFirst || 0 : n.outFirst), n.filter ? side.slice(1) : side, set(0, (x, v) => { x.outFirst = slot(v); }))),
+    field('Filter', select('Filter', n.filter, [['', 'None'], ...known.map(i => [i, itemName(i)])], set(0, (x, v) => { x.filter = v; if (v && x.outFirst === null) x.outFirst = 0; }))),
+    h('p', { class: 'why' }, !all.length ? 'Link something in and it carries that.' : n.filter ? `Only ${itemName(n.filter).toLowerCase()} goes out at the ${n.outFirst ? 'bottom' : 'top'}. Everything else goes the other way.` : n.outFirst === null ? 'Shares equally between its outputs.' : `Fills the ${n.outFirst ? 'bottom' : 'top'} output first and passes on the rest.`),
+    all.length > 1 && !n.filter && h('p', { class: 'warn' }, 'Two items on one splitter would mix in the game. Set a filter to sort them.'), R.problem === 'needs-limit' && h('p', { class: 'warn' }, 'Nothing here has a limit yet. Type one in the bottom of any connected machine.'),
+    ...items('Passes ' + per(), R.outs.map(p => [p.item, p.rate, p.spare > 0 && rate(p.spare) + ' spare'])), actions()];
 }
 function link(l) {
-  const v = results.links.get(l.id) || 0, fluid = D().items[l.item] && D().items[l.item].f, name = id => recipe(D(), doc().nodes.find(n => n.id === id).recipe).n;
-  return [h('h2', {}, itemName(l.item)), row('Rate', h('b', {}, rate(v) + per())), row('From', name(l.from)), row('To', name(l.to)), ...(fluid ? [] : D().belts.map(([n, s]) => row(n, fmt(v / s)))), actions()];
+  const fluid = D().items[l.item] && D().items[l.item].f, name = id => id ? nameOf(id) : 'Outside this outpost';
+  return [h('h2', {}, itemName(l.item)), row('Rate', h('b', {}, rate(l.rate) + per())), l.first && row('Priority', 'First'), row('From', name(l.from)), row('To', name(l.to)), ...(fluid ? [] : D().belts.map(([n, s]) => row(n, fmt(l.rate / s)))), l.from && l.to && h('div', { class: 'acts' }, button('Insert a splitter', () => splitHere())), actions()];
 }
 let held = '';
 export function showPanel() {
-  const d = doc(), l = picturedLink && d.links.find(x => x.id === picturedLink), n = picked.size === 1 && d.nodes.find(x => picked.has(x.id)), who = l ? l.id : n ? n.id : picked.size ? 'many' : '';
+  const d = doc(), l = picturedLink && seen.wires.get(picturedLink), n = picked.size === 1 && [...d.nodes, ...d.outposts].find(x => picked.has(x.id)), who = l ? l.key : n ? n.id : picked.size ? 'many' : '';
   /* Redrawing must not steal the caret from a field being typed in, or the place of a list just used. */
   const f = who === held && panel.contains(document.activeElement) ? document.activeElement : null, label = f && f.getAttribute('aria-label'), text = f && f.tagName === 'INPUT' ? f.value : null; held = who;
-  panel.hidden = !who; if (!who) return panel.replaceChildren(); panel.replaceChildren(...(l ? link(l) : n ? one(n) : many()).filter(Boolean));
+  panel.hidden = !who; if (!who) return panel.replaceChildren(); panel.replaceChildren(...(l ? link(l) : !n ? many() : n.id[0] === 'g' ? outpost(n) : isSplitter(n) ? splitter(n) : one(n)).filter(Boolean));
   const b = n && nodeBox(n.id); panel.classList.toggle('left', !!b && innerWidth > 640 && b.right + 50 > innerWidth - 316 && b.left > 330);
   if (label) { const e = [...panel.querySelectorAll('[aria-label]')].find(x => x.getAttribute('aria-label') === label); if (e) { if (text !== null) e.value = text; e.focus({ preventScroll: true }); } }
 }
