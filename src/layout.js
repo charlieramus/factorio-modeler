@@ -2,10 +2,11 @@
 import { snap } from './doc.js';
 
 export const CELL = 36, MID = 68, COUNT = 22;
-const WIDE = 128, ROW = 34, STRIP = 24;
+/* A section is a Planet section: an outpost with room for its planet's picture. */
+const WIDE = 128, TALL = 102, ROW = 34, STRIP = 24;
 /* A side is a list of cells. body is the part with the icons. */
 export function size(p, kind = 'node') {
-  const body = Math.max(MID, ROW * Math.max(p.ins.length, p.outs.length)), mid = kind === 'outpost' ? WIDE : MID;
+  const body = Math.max(kind === 'section' ? TALL : MID, ROW * Math.max(p.ins.length, p.outs.length)), mid = kind === 'outpost' || kind === 'section' ? WIDE : MID;
   return { body, mid, w: (p.ins.length ? CELL : 0) + mid + (p.outs.length ? CELL : 0), h: body + COUNT + (kind === 'node' ? STRIP : 0) };
 }
 

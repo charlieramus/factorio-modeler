@@ -3,6 +3,7 @@ import { D, itemName } from './store.js';
 import { sceneParts } from './canvas.js';
 import { CELL, COUNT } from './layout.js';
 import { gem, paintIcon, sheetReady } from './icons.js';
+import { paintFace } from './planets.js';
 
 const MOST = 8000, EDGE = 70, FONT = 'Verdana,"DejaVu Sans",sans-serif';
 export async function picture() {
@@ -20,11 +21,11 @@ export async function picture() {
     if (!b.kinds.length) return; c.font = `700 11px ${FONT}`; const count = k => b.kinds.length < 3 && k.n > 1 ? String(k.n) : '', wide = b.kinds.map(k => 21 + (count(k) ? c.measureText(count(k)).width + 2 : 0)), extra = b.more ? 18 : 0, all = wide.reduce((t, w) => t + w, extra); let at = x + (s.mid - all) / 2; const top = y + s.body - 21; plate(at - 1, top, all + 2, 21); b.kinds.forEach((k, i) => { if (count(k)) text(count(k), at + 1, top + 11, { align: 'left', size: 11 }); paintIcon(c, k.id, name(k.id), at + wide[i] - 20, top + 0.5, 20); mark(k.at, at + wide[i] - 5, top + 5); at += wide[i]; }); if (extra) text('+' + b.more, at + 1, top + 11, { align: 'left', size: 11 }); };
   for (const v of vs.filter(q => q.kind !== 'note')) { const { x, y, s, p } = v, left = p.ins.length ? CELL : 0; c.fillStyle = ink('node'); c.fillRect(x, y, s.w, s.h);
     for (const [l, cx, side] of [[p.ins, x, 'miss'], [p.outs, x + s.w - CELL, 'spare']]) l.forEach((q, j) => { const hh = s.body / l.length, cy = y + j * hh; if (q.open) { c.fillStyle = ink(side); c.fillRect(cx, cy, CELL, hh); } if (q.item) { c.globalAlpha = q.open || q.linked ? 1 : 0.35; paintIcon(c, q.item, itemName(q.item), cx + 4, cy + hh / 2 - 14, 28); c.globalAlpha = 1; } });
-    if (v.title) text(v.title.textContent, x + left + s.mid / 2, y + s.body / 2, { max: s.mid - 8 }); else paintIcon(c, v.face, name(v.face), x + left + s.mid / 2 - 28, y + s.body / 2 - 28, 56);
+    if (v.planet) { const cx = x + left + s.mid / 2, two = v.on.textContent, top = y + (s.body - (two ? 82 : 66)) / 2; paintFace(c, v.planet, ink('p-' + v.planet), cx - 22, top, 44); text(v.title.textContent, cx, top + 56, { max: s.mid - 8 }); if (two) text(two, cx, top + 73, { max: s.mid - 8, size: 11, weight: 400 }); } else if (v.title) text(v.title.textContent, x + left + s.mid / 2, y + s.body / 2, { max: s.mid - 8 }); else paintIcon(c, v.face, name(v.face), x + left + s.mid / 2 - 28, y + s.body / 2 - 28, 56);
     if (v.badges) badge(v.badges, x + left, y, s); text(v.count.textContent, x + s.w / 2, y + s.body + COUNT / 2 - 1);
     if (v.input) { c.fillStyle = ink('strip'); c.fillRect(x, y + s.h - 24, s.w, 24); if (v.aim) paintIcon(c, v.aim, itemName(v.aim), x + 2, y + s.h - 22, 20); else text('×', x + 12, y + s.h - 12, { size: 13, weight: 400, ink: 'dim' }); text(v.unit.textContent, x + s.w - 3, y + s.h - 12, { align: 'right', size: 9, weight: 400, ink: 'dim' }); text(v.input.value || v.input.placeholder, x + s.w / 2, y + s.h - 12, v.input.value ? { weight: v.input.classList.contains('under') ? 400 : 700 } : { size: 10, weight: 400, ink: 'warn' }); }
-    c.strokeStyle = ink('edge'); c.lineWidth = 2; c.strokeRect(x - 1, y - 1, s.w + 2, s.h + 2); if (v.kind === 'outpost') c.strokeRect(x - 5, y - 5, s.w + 10, s.h + 10);
-    for (const [l, side] of [[p.ins, 'in'], [p.outs, 'out']]) l.forEach((q, j) => { const t = v.tags[side + q.key][1].textContent; if (t) text(t, side === 'in' ? x - 6 : x + s.w + 6, y + (j + 0.5) * s.body / l.length, { align: side === 'in' ? 'right' : 'left' }); }); }
+    c.strokeStyle = ink('edge'); c.lineWidth = 2; c.strokeRect(x - 1, y - 1, s.w + 2, s.h + 2); if (v.planet) { c.strokeStyle = ink('p-' + v.planet); c.lineWidth = 4; } if (v.kind === 'outpost') c.strokeRect(x - 5, y - 5, s.w + 10, s.h + 10);
+    const off = v.planet ? 13 : 6; for (const [l, side] of [[p.ins, 'in'], [p.outs, 'out']]) l.forEach((q, j) => { const t = v.tags[side + q.key][1].textContent; if (t) text(t, side === 'in' ? x - off : x + s.w + off, y + (j + 0.5) * s.body / l.length, { align: side === 'in' ? 'right' : 'left' }); }); }
   text('Made with Factorio Modeler, an unofficial fan project. Factorio art © Wube Software Ltd.', x0 + 12, y0 + h - 14, { align: 'left', size: 10, weight: 400, ink: 'dim' });
   return new Promise(done => e.toBlob(done, 'image/png'));
 }

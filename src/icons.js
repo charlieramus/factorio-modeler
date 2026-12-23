@@ -7,6 +7,8 @@ if (ready) document.documentElement.style.setProperty('--icons', `url("${sheet}"
 
 const initials = name => { const w = name.replace(/[^\p{L}\p{N} ]/gu, '').split(' ').filter(Boolean); return (w.length > 1 ? w.slice(0, 3).map(x => x[0]).join('') : (w[0] || '?').slice(0, 2)).toUpperCase(); };
 
+/* Whether the sheet has a picture for this id. */
+export const drawn = id => ready && !!at.at[id];
 /* The icon for an item or machine id, or a tile with its initials. Decorative: put the name next to it or on its button. */
 export function icon(id, name = id) {
   const e = document.createElement('span'), p = ready && at.at[id]; e.setAttribute('aria-hidden', 'true');

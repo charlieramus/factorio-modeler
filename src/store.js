@@ -86,6 +86,8 @@ export function openTab(id) { const t = tabs.find(v => v.id === id); if (!t || t
 export function newTab({ mode = tab.mode, kind = 'plan', name, doc } = {}) { const t = blankTab(mode, (name || '').trim().slice(0, NAME) || (kind === 'build' ? 'Build' : newName()), kind); if (doc) t.doc = doc; t.dirty = true; tabs.push(t); tab = t; touch(); flush(); return t; }
 export function renameTab(id, name) { const t = tabs.find(v => v.id === id); name = name.trim().slice(0, NAME); if (!t || !name || t.name === name) return; t.name = name; t.dirty = true; touch(); }
 export function duplicateTab(id) { const t = tabs.find(v => v.id === id), c = { ...make(freshTab(), { ...t, name: (t.name.slice(0, NAME - 5) + ' copy') }), dirty: true }; tabs.splice(tabs.indexOf(t) + 1, 0, c); tab = c; touch(); }
+/* One place to the left (-1) or right (1). A factory's planets are part of it, so they go along. */
+export function moveTab(id, by) { const at = tabs.findIndex(v => v.id === id), to = at + by; if (at < 0 || to < 0 || to >= tabs.length) return; tabs.splice(to, 0, ...tabs.splice(at, 1)); touch(); }
 /* Returns a function that puts it back, undo history and all. */
 export function deleteTab(id) {
   const at = tabs.findIndex(v => v.id === id), t = tabs[at]; if (!t) return null; tabs.splice(at, 1); let stand = null; if (!tabs.length) tabs.push(stand = blankTab(t.mode, 'Factory 1')); if (t === tab) tab = tabs[Math.min(at, tabs.length - 1)];

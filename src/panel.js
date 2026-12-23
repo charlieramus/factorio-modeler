@@ -2,7 +2,7 @@
 import { D, app, building, change, doc, itemName, level, seal, setApp } from './store.js';
 import { COLOURS, NAME, deep } from './doc.js';
 import { carried, isSplitter, recipe } from './flow.js';
-import { addBend, countIn, dropBend, duplicate, enter, feed, groupPicked, limitText, nameOf, nodeBox, pathOf, picked, picturedBend, picturedLink, remove, resetPath, results, roundAll, seen, setLimit, setStyle, splitHere, stageBox, ungroupPicked } from './canvas.js';
+import { addBend, countIn, cutOff, dropBend, duplicate, enter, feed, groupPicked, limitText, nameOf, nodeBox, pathOf, picked, picturedBend, picturedLink, remove, resetPath, results, roundAll, seen, setLimit, setPlanet, setSection, setStyle, splitHere, stageBox, ungroupPicked } from './canvas.js';
 import { $, field, fmt, h, number, parseLimit, per, power, rate, select } from './format.js';
 import { icon } from './icons.js';
 import { boxOf, picked as chosenBuilding } from './buildview.js';
@@ -12,6 +12,7 @@ import { STYLES } from './paths.js';
 import { nameFor } from './side.js';
 import { stats } from './stats.js';
 import { WUBE } from './words.js';
+import { placeAt, ruledOut, whyGrounded } from './place.js';
 
 const panel = $('#panel'), dialog = $('#settings');
 const edit = (id, f, tag) => change(d => f(d.nodes.find(n => n.id === id)), tag);
@@ -21,7 +22,8 @@ const button = (label, onclick) => h('button', { type: 'button', onclick }, labe
 
 function one(n) {
   const R = results.nodes.get(n.id), r = recipe(D(), n.recipe), c = R.cfg, M = c && c.mid && D().machines[c.mid], shown = [h('h2', {}, r.n)];
-  if (!c) return [...shown, h('p', { class: 'warn' }, `No machine can make this on ${D().planets[doc().settings.planet].n}.`), actions()];
+  if (!c) return [...shown, h('p', { class: 'warn' }, `No machine can make this on ${D().planets[placeAt(doc(), n.in).planet].n}.`), actions()];
+  const out = ruledOut(D(), r, placeAt(doc(), n.in).planet); if (out) shown.push(h('p', { class: 'warn' }, out + ' The numbers are what it would make if it could.'));
   if (M) { shown.push(...fitting([n]));
     if (M.fuel) shown.push(field('Fuel', select('Fuel', c.fuel, D().fuels.filter(f => f[2].some(x => M.fuel.includes(x))).map(f => [f[0], itemName(f[0])]), v => { edit(n.id, x => { x.fuel = v; }); seal(); }))); }
   const held = R.problem === 'needs-limit' ? 'Type a number under this machine, or any linked to it, to set how many.' : R.problem === 'unsettled' ? 'This loop does not settle. Set a limit in it or remove a link.' : R.why === 'input' ? `Held back by ${itemName(R.short).toLowerCase()}${n.aim && R.cap > 0 ? `: making ${rate(R.outs.find(p => p.item === n.aim).rate)} of ${limitText(n)}${per()}` : ''}.` : R.why === 'demand' ? 'Making only what its links can use.' : n.aim ? 'Making its target.' : 'Running at its limit.';
@@ -43,6 +45,7 @@ function many() { const t = tally(deep(doc(), picked)); return [h('h2', {}, pick
 function outpost(g) {
   const b = seen.boxes.get(g.id), t = tally(deep(doc(), [g.id])), cross = (l, word) => l.map(p => [p.item, p.rate + p.amount, p.amount > 0 && (p.rate > 0 ? rate(p.amount) + ' ' + word : p.linked ? word : 'no link')]);
   return [h('h2', {}, g.name), field('Name', h('input', { type: 'text', value: g.name, maxlength: NAME, 'aria-label': 'Outpost name', oninput: e => change(d => { d.outposts.find(x => x.id === g.id).name = e.target.value || 'Outpost'; }, 'name ' + g.id), onblur: () => seal() })),
+    app.mode === 'sa' && field('Planet', select('Planet', g.planet || '', [['', `As outside, ${D().planets[placeAt(doc(), g.in).planet].n}`], ...Object.entries(D().planets).map(([id, p]) => [id, p.n])], v => setSection(g.id, v))),
     h('div', { class: 'acts' }, button('Open', () => enter(g.id)), button('Ungroup', ungroupPicked)), b.unsized > 0 && h('p', { class: 'warn' }, `${b.unsized} inside ${b.unsized > 1 ? 'have' : 'has'} no size yet.`), ...powers(t), ...items('Takes in ' + per(), cross(b.ins, 'missing')), ...items('Sends out ' + per(), cross(b.outs, 'spare')), ...toBuild(t), actions()];
 }
 function splitter(n) {
@@ -57,7 +60,7 @@ function splitter(n) {
 }
 function link(l) {
   const fluid = D().items[l.item] && D().items[l.item].f, name = id => id ? nameOf(id) : 'Outside this outpost', bends = pathOf(l.key);
-  return [h('h2', {}, itemName(l.item)), row('Rate', h('b', {}, rate(l.rate) + per())), l.first && row('Priority', 'First'), row('From', name(l.from)), row('To', name(l.to)), ...(fluid ? [] : D().belts.map(([n, s]) => row(n, fmt(l.rate / s)))), h('h3', {}, 'Path'), field('Style', select('Link style', l.style, [['', 'As in Settings'], ...STYLES], setStyle)), h('p', { class: 'why' }, `${bends ? `${bends} waypoint${bends > 1 ? 's' : ''}. Drag a label to move it.` : 'Drag the label to bend this link.'} Double-click the line to add a waypoint there.`),
+  return [h('h2', {}, itemName(l.item)), row('Rate', h('b', {}, rate(l.rate) + per())), cutOff(l) && h('p', { class: 'warn' }, whyGrounded(D(), l.item)), l.first && row('Priority', 'First'), row('From', name(l.from)), row('To', name(l.to)), ...(fluid ? [] : D().belts.map(([n, s]) => row(n, fmt(l.rate / s)))), h('h3', {}, 'Path'), field('Style', select('Link style', l.style, [['', 'As in Settings'], ...STYLES], setStyle)), h('p', { class: 'why' }, `${bends ? `${bends} waypoint${bends > 1 ? 's' : ''}. Drag a label to move it.` : 'Drag the label to bend this link.'} Double-click the line to add a waypoint there.`),
     h('div', { class: 'acts' }, button('Add waypoint', () => addBend()), bends > 0 && button('Reset path', resetPath)), picturedBend !== null && h('div', { class: 'acts' }, button('Remove this waypoint', () => dropBend())),
     l.from && l.to && h('div', { class: 'acts' }, button('Insert a splitter', () => splitHere())), h('div', { class: 'acts' }, button('Delete link', () => remove(true)))];
 }
@@ -87,7 +90,7 @@ export function openSettings() {
   const q = (label, k) => field(label, select(label, s[k], quality, v => set(k)(+v)));
   dialog.replaceChildren(h('form', { method: 'dialog' }, h('h2', {}, 'Settings'),
     h('h3', {}, 'Links and belts'), field('Link style', select('Link style', app.lines, STYLES, v => setApp({ lines: v }))), h('p', { class: 'why' }, 'Changes how links are drawn, never a number.'), field('Belt tier', select('Belt tier', app.belt[app.mode], [['-1', 'Do not count'], ...d.belts.map(([n, v], k) => [String(k), `${n}, ${fmt(v)}/s`])], v => setApp({ belt: { ...app.belt, [app.mode]: +v } }))), h('p', { class: 'why' }, 'Changes how many belts each link says it needs.'),
-    app.mode === 'sa' && [h('h3', {}, 'Planet'), field('Planet', select('Planet', s.planet, Object.keys(d.planets).map(i => [i, d.planets[i].n]), set('planet'))), h('p', { class: 'why' }, 'Also on the badge at the top right of the canvas.'), h('h3', {}, 'Quality of your gear'), q('Machines', 'machineQ'), q('Modules', 'moduleQ'), q('Beacons', 'beaconQ'), q('Beacon modules', 'beaconModQ')],
+    app.mode === 'sa' && [h('h3', {}, 'Planet'), field('Planet', select('Planet', s.planet, Object.keys(d.planets).map(i => [i, d.planets[i].n]), v => setPlanet(v, ''))), h('p', { class: 'why' }, doc().outposts.some(g => g.planet) ? 'Where the main factory is. The other planets keep their own, on the badge at the top right of the canvas.' : 'Also on the badge at the top right of the canvas.'), h('h3', {}, 'Quality of your gear'), q('Machines', 'machineQ'), q('Modules', 'moduleQ'), q('Beacons', 'beaconQ'), q('Beacon modules', 'beaconModQ')],
     ...counting(), h('h3', {}, 'Research and mining'), field('Mining productivity %', number('Mining productivity', s.mining, 1e5, set('mining', 'mining'))), field('Fluid field yield %', number('Fluid field yield', s.yield, 1e6, v => { if (v >= 1) set('yield', 'yield')(v); })),
     Object.keys(d.research).map(t => field(pretty(t) + ' level', number(pretty(t) + ' level', s.research[t] || 0, 1000, v => change(x => { if (v) x.settings.research[t] = v; else delete x.settings.research[t]; }, 'research ' + t)))),
     h('p', { class: 'fine' }, `Recipe data: Factorio ${d.version}. ${WUBE}`), h('button', { class: 'main', value: 'ok' }, 'Done'))); dialog.showModal();

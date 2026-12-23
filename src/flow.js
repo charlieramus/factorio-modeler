@@ -13,6 +13,7 @@
    Sweeping these over the graph finds which constraint holds each node back. Loops approach their answer slowly, so the
    constraints found are also solved directly as linear equations. An answer is only returned once it passes check(). */
 import { configure, defaults } from './solver.js';
+import { grounded, places } from './place.js';
 
 const BIG = 1e13, UNBOUNDED = 1e8, TINY = 1e-12, SWEEPS = 400;
 
@@ -240,15 +241,16 @@ export function capOf(n, c) {
 }
 
 const NONE = { n: 0, kw: 0 };
-/* graph: { nodes: [{ id, recipe, machine, module, beacon, beaconN, mods, beacons, quality, fuel, limit, aim, rate }], links: [{ id, from, to, item }] },
+/* s is the factory's settings. A node inside a Planet section, one of graph.outposts, runs by that planet's.
+   graph: { nodes: [{ id, recipe, machine, module, beacon, beaconN, mods, beacons, quality, fuel, limit, aim, rate }], links: [{ id, from, to, item }] },
    and splitters: { id, kind: 'splitter', inFirst, outFirst, filter } with fromSlot and toSlot on their links. Limits count machines, or crafts per second for recipes that need no machine. */
 export function evaluate(D, graph, s) {
-  const split = new Map(graph.nodes.filter(isSplitter).map(n => [n.id, { n, items: carried(n, graph.links) }])), made = graph.nodes.filter(n => !isSplitter(n));
-  const cfgs = new Map(made.map(n => [n.id, nodeConfig(D, n, s)])), one = c => c && (c.perMachine || 1);
+  const split = new Map(graph.nodes.filter(isSplitter).map(n => [n.id, { n, items: carried(n, graph.links) }])), made = graph.nodes.filter(n => !isSplitter(n)), where = { ...graph, settings: s }, here = places(where), cut = grounded(D, where);
+  const cfgs = new Map(made.map(n => [n.id, nodeConfig(D, n, here(n.in).s)])), one = c => c && (c.perMachine || 1);
   const lane = (id, item) => split.has(id) ? id + '\n' + item : id, extra = [];
   for (const [id, { items }] of split) for (const i of items) extra.push({ id: lane(id, i), pass: true, limit: null, ins: [[i, 1]], outs: [[i, 1]] });
   const links = graph.links.map(l => { const a = split.get(l.from), b = split.get(l.to), e = { id: l.id, from: lane(l.from, l.item), to: lane(l.to, l.item), item: l.item, firstOut: !!a && !a.n.filter && a.n.outFirst === l.fromSlot, firstIn: !!b && b.n.inFirst === l.toSlot };
-    if (a && !passes(a.n, l.fromSlot, l.item)) { e.from = '\n' + l.id; e.firstOut = false; extra.push({ id: e.from, limit: 0, ins: [], outs: [[l.item, 1]] }); } return e; }); // the filter shuts this side, so its link stays and brings nothing
+    if (cut.has(l.id) || (a && !passes(a.n, l.fromSlot, l.item))) { e.from = '\n' + l.id; e.firstOut = false; extra.push({ id: e.from, limit: 0, ins: [], outs: [[l.item, 1]] }); } return e; }); // the filter shuts this side, or a fluid would have to fly, so the link stays and brings nothing
   const F = flow(made.map(n => { const c = cfgs.get(n.id), k = one(c); return { id: n.id, limit: c ? capOf(n, c) : 0, ins: c ? c.ins.map(([i, a]) => [i, a * k]) : [], outs: c ? c.outs.map(([i, a]) => [i, a * k]) : [] }; }).concat(extra), links);
   const taken = new Map(), given = new Map(), add = (m, k, v) => m.set(k, (m.get(k) || 0) + v), key = (n, i) => n + '\n' + i;
   for (const l of graph.links) { const v = F.links.get(l.id); if ((split.has(l.from) || cfgs.get(l.from)) && (split.has(l.to) || cfgs.get(l.to))) { add(taken, key(l.from, l.item), v); add(given, key(l.to, l.item), v); } }
@@ -267,5 +269,5 @@ export function evaluate(D, graph, s) {
     const v = { cfg: c, machines: c.mid ? u.units : 0, crafts, kw: c.kw * (c.mid ? u.units : 0) + beacons.kw, beacons, fuelMW: c.fuelMW * (c.mid ? u.units : 0), fuel: c.fuel || null, ins, outs, why: u.why, short: u.short, problem: u.problem, cap: capOf(n, c) };
     nodes.set(n.id, v); total.kw += v.kw; total.fuelMW += v.fuelMW; if (c.mid) bump(total.machines, c.mid, v.machines);
     ins.forEach(p => bump(total.missing, p.item, p.missing)); outs.forEach(p => bump(total.spare, p.item, p.spare)); }
-  return { nodes, links: F.links, total, errors: F.errors };
+  return { nodes, links: F.links, cut, total, errors: F.errors };
 }
