@@ -1,8 +1,9 @@
 /* Belts followed lane by lane. Every layout is checked facing all four ways. */
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { fromString, modern } from '../src/blueprint.js';
+import { clean, see } from '../src/builddoc.js';
 import { size, turn } from '../src/tiles.js';
-import { around, reach, trace } from '../src/trace.js';
+import { around, beltsOf, reach, trace } from '../src/trace.js';
 const L = JSON.parse(readFileSync(new URL('../src/data/layout-sa.json', import.meta.url), 'utf8')); let fail = 0, n = 0;
 const ok = (name, good, extra = '') => { n++; if (!good) { fail++; console.log('FAIL', name, extra); } }, same = (name, a, b) => ok(name, JSON.stringify(a) === JSON.stringify(b), `${JSON.stringify(a)} is not ${JSON.stringify(b)}`);
 const WAY = { '^': 0, '>': 4, v: 8, '<': 12 }, put = (name, x, y, way, more = {}) => { const d = WAY[way], [w, h] = size(L.buildings[name], d); return { name, position: { x: x + w / 2, y: y + h / 2 }, direction: d, ...more }; };
@@ -48,6 +49,7 @@ four('loop with a way in', draw(['>>>v', ' ^ v', ' ^<<']), (t, s) => { ok(s, t.r
 const four4 = draw(['^^^^', '    ', '^  ^', '    ', '^^^^'], split(0, 3, '^'), split(2, 3, '^'), split(1, 2, '^'), split(0, 1, '^'), split(2, 1, '^'));
 four('4 to 4', four4, (t, s) => { for (let a = 6; a < 10; a++) for (let b = 0; b < 4; b++) same(`${s} ${a} to ${b}`, both(t, a, b), ['0', '1']); });
 { const t = trace(L, draw(['>>>', ' ^ '])); same('up and down', [[...around(t, 3).up], [...around(t, 3).down].sort(), [...around(t, 1).up].sort()], [[], [1, 2], [0, 3]]); }
+{ const s = see(L, clean({ blueprint: { version: 562949955518465, entities: [{ name: 'no-place' }, ...draw(['>>>', ' ^ ']), put('iron-chest', 5, 5, '^')] } })), t = beltsOf(L, s); same('from a build', [[...around(t, 3).down].sort(), [...around(t, 1).up].sort(), t.nodes.has(4), beltsOf(L, s) === t], [[1, 2], [0, 3], false, true]); }
 ok('bad input', trace(L, [null, 5, {}, { name: '__proto__' }, { name: U }, { name: U, position: { x: 'a', y: 0 } }, { name: U, position: { x: 0, y: 0 }, direction: 2 }, { name: 'transport-belt', position: { x: 1e300, y: 0 } }]).own.length === 0); ok('no list', trace(L, 'x').runs.length === 0);
 
 /* What must hold for any build: links agree both ways, every node is in one run, and runs follow the links. */

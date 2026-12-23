@@ -3,6 +3,7 @@ import L from './data/layout-sa.json';
 import { DATA, app, doc, setApp } from './store.js';
 import { see, tally } from './builddoc.js';
 import { RULES, check } from './check.js';
+import { around, beltsOf } from './trace.js';
 import { gem, icon } from './icons.js';
 import { h } from './format.js';
 
@@ -28,6 +29,11 @@ export function buildSections(faults) {
 }
 
 /* ---- one building ---- */
+/* What comes before and after a belt, as buildings, or null for anything else. */
+const lines = new WeakMap();
+export function lineOf(v) { if (lines.has(v)) return lines.get(v); const s = seen(), t = beltsOf(L, s), k = s.list.indexOf(v); let r = null; if (t.nodes.has(k)) { const { up, down } = around(t, k), of = l => [...l].map(i => s.list[i]); r = { up: of(up), down: of(down) }; } lines.set(v, r); return r; }
+const key = (c, t) => [h('i', { class: 'key ' + c, 'aria-hidden': 'true' }), t], count = (l, none) => l.length ? `${n(l.length)} piece${l.length > 1 ? 's' : ''}` : none;
+const line = v => { const l = lineOf(v); return l ? [row(key('up', 'Before it'), count(l.up, 'Starts here')), row(key('down', 'After it'), count(l.down, 'Ends here'))] : []; };
 const WAYS = ['North', 'North-northeast', 'Northeast', 'East-northeast', 'East', 'East-southeast', 'Southeast', 'South-southeast', 'South', 'South-southwest', 'Southwest', 'West-southwest', 'West', 'West-northwest', 'Northwest', 'North-northwest'];
 const row = (label, v) => h('div', { class: 'kv' }, h('span', {}, label), h('span', {}, v)), grade = q => q === 'normal' ? '' : q[0].toUpperCase() + q.slice(1), LEVEL = new Map(DATA.sa.quality.map(([k, at]) => [k.toLowerCase(), at]));
 const things = (title, l, name) => l.length ? [h('h3', {}, title), h('ul', {}, l.map(m => h('li', {}, h('span', { class: 'pic' }, icon(m.name, name(m.name)), gem(LEVEL.get(m.q))), h('span', {}, [grade(m.q), name(m.name)].filter(Boolean).join(' ')), h('b', {}, n(m.n)))))] : [];
@@ -37,6 +43,6 @@ export function about(v) {
   return [h('h2', {}, nameOf(v.name)), !b && h('p', { class: 'why' }, 'Not in the game’s own data, so probably from a mod. Its size is a guess.'), problems().filter(p => p.of.includes(v)).slice(0, 6).map(p => h('p', { class: p.level === 'error' ? 'warn' : 'why' }, `${p.level === 'error' ? '▲' : '●'} ${RULES[p.rule][0]}: ${p.text}.`)),
     v.recipe && row('Recipe', recipeOf(v.recipe).name), v.q !== 'normal' && row('Quality', grade(v.q)), b && b.t === 'underground-belt' && row('End', v.out ? 'Way out' : 'Way in'),
     b && b.d > 1 && (b.t === 'inserter' ? [row('Takes from', WAYS[(v.d + (b.pick[1] < 0 ? 0 : 8)) % 16]), row('Drops to', WAYS[(v.d + (b.drop[1] < 0 ? 0 : 8)) % 16])] : row('Faces', WAYS[v.d])), e.mirror === true && row('Mirrored', 'Yes'),
-    b && b.t === 'splitter' && [side[e.input_priority] && row('Input priority', side[e.input_priority]), side[e.output_priority] && row(filter ? 'Filter side' : 'Output priority', side[e.output_priority]), filter && row('Filter', item(filter).n)],
+    b && b.t === 'splitter' && [side[e.input_priority] && row('Input priority', side[e.input_priority]), side[e.output_priority] && row(filter ? 'Filter side' : 'Output priority', side[e.output_priority]), filter && row('Filter', item(filter).n)], line(v),
     row('Position', `${n(v.x)}, ${n(v.y)}`), b && row('Size', `${b.w} × ${b.h} tiles`), things('Modules', v.items.filter(isModule), k => DATA.sa.modules[k].n), things('Also asks for', v.items.filter(m => !isModule(m)), k => item(k).n)].flat(Infinity).filter(Boolean);
 }

@@ -55,6 +55,9 @@ export function trace(L, entities) {
   return { own, lane, out, into, seg, pos, runs, starts, ends, pairs, nodes: byE };
 }
 
+/* The belts of a build, as see() gives it. Here buildings are named by their place in its list. */
+const belts = new WeakMap(); export function beltsOf(L, seen) { let t = belts.get(seen); if (!t) belts.set(seen, t = trace(L, seen.list.map(v => ({ name: v.name, position: v, direction: v.d, type: v.out ? 'output' : 'input', output_priority: v.e.output_priority, filter: v.e.filter })))); return t; }
+
 /* Every node reached from these, onward or back. The ones it began with are included only when a loop leads to them. */
 export function reach(t, from, back = false) { const seen = new Set(), todo = [...from]; while (todo.length) { const a = todo.pop(); for (const o of back ? t.into[a] : t.out[a]) { const b = back ? o : o.to; if (!seen.has(b)) { seen.add(b); todo.push(b); } } } return seen; }
 /* The buildings before and after one, for highlighting. In a loop the same building is in both. */

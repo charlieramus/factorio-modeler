@@ -45,13 +45,15 @@ plus a loop and a 4-to-4 balancer. Report the 5,000-building trace time, aiming 
 
 ## Stage 1 Report
 
-**Items 1 to 5 were built early on `freebuild-spike`.** Item 6, highlighting, needs the build view from V5. `around()` already gives the buildings before and after a belt.
+**Items 1 to 5 were built early on `freebuild-spike`.** Item 6, highlighting, came with this commit.
+
+**Highlighting:** selecting a belt outlines everything before it with dashes and leaves it empty, and fills in everything after it with a solid outline. The panel has the same two signs with the number of pieces, or "Starts here" and "Ends here". `beltsOf()` in `src/trace.js` traces a build once, and `lineOf()` in `src/buildside.js` gives the two lists. Looked at in the browser on a public 4-to-4 lane balancer.
 
 `src/trace.js` returns a graph with one node for each lane of each belt piece. Its opening comment describes the shape, which V6 stage 2 and V8 build on. Plain stretches are joined into runs that keep their order, because something dropped halfway along must not reach the belts before it.
 
 **Tests** (`tests/trace.test.js`): each case in item 2 and 3, a loop, a loop with a way in, gaps, belts head on, and four belts to four through splitters, all facing four ways. The four-to-four test checks that every input reaches every output on its own lane. It does not check that the split is even.
 
-**Real blueprints:** 28 public ones with belts, 972 belt pieces. All 116 underground ends found their partner. They hold no 2.x belts.
+**Real blueprints:** first 28 public ones with 972 belt pieces, where all 116 underground ends found their partner. Now 371 more, from the books of raynquist and deniszholob on GitHub, with 72,085 belt pieces, most of the balancers from 2.0. 12,894 underground ends found their partner and 284 did not. The blueprints themselves are not in the repository.
 
 **5,000 buildings trace in about 22 ms**, under the 50 ms aimed for.
 

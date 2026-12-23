@@ -2,7 +2,7 @@
 import { DATA, OUT, app, building, current, doc, saveLater, seeView } from './store.js';
 import { bounds } from './builddoc.js';
 import { poleReach } from './check.js';
-import { faceOf, nameOf, problems, recipeOf, seen } from './buildside.js';
+import { faceOf, lineOf, nameOf, problems, recipeOf, seen } from './buildside.js';
 import { inset, say, stageBox } from './canvas.js';
 import { paintIcon, sheetReady } from './icons.js';
 import { $, h } from './format.js';
@@ -92,11 +92,17 @@ function signs(c, X, Y, t, w, high) {
     const at = l.map(v => [X(v.box[2]) - s * 0.2, Y(v.box[1]) + s * 0.2]); c.beginPath(); for (const [x, y] of at) if (k === 'look') { c.moveTo(x + s / 2, y); c.arc(x, y, s / 2, 0, 7); } else { c.moveTo(x, y - s * 0.62); c.lineTo(x + s * 0.68, y + s * 0.5); c.lineTo(x - s * 0.68, y + s * 0.5); c.closePath(); }
     c.strokeStyle = ink('ground'); c.stroke(); c.fill(); if (s >= 11) { c.fillStyle = ink('ground'); for (const [x, y] of at) c.fillText(k === 'look' ? '?' : '!', x, y + s * (k === 'look' ? 0.04 : 0.08)); } }
 }
+/* The belts before a selected one have a dashed outline and nothing inside; those after it are filled in with a solid outline. A belt in both is in a loop, and gets both. */
+function trail(c, X, Y, t, w, high, v) {
+  const l = lineOf(v); if (!l) return; const near = l => l.filter(({ box: b }) => X(b[2]) > 0 && X(b[0]) < w && Y(b[3]) > 0 && Y(b[1]) < high), rect = ({ box: b }, d) => c.rect(X(b[0]) + d, Y(b[1]) + d, (b[2] - b[0]) * t - 2 * d, (b[3] - b[1]) * t - 2 * d);
+  c.strokeStyle = c.fillStyle = ink('sel'); c.lineWidth = Math.max(1, Math.min(2, t * 0.1)); c.beginPath(); for (const v of near(l.down)) rect(v, c.lineWidth / 2); c.globalAlpha = 0.4; c.fill(); c.globalAlpha = 1; c.stroke();
+  c.strokeStyle = ink('first'); c.beginPath(); for (const v of near(l.up)) rect(v, c.lineWidth * 1.5); if (t >= 7) c.setLineDash([Math.max(2, t * 0.18), Math.max(2, t * 0.14)]); c.stroke(); c.setLineDash([]);
+}
 export function ask() { if (!asked && building()) { asked = true; requestAnimationFrame(show); } }
 function show() {
   asked = false; if (!building()) return; const w = site.clientWidth, high = site.clientHeight, dpr = devicePixelRatio || 1, v = seeView(); if (!w || !high) return;
   if (ground.width !== Math.round(w * dpr) || ground.height !== Math.round(high * dpr)) { ground.width = Math.round(w * dpr); ground.height = Math.round(high * dpr); }
-  PEN.setTransform(dpr, 0, 0, dpr, 0, 0); const p = picked(); paint(PEN, seen(), { x: v.x + inset, y: v.y, t: TILE * v.k, w, h: high, dpr, marks: (c, X, Y, t) => { if (p) for (const { box: [a, b, z, o] } of group) for (const [k, wide] of [['ground', 6], ['sel', 3]]) { c.strokeStyle = ink(k); c.lineWidth = wide; c.strokeRect(X(a) - 2, Y(b) - 2, (z - a) * t + 4, (o - b) * t + 4); } if (app.over.marks) signs(c, X, Y, t, w, high); } });
+  PEN.setTransform(dpr, 0, 0, dpr, 0, 0); const p = picked(); paint(PEN, seen(), { x: v.x + inset, y: v.y, t: TILE * v.k, w, h: high, dpr, marks: (c, X, Y, t) => { if (p) trail(c, X, Y, t, w, high, p); if (p) for (const { box: [a, b, z, o] } of group) for (const [k, wide] of [['ground', 6], ['sel', 3]]) { c.strokeStyle = ink(k); c.lineWidth = wide; c.strokeRect(X(a) - 2, Y(b) - 2, (z - a) * t + 4, (o - b) * t + 4); } if (app.over.marks) signs(c, X, Y, t, w, high); } });
 }
 let shown = null; export function drawBuild() { if (shown !== current()) { shown = current(); chosen = null; group = []; hover.hidden = true; } ask(); }
 const look = o => { Object.assign(seeView(), o); hover.hidden = true; ask(); saveLater(); };
