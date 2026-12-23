@@ -155,9 +155,37 @@ Verify: npm test and npm run build pass. Report each step, and anything V12 must
 
 ## Stage 4 Report
 
-_Pending._
+**Done.** `npm test` (35 runs) and `npm run build` pass. The browser steps ran on the real page in headless Chromium. Its tool cannot drag, so clicks, drags and keys were events sent to whatever lay under the pointer.
+
+**1. By hand**
+- "Add a planet", Vulcanus; double-click, tungsten plate; back to the factory's tab; drag from the section's tungsten plate to empty space; the picker asks "What uses tungsten plate?"; artillery turret. With a limit of 1 the turret takes 112.5 plates a minute from Vulcanus.
+- Ctrl+Z three times left an empty factory on Nauvis. Ctrl+Y three times gave back the exact document.
+- "Copy share link" gave a link of 231 characters. Opened, it gave the same machines, sections, links, notes and settings, with its joined tab.
+
+**2. Fluids.** Sulfuric acid from Vulcanus was refused in all three ways of drawing it: to empty space (no picker opens), to a battery machine on Nauvis, and backwards from that machine. Each time: "Sulfuric acid is a fluid, so it cannot fly between planets. Put it in barrels first." In barrels it works: 300 acid a minute became 6 barrels, crossed, and became 300 acid again.
+
+**3. Large.** 235 machines on four planets, 419 links, 40 of them between planets, at 1440 × 900. In brackets: the same factory with the planets taken off.
+
+| | Median | Worst |
+|---|---|---|
+| Frame while panning | 16.7 ms (16.7) | 16.8 |
+| Frame while dragging a machine | 16.7 ms (16.7) | 16.8 |
+| Typing a limit | 25 to 28 ms (24) | 36 |
+| Going in or out of a section | 67 to 72 ms (61) | 98 |
+
+**4. Written down** in `NOW.md`, `docs/DECISIONS.md` and the README.
+
+**What V12 must know**
+- Which planet a machine is on comes only from `src/place.js`. A link crosses planets when its ends have a different `site`; each space platform is a site of its own.
+- `addSection()` is an undo step of its own. Building over several planets in one step needs one change that makes the sections, machines and links together.
+- `autobuild()` builds into one level, on that level's planet. New links must refuse fluids as `linkUp()` in `src/canvas.js` does.
+- Barrels have to go back: emptying them leaves empty ones, and the planner leaves barrel recipes out unless a barrel is asked for.
+- A section with many items is a very tall box.
 
 ---
 
 # After These Stages
 - V12 adds the spaceport and an Auto-build that uses several planets.
+- A machine that is "not here" still counts in the numbers. Changing that would change old factories, so it is left as it is and marked.
+- A section with many different items going in and out is a very tall box. The spaceport in V12 may be the place to deal with it.
+- The red and green of missing and spare look nearly the same with one kind of colour blindness. They also differ by side, so nothing depends on it.

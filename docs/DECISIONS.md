@@ -171,3 +171,14 @@ Source: the developer's release notes: [1.3.1 summary panel](https://store.steam
 - **No power check** on space platforms, which need no poles, or when an unknown building may be a pole.
 - **A recipe or module is refused only if both games refuse it.** A build does not say which game it is for.
 - **Marks differ by shape:** a solid outline and a triangle with "!" for errors, a dashed one and a disc with "?" for the rest. They are not in the saved picture.
+
+## 2026-12-23: One factory, several planets
+
+- **A Planet section is an outpost with a planet**, in the same document. A factory is still one thing to save, share, undo and close.
+- **Fluids do not fly.** Drawing such a link is refused with the reason. One that comes about by moving machines or changing a planet stays, brings nothing and says why, so nothing is lost by accident. Two sections on the same planet may share a pipe; two space platforms may not.
+- **"Not here" is a mark, not a stop.** The numbers never checked whether ore is there or a recipe is allowed, and old factories must keep theirs.
+- **Colour is never the only sign.** The name is always there. Each theme has its own six colours, kept apart also for red-green colour blindness and at 3:1 or more against the bar. Charlie approved the look.
+- **Pictures** come from the game for Nauvis and from the [wiki](https://wiki.factorio.com/Planets) for the rest, in the icon sheet that stays out of git. Without it there are discs.
+- **A section is a tab beside its factory**, under one line in the planets’ colours. The factory’s own tab opens its main planet.
+- **Deleting a section asks nothing** and offers Undo, like deleting anything else on the canvas.
+- **Tabs move with "Move left" and "Move right"** in the factory menu. There was no way to reorder them, and dragging would not work from the keyboard.
