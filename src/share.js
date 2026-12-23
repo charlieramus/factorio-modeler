@@ -1,24 +1,25 @@
 /* A factory as a file or as a link. Both are read back as untrusted: sizes are checked first, then clean() rebuilds the document. No page code. */
 import { clean, object } from './doc.js';
 import { settings } from './flow.js';
+import { STYLES } from './paths.js';
 
 const APP = 'factorio-modeler', VERSION = 2, MOST = 5000, LINK = 400000, FILE = 8e6;
 const list = v => Array.isArray(v) ? v : [];
 const BAD = 'This is not a factory from this app, or part of it is missing.', BIG = 'This factory is too large to open.', NEW = 'This factory was made with a newer version of the app. Reload the page and try again.';
 
-/* Version 2 added targets. A factory without them is still written as version 1, which older copies of the app can open. */
-const written = doc => doc.nodes.some(n => n.aim) ? 2 : 1;
+/* Version 2 added targets, link styles and waypoints. A factory without them is still written as version 1, which older copies of the app can open. */
+const written = doc => doc.nodes.some(n => n.aim) || doc.links.some(l => l.style || l.bends) ? 2 : 1;
 /* The short form: every name once, everything else by number, and trailing defaults dropped. */
 export function pack({ name, mode, doc }) {
   const names = [], at = new Map(), str = s => { if (!s) return -1; if (!at.has(s)) { at.set(s, names.length); names.push(s); } return at.get(s); }, trim = (l, std, keep = 1) => { while (l.length > keep && l[l.length - 1] === std[l.length - 1]) l.pop(); return l; };
   const box = new Map(doc.outposts.map((g, k) => [g.id, k])), num = new Map(doc.nodes.map((n, k) => [n.id, k])), spot = v => [v.x / 10, v.y / 10, box.has(v.in) ? box.get(v.in) : -1], std = settings(mode), s = {}; for (const k in std) if (k !== 'mode' && JSON.stringify(doc.settings[k]) !== JSON.stringify(std[k])) s[k] = doc.settings[k];
   return { v: written(doc), m: mode, n: name, s, d: doc.nodes.map(n => n.kind === 'splitter' ? trim([-1, ...spot(n), n.inFirst, n.outFirst, str(n.filter)], [0, 0, 0, -1, null, null, -1]) : trim([str(n.recipe), ...spot(n), str(n.machine), n.limit, str(n.module), str(n.beacon), n.beaconN, n.fuel === 'coal' ? -1 : str(n.fuel), n.up ? 1 : 0, n.up ? n.was : null, str(n.aim), n.aim ? n.rate : null], [0, 0, 0, -1, -1, null, -1, -1, 0, -1, 0, null, -1, null])),
-    l: doc.links.map(l => trim([num.get(l.from), num.get(l.to), str(l.item), l.fromSlot ?? -1, l.toSlot ?? -1], [0, 0, 0, -1, -1], 3)), o: doc.outposts.map(g => trim([g.name, ...spot(g)], [0, 0, 0, -1])), c: doc.notes.map(t => trim([t.area ? 1 : 0, ...spot(t), t.w / 10, t.h / 10, t.colour, t.text], [2, null, null, null, null, null, 0, ''])), t: names };
+    l: doc.links.map(l => trim([num.get(l.from), num.get(l.to), str(l.item), l.fromSlot ?? -1, l.toSlot ?? -1, STYLES.findIndex(s => s[0] === l.style), l.bends ? Object.keys(l.bends).map(at => [at ? box.get(at) : -1, ...l.bends[at].flat().map(v => v / 10)]) : null], [0, 0, 0, -1, -1, -1, null], 3)), o: doc.outposts.map(g => trim([g.name, ...spot(g)], [0, 0, 0, -1])), c: doc.notes.map(t => trim([t.area ? 1 : 0, ...spot(t), t.w / 10, t.h / 10, t.colour, t.text], [2, null, null, null, null, null, 0, ''])), t: names };
 }
 export function unpack(p) {
   p = object(p); const t = list(p.t), str = k => Number.isInteger(k) && typeof t[k] === 'string' ? t[k] : '', or = (v, d) => v === undefined ? d : v, spot = (x, y, g) => ({ x: x * 10, y: y * 10, in: Number.isInteger(g) && g >= 0 ? 'g' + (g + 1) : '' }), slot = v => v === 0 || v === 1 ? v : undefined;
   return { settings: p.s, nodes: list(p.d).map(list).map((a, k) => a[0] === -1 ? { id: 'n' + (k + 1), kind: 'splitter', inFirst: or(a[4], null), outFirst: or(a[5], null), filter: str(a[6]), ...spot(a[1], a[2], a[3]) } : { id: 'n' + (k + 1), recipe: str(a[0]), machine: str(a[4]), limit: or(a[5], null), module: str(a[6]), beacon: str(a[7]), beaconN: or(a[8], 0), fuel: str(a[9]) || 'coal', up: a[10] === 1, was: or(a[11], null), aim: str(a[12]), rate: or(a[13], null), ...spot(a[1], a[2], a[3]) }),
-    links: list(p.l).map(list).map(a => ({ from: 'n' + (a[0] + 1), to: 'n' + (a[1] + 1), item: str(a[2]), fromSlot: slot(a[3]), toSlot: slot(a[4]) })), outposts: list(p.o).map(list).map((a, k) => ({ id: 'g' + (k + 1), name: a[0], ...spot(a[1], a[2], a[3]) })),
+    links: list(p.l).map(list).map(a => ({ from: 'n' + (a[0] + 1), to: 'n' + (a[1] + 1), item: str(a[2]), fromSlot: slot(a[3]), toSlot: slot(a[4]), style: (STYLES[a[5]] || [])[0], bends: Object.fromEntries(list(a[6]).map(list).map(([g, ...v]) => [Number.isInteger(g) && g >= 0 ? 'g' + (g + 1) : '', Array.from({ length: v.length >> 1 }, (_, k) => [v[2 * k] * 10, v[2 * k + 1] * 10])])) })), outposts: list(p.o).map(list).map((a, k) => ({ id: 'g' + (k + 1), name: a[0], ...spot(a[1], a[2], a[3]) })),
     notes: list(p.c).map(list).map((a, k) => ({ id: 't' + (k + 1), area: a[0] === 1, w: a[4] * 10, h: a[5] * 10, colour: or(a[6], 0), text: or(a[7], ''), ...spot(a[1], a[2], a[3]) })) };
 }
 

@@ -2,9 +2,10 @@
 import { D, app, change, doc, itemName, level, saveSoon, seal, setApp } from './store.js';
 import { COLOURS, NAME, deep } from './doc.js';
 import { carried, isSplitter, recipe } from './flow.js';
-import { countIn, duplicate, enter, feed, groupPicked, limitText, nameOf, nodeBox, picked, picturedLink, pointOut, remove, results, roundAll, seen, setLimit, splitHere, ungroupPicked } from './canvas.js';
+import { addBend, countIn, dropBend, duplicate, enter, feed, groupPicked, limitText, nameOf, nodeBox, pathOf, picked, picturedBend, picturedLink, pointOut, remove, resetPath, results, roundAll, seen, setLimit, setStyle, splitHere, ungroupPicked } from './canvas.js';
 import { $, fmt, h, parseLimit, per, power, rate, select } from './format.js';
 import { icon } from './icons.js';
+import { STYLES } from './paths.js';
 
 const panel = $('#panel'), dialog = $('#settings');
 const edit = (id, f, tag) => change(d => f(d.nodes.find(n => n.id === id)), tag);
@@ -61,8 +62,10 @@ function splitter(n) {
     ...items('Passes ' + per(), R.outs.map(p => [p.item, p.rate, p.spare > 0 && rate(p.spare) + ' spare'])), actions()];
 }
 function link(l) {
-  const fluid = D().items[l.item] && D().items[l.item].f, name = id => id ? nameOf(id) : 'Outside this outpost';
-  return [h('h2', {}, itemName(l.item)), row('Rate', h('b', {}, rate(l.rate) + per())), l.first && row('Priority', 'First'), row('From', name(l.from)), row('To', name(l.to)), ...(fluid ? [] : D().belts.map(([n, s]) => row(n, fmt(l.rate / s)))), l.from && l.to && h('div', { class: 'acts' }, button('Insert a splitter', () => splitHere())), actions()];
+  const fluid = D().items[l.item] && D().items[l.item].f, name = id => id ? nameOf(id) : 'Outside this outpost', bends = pathOf(l.key);
+  return [h('h2', {}, itemName(l.item)), row('Rate', h('b', {}, rate(l.rate) + per())), l.first && row('Priority', 'First'), row('From', name(l.from)), row('To', name(l.to)), ...(fluid ? [] : D().belts.map(([n, s]) => row(n, fmt(l.rate / s)))), h('h3', {}, 'Path'), field('Style', select('Link style', l.style, [['', 'As in Settings'], ...STYLES], setStyle)), h('p', { class: 'why' }, bends ? `${bends} waypoint${bends > 1 ? 's' : ''}. Double-click one to add another.` : 'Drag the label to bend this link.'),
+    h('div', { class: 'acts' }, button('Add waypoint', () => addBend()), bends > 0 && button('Reset path', resetPath)), picturedBend !== null && h('div', { class: 'acts' }, button('Remove this waypoint', () => dropBend())),
+    l.from && l.to && h('div', { class: 'acts' }, button('Insert a splitter', () => splitHere())), h('div', { class: 'acts' }, button('Delete link', () => remove(true)))];
 }
 let held = '';
 export function showPanel() {
@@ -96,7 +99,7 @@ export function openSettings() {
   const q = (label, k) => field(label, select(label, s[k], quality, v => set(k)(+v)));
   dialog.replaceChildren(h('form', { method: 'dialog' }, h('h2', {}, 'Settings'),
     app.mode === 'sa' && [field('Planet', select('Planet', s.planet, Object.keys(d.planets).map(i => [i, d.planets[i].n]), set('planet'))), h('p', { class: 'why' }, 'The picker offers only what this planet allows.'), h('h3', {}, 'Quality of your gear'), q('Machines', 'machineQ'), q('Modules', 'moduleQ'), q('Beacons', 'beaconQ'), q('Beacon modules', 'beaconModQ')],
-    ...counting(), h('h3', {}, 'Links'), field('Count belts as', select('Belt', app.belt[app.mode], [['-1', 'Do not count'], ...d.belts.map(([n, v], k) => [String(k), `${n}, ${fmt(v)}/s`])], v => setApp({ belt: { ...app.belt, [app.mode]: +v } }))), h('h3', {}, 'Research and mining'), field('Mining productivity %', number('Mining productivity', s.mining, 1e5, set('mining', 'mining'))), field('Fluid field yield %', number('Fluid field yield', s.yield, 1e6, v => { if (v >= 1) set('yield', 'yield')(v); })),
+    ...counting(), h('h3', {}, 'Links'), field('Style', select('Link style', app.lines, STYLES, v => setApp({ lines: v }))), field('Count belts as', select('Belt', app.belt[app.mode], [['-1', 'Do not count'], ...d.belts.map(([n, v], k) => [String(k), `${n}, ${fmt(v)}/s`])], v => setApp({ belt: { ...app.belt, [app.mode]: +v } }))), h('h3', {}, 'Research and mining'), field('Mining productivity %', number('Mining productivity', s.mining, 1e5, set('mining', 'mining'))), field('Fluid field yield %', number('Fluid field yield', s.yield, 1e6, v => { if (v >= 1) set('yield', 'yield')(v); })),
     Object.keys(d.research).map(t => field(pretty(t) + ' level', number(pretty(t) + ' level', s.research[t] || 0, 1000, v => change(x => { if (v) x.settings.research[t] = v; else delete x.settings.research[t]; }, 'research ' + t)))),
     h('p', { class: 'fine' }, `Recipe data: Factorio ${d.version}. Unofficial fan project, not affiliated with or endorsed by Wube Software. Factorio item and machine art © Wube Software Ltd.`), h('button', { class: 'main', value: 'ok' }, 'Done'))); dialog.showModal();
 }

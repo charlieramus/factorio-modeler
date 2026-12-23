@@ -100,7 +100,29 @@ link in all three styles with two waypoints. Report drag timing at 200 nodes.
 
 ## Stage 2 Report
 
-_Pending._
+**Built.** Path maths is in the new `src/paths.js`, with no page code. `trace()` takes the two ends, the waypoints and a style and returns the path, its legs and the middle of each leg.
+
+- **Waypoints:** dragging a label anchors it. Double-clicking one adds another halfway along the next stretch. The selected waypoint can be removed with Delete, nudged with the arrow keys, or removed from the link's panel, which also has "Add waypoint", "Reset path" and "Delete link". Every waypoint shows the icon, rate and belts.
+- **Styles:** Curves, Right angles and Direct, with a default in Settings and an override per link. Right angles are found by a small search that counts each turn as extra length and never allows a step back the way it came.
+- **Moving:** waypoints stay when one machine moves and travel when every visible end moves, by mouse or arrow keys.
+- **Outposts:** a link stores waypoints per level, as `bends: { level: [[x, y]] }`. Grouping and ungrouping carry along those of links wholly inside. A wire that still stands for the same links keeps its waypoints; one that now stands for different links goes back to its plain shape. `prune()` drops waypoints for any level where the link is not drawn.
+- **Tidy** clears the waypoints of links it re-lays, in the same undo step. **Inserting a splitter** shares them between the two halves. Copy, undo, files, share links and the PNG keep them; share links with styles or waypoints are version 2.
+
+**Spec choice:** a link that ends outside the open outpost can be bent too, and then ends at its last waypoint.
+
+**Found by the tests:** a waypoint exactly on a port or on another waypoint let a right-angle path turn back unseen. Fixed.
+
+**Verify:** `npm test` passes, 23 runs in 14.6 s. The new `tests/paths.test.js` checks 20,000 random links (about 126,000 square segments: none slanted, none doubling back, ends always horizontal, every waypoint passed, no kinks in curves) and 250 random factories with nested outposts, where 2,645 bent wires changed no number. `npm run build` passes, 307.41 kB of JS. With `/browse`, one link with two waypoints was captured in all three styles (`.gstack/browse-reports/v3/s2-curve.png`, `s2-angle.png`, `s2-direct.png`, not in git because they show the icons). Pointer input there was simulated events, not a physical mouse.
+
+**Drag timing, 200 nodes and 289 links** (script time per move, median; frames stayed at 16.5 to 16.7 ms median in every case):
+
+| Style | One machine | All 200 |
+|---|---|---|
+| Curves | 0.2 ms | 3.0 ms |
+| Right angles | 0.3 ms | 3.9 ms |
+| Right angles, two waypoints on every link | 0.6 ms | 2.7 ms |
+
+The last case first ran at 50 ms a frame. Links that move as a whole are now slid along instead of worked out again.
 
 ---
 
