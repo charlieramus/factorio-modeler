@@ -1,36 +1,30 @@
 /* The small panel for whatever is selected, and the Settings dialog. */
-import { D, app, change, doc, itemName, level, saveSoon, seal, setApp } from './store.js';
+import { D, app, change, doc, itemName, level, seal, setApp } from './store.js';
 import { COLOURS, NAME, deep } from './doc.js';
 import { carried, isSplitter, recipe } from './flow.js';
 import { addBend, countIn, dropBend, duplicate, enter, feed, groupPicked, limitText, nameOf, nodeBox, pathOf, picked, picturedBend, picturedLink, remove, resetPath, results, roundAll, seen, setLimit, setStyle, splitHere, stageBox, ungroupPicked } from './canvas.js';
-import { $, fmt, h, parseLimit, per, power, rate, select } from './format.js';
+import { $, field, fmt, h, number, parseLimit, per, power, rate, select } from './format.js';
 import { icon } from './icons.js';
+import { effect, fitting } from './fitting.js';
 import { STYLES } from './paths.js';
 import { nameFor } from './side.js';
 import { stats } from './stats.js';
 
 const panel = $('#panel'), dialog = $('#settings');
 const edit = (id, f, tag) => change(d => f(d.nodes.find(n => n.id === id)), tag);
-const row = (label, ...v) => h('div', { class: 'kv' }, h('span', {}, label), h('span', {}, ...v)), field = (label, e) => h('label', { class: 'f' }, h('span', {}, label), e);
+const row = (label, ...v) => h('div', { class: 'kv' }, h('span', {}, label), h('span', {}, ...v));
 const items = (title, l, note) => l.length ? [h('h3', {}, title), h('ul', {}, l.map(([i, v, extra]) => h('li', {}, icon(i, itemName(i)), h('span', {}, itemName(i)), h('b', {}, rate(v)), extra && h('small', {}, extra))))] : [];
-const number = (label, value, max, onset) => h('input', { type: 'number', min: 0, max, step: 'any', value, 'aria-label': label, oninput: e => { const v = +e.target.value; if (e.target.value !== '' && Number.isFinite(v) && v >= 0) onset(Math.min(max, v)); }, onblur: () => seal() });
-
-/* Modules this machine and recipe can really use: the planner's configure() drops any other. */
-const moduleFits = (M, r, m) => { const ok = k => !M.ae || M.ae.includes(k); return m.cat === 'productivity' ? !!r.p && ok('productivity') : Object.keys(m.e).every(k => m.e[k] < 0 || k === 'consumption' || k === 'pollution' || ok(k)); };
-const modules = f => [['', 'None'], ...Object.keys(D().modules).filter(f).sort((a, b) => D().modules[a].cat.localeCompare(D().modules[b].cat) || a.localeCompare(b)).map(i => [i, D().modules[i].n])];
 const button = (label, onclick) => h('button', { type: 'button', onclick }, label), actions = () => h('div', { class: 'acts' }, picked.size > 0 && button('Duplicate', duplicate), button('Delete', remove));
 
 function one(n) {
   const R = results.nodes.get(n.id), r = recipe(D(), n.recipe), c = R.cfg, M = c && c.mid && D().machines[c.mid], shown = [h('h2', {}, r.n)];
   if (!c) return [...shown, h('p', { class: 'warn' }, 'No machine can make this with the planet in Settings.'), actions()];
-  if (M) { shown.push(field('Machine', select('Machine', c.mid, c.all.map(i => [i, D().machines[i].n]), v => { app.last[app.mode + ' ' + r.c[0]] = v; saveSoon(); edit(n.id, x => { x.machine = v; }); seal(); })));
-    if (M.m && r.k !== 'farm') { shown.push(field(`Modules (${M.m})`, select('Modules', c.mods, modules(i => moduleFits(M, r, D().modules[i])), v => { edit(n.id, x => { x.module = v; }); seal(); })));
-      if (!M.nb) { shown.push(field('Beacons', select('Beacon module', n.beacon, modules(i => ['speed', 'efficiency'].includes(D().modules[i].cat)), v => { edit(n.id, x => { x.beacon = v; if (v && !x.beaconN) x.beaconN = 1; }); seal(); }))); if (n.beacon) shown.push(field('Count', number('Beacons per machine', n.beaconN, 30, v => edit(n.id, x => { x.beaconN = Math.round(v); }, 'beacons ' + n.id)))); } }
+  if (M) { shown.push(...fitting([n]));
     if (M.fuel) shown.push(field('Fuel', select('Fuel', c.fuel, D().fuels.filter(f => f[2].some(x => M.fuel.includes(x))).map(f => [f[0], itemName(f[0])]), v => { edit(n.id, x => { x.fuel = v; }); seal(); }))); }
   const held = R.problem === 'needs-limit' ? 'Nothing here has a limit yet. Type one in the bottom of any connected machine.' : R.problem === 'unsettled' ? 'This loop does not settle. Set a limit in it or remove a link.' : R.why === 'input' ? `Held back by ${itemName(R.short).toLowerCase()}${n.aim && R.cap > 0 ? `: making ${rate(R.outs.find(p => p.item === n.aim).rate)} of ${limitText(n)}${per()}` : ''}.` : R.why === 'demand' ? 'Making only what its links can use.' : n.aim ? 'Making its target.' : 'Running at its limit.';
   shown.push(h('p', { class: R.problem ? 'warn' : 'why' }, held));
-  if (M) shown.push(row('Machines', h('b', {}, String(+R.machines.toFixed(4))), R.machines > 0 ? ` (build ${Math.ceil(R.machines - 1e-6)})` : '')); shown.push(row('Crafts', rate(R.crafts) + per()));
-  if (M) shown.push(row('Speed', '×' + fmt(c.speed))); if (c.prod) shown.push(row('Productivity', '+' + fmt(c.prod * 100) + '%')); if (R.kw) shown.push(row('Power', power(R.kw))); if (R.beacons.n) shown.push(row('of which beacons', `${fmt(R.beacons.n)}, ${power(R.beacons.kw)}`)); if (R.fuelMW) shown.push(row('Burns', power(R.fuelMW * 1000)));
+  if (M) shown.push(...effect(n, R), R.machines > 0 && row('To build', fmt(Math.ceil(R.machines - 1e-6)))); shown.push(row('Crafts', rate(R.crafts) + per()));
+  if (R.kw) shown.push(row('Power in all', power(R.kw))); if (R.beacons.n) shown.push(row('of which beacons', `${fmt(R.beacons.n)}, ${power(R.beacons.kw)}`)); if (R.fuelMW) shown.push(row('Burns in all', power(R.fuelMW * 1000)));
   const red = R.ins.filter(p => p.missing > 0); return [...shown, ...items('Uses ' + per(), R.ins.map(p => [p.item, p.rate, p.missing > 0 && 'no link'])), ...red.map(p => h('div', { class: 'acts' }, button('Auto-build ' + itemName(p.item).toLowerCase(), () => feed({ id: n.id, side: 'in', key: p.item, item: p.item })))), ...items('Makes ' + per(), R.outs.map(p => [p.item, p.rate, p.spare > 0 && rate(p.spare) + ' spare'])),
     h('h3', {}, 'Limit'), field('Count', select('Count', n.aim || '', [['', M ? 'Machines' : 'Crafts ' + per()], ...R.outs.map(p => [p.item, itemName(p.item) + ' ' + per()])], v => countIn(new Set([n.id]), v))), field('At most', limit(n)),
     ...(M ? [h('label', { class: 'tick' }, h('input', { type: 'checkbox', 'aria-label': 'Round up', ...(n.up ? { checked: true } : {}), ...(R.machines > 0 || n.up ? {} : { disabled: true }), onchange: e => roundAll(e.target.checked, new Set([n.id])) }), 'Round up to whole machines')] : []), actions()];
@@ -41,8 +35,8 @@ function note(n) {
   return [h('h2', {}, n.area ? 'Area' : 'Note'), h('p', { class: 'why' }, 'Double-click to write. Drag the corner to resize.'), h('div', { class: 'swatches', role: 'group', 'aria-label': 'Colour' }, Array.from({ length: COLOURS }, (_, k) => h('button', { type: 'button', class: 'c' + k, 'aria-label': 'Colour ' + (k + 1), 'aria-pressed': String(k === n.colour), onclick: () => { change(d => { d.notes.find(t => t.id === n.id).colour = k; }); seal(); } }))), actions()];
 }
 const tally = ids => stats(D(), doc(), results, ids), some = (t, key) => t.items.filter(e => e[key] > 0).map(e => [e.id, e[key]]).sort((a, b) => b[1] - a[1]);
-const powers = t => [t.kw > 0 && row('Power', power(t.kw)), t.mw > 0 && row('Burns', power(t.mw * 1000))], toBuild = t => t.build.length ? [h('h3', {}, 'Machines to build'), h('ul', {}, t.build.map(e => h('li', {}, icon(e.id, nameFor(e.id)), h('span', {}, nameFor(e.id)), h('b', {}, fmt(e.n)))))] : [];
-function many() { const t = tally(deep(doc(), picked)); return [h('h2', {}, picked.size + ' selected'), h('div', { class: 'acts' }, button('Group into an outpost', groupPicked)), t.count > 0 && h('div', { class: 'acts' }, button('Round up', () => roundAll())), ...powers(t), ...toBuild(t), ...items('Missing ' + per(), some(t, 'missing')), ...items('Spare ' + per(), some(t, 'spare')), actions()]; }
+const powers = t => [t.kw > 0 && row('Power', power(t.kw)), t.mw > 0 && row('Burns', power(t.mw * 1000))], toBuild = t => t.build.length ? [h('h3', {}, 'To build'), h('ul', {}, [...t.build, ...t.fit].map(e => h('li', {}, icon(e.id, nameFor(e.id)), h('span', {}, nameFor(e.id, e.at)), h('b', {}, fmt(e.n)))))] : [];
+function many() { const t = tally(deep(doc(), picked)); return [h('h2', {}, picked.size + ' selected'), h('div', { class: 'acts' }, button('Group into an outpost', groupPicked)), ...fitting(doc().nodes.filter(n => deep(doc(), picked).has(n.id))), t.count > 0 && h('div', { class: 'acts' }, button('Round up', () => roundAll())), ...powers(t), ...toBuild(t), ...items('Missing ' + per(), some(t, 'missing')), ...items('Spare ' + per(), some(t, 'spare')), actions()]; }
 function outpost(g) {
   const b = seen.boxes.get(g.id), t = tally(deep(doc(), [g.id])), cross = (l, word) => l.map(p => [p.item, p.rate + p.amount, p.amount > 0 && (p.rate > 0 ? rate(p.amount) + ' ' + word : p.linked ? word : 'no link')]);
   return [h('h2', {}, g.name), field('Name', h('input', { type: 'text', value: g.name, maxlength: NAME, 'aria-label': 'Outpost name', oninput: e => change(d => { d.outposts.find(x => x.id === g.id).name = e.target.value || 'Outpost'; }, 'name ' + g.id), onblur: () => seal() })),
@@ -68,12 +62,12 @@ let held = '';
 export function showPanel() {
   const d = doc(), l = picturedLink && seen.wires.get(picturedLink), n = picked.size === 1 && [...d.nodes, ...d.outposts, ...d.notes].find(x => picked.has(x.id)), who = l ? l.key : n ? n.id : picked.size ? 'many' : '';
   /* Redrawing must not steal the caret from a field being typed in, or the place of a list just used. */
-  const f = who === held && panel.contains(document.activeElement) ? document.activeElement : null, label = f && f.getAttribute('aria-label'), text = f && f.tagName === 'INPUT' && f.type !== 'checkbox' ? f.value : null; held = who;
+  const f = who === held && panel.contains(document.activeElement) ? document.activeElement : null, name = e => e.dataset.k || e.getAttribute('aria-label') || e.textContent, label = f && name(f), text = f && f.tagName === 'INPUT' && f.type !== 'checkbox' ? f.value : null; held = who;
   panel.hidden = !who; if (!who) return panel.replaceChildren(); panel.replaceChildren(...(l ? link(l) : !n ? many() : n.id[0] === 't' ? note(n) : n.id[0] === 'g' ? outpost(n) : isSplitter(n) ? splitter(n) : one(n)).filter(Boolean));
   /* At the right of the canvas, or at its left when that would cover the machine. Never over the sidebar. On a phone it is a sheet at the bottom. */
   const b = n && nodeBox(n.id), s = stageBox(), left = !!b && innerWidth > 640 && b.right + 50 > s.right - 316 && b.left > s.left + 330; panel.classList.toggle('left', left);
   panel.style.cssText = innerWidth > 640 ? `top:${s.top + 12}px;max-height:${s.height - 24}px;${left ? `left:${s.left + 12}px` : ''}` : '';
-  if (label) { const e = [...panel.querySelectorAll('[aria-label]')].find(x => x.getAttribute('aria-label') === label); if (e) { if (text !== null) e.value = text; e.focus({ preventScroll: true }); } }
+  if (label) { const e = [...panel.querySelectorAll('button, input, select')].find(x => name(x) === label); if (e) { if (text !== null) e.value = text; e.focus({ preventScroll: true }); } }
 }
 
 /* How new machines count their limit, and a way to give the ones already there the same. */

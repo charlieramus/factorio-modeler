@@ -1,4 +1,4 @@
-import { app } from './store.js';
+import { app, seal } from './store.js';
 
 export const $ = s => document.querySelector(s);
 /* Build an element. Text is always set as text, never as HTML. */
@@ -15,4 +15,7 @@ export function parseLimit(t) {
   const s = t.trim().replace(',', '.'); if (!s) return null; const m = /^(\d*\.?\d+|\d+\.)(?:\s*\/\s*(\d*\.?\d+))?$/.exec(s); if (!m) return undefined;
   const v = +m[1] / (m[2] === undefined ? 1 : +m[2]); return Number.isFinite(v) && v <= 1e9 ? v : undefined;
 }
+export const field = (label, e) => h('label', { class: 'f' }, h('span', {}, label), e);
+/* A number box. On leaving it, it shows what was really set. */
+export const number = (label, value, max, onset, min = 0) => h('input', { type: 'number', min, max, step: 'any', value, 'aria-label': label, oninput: e => { const v = +e.target.value; if (e.target.value !== '' && Number.isFinite(v) && v >= 0) onset(Math.min(max, v)); }, onblur: e => { e.target.value = value; seal(); } });
 export const select = (label, value, options, onchange) => { const e = h('select', { 'aria-label': label, onchange: () => onchange(e.value) }, options.map(([v, t]) => h('option', { value: v }, t))); e.value = String(value); return e; };

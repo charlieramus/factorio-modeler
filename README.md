@@ -21,7 +21,8 @@ Draw a factory on a canvas and see how many machines each step needs, what flows
 - `src/share.js`, `src/picture.js`: files, share links and the PNG
 - `src/canvas.js`, `src/picker.js`, `src/panel.js`: the canvas, the recipe picker, and the selection panel with Settings
 - `src/paths.js`: how a link is drawn, with no page code
-- `src/stats.js`, `src/side.js`: the sums behind the stats sidebar, with no page code, and the sidebar itself
+- `src/loadout.js`, `src/fitting.js`: the modules, beacons and quality on a machine, with no page code, and the part of the panel that sets them
+- `src/stats.js`, `src/raw.js`, `src/side.js`: the sums behind the stats sidebar and working back to raw items, with no page code, and the sidebar itself
 - `src/icons.js`: item and machine icons, or text tiles without them
 - `tools/`: regenerates the recipe data and the icon sheet
 - `docs/DECISIONS.md`: the rules the canvas follows, with worked numbers
@@ -38,10 +39,11 @@ Draw a factory on a canvas and see how many machines each step needs, what flows
 - **Outposts** (G) turn a selection into one box. Double-click to go in, Esc to come out.
 - **Links** show how many belts they need, in red above one. Settings has the belt tier.
 - **Bend a link** by dragging its label. Double-click a waypoint to add another. Links can be curves, straight lines or right angles, for all of them in Settings or for one in its panel.
-- **Stats** (I) is a sidebar for everything, one outpost or the selection: power on average and at full steam, what is made and what is left over, what comes in, machines to build and what they cost. Click a row to see which machines are behind it.
+- **Modules, beacons and quality** are set per machine, slot by slot, in its panel, which compares the result with nothing fitted. Shift+C copies a loadout, Shift+V pastes it onto the selection, and Apply to gives it to every machine that can take it.
+- **Stats** (I) is a sidebar for everything, one outpost or the selection: power, what is made and left over, what comes in, raw inputs, machines and what they cost in parts or raw items, and modules and beacons. Click a row to see which machines are behind it. Customize hides and reorders the sections.
 - **File** copies a share link, saves a file or a picture, and opens files. A link holds the whole factory, so nothing is uploaded. Links and files always open in a new tab.
 - Press **?** for every shortcut.
-- **Drag** pans, **scroll** zooms, **Shift-drag** selects several. Ctrl+C, X, V, D, A, Z and Y do what you expect; F fits everything on screen; arrow keys move the selection.
+- **Drag** pans, **scroll** zooms, **right-drag** or **Shift-drag** selects several. Ctrl+C, X, V, D, A, Z and Y do what you expect; F fits everything on screen; arrow keys move the selection.
 
 ## Where the numbers come from
 
@@ -71,7 +73,7 @@ This writes `src/generated/`, which git ignores. Factorio's item and machine art
 
 ## Not modelled
 
-- Quality of the items produced (quality modules slow machines down, but upgrade chances are ignored)
+- Quality of the items produced (quality modules slow machines down, but upgrade chances are ignored, also in the cost to build)
 - Spoilage losses in transit, and freshness
 - Beacons shared between machines: each machine is counted with its own, so shared ones are overcounted
 - Power generation. The sidebar shows what a factory uses, not what it could produce

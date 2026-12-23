@@ -31,6 +31,22 @@ function moduleEffect(D, id, level) {
   return out;
 }
 
+/* What the game lets into a slot. An effect that only makes things worse is never a reason to refuse. */
+export const moduleFits = (D, M, r, id) => { const m = Object.hasOwn(D.modules, id) && D.modules[id], ok = k => !M.ae || M.ae.includes(k); if (!m || !M.m) return false; return m.cat === 'productivity' ? !!r.p && ok('productivity') : Object.keys(m.e).every(k => m.e[k] < 0 || k === 'consumption' || k === 'pollution' || ok(k)); };
+export const beaconFits = (D, id) => Object.hasOwn(D.modules, id) && Object.keys(D.modules[id].e).every(k => D.modules[id].e[k] < 0 || D.beacon.ae.includes(k));
+export const takesBeacons = (M, r) => !M.nb && !!M.m && r.k !== 'farm';
+export const MOST_BEACONS = 30;
+/* A node's loadout, slot by slot: { q, mods: [{ id, q } or null], beacons: [{ n, q, mods }] }, holding only what fits. A null q follows Settings.
+   A node stores it the short way, as one module for every slot (`module`) and one kind of beacon (`beacon`, `beaconN`), or in full (`mods`, `beacons`, `quality`). */
+export function loadout(D, M, r, n) {
+  const slot = (v, fits) => v && fits(v[0]) ? { id: v[0], q: v[1] ?? null } : null, inM = id => moduleFits(D, M, r, id), inB = id => beaconFits(D, id), slots = D.beacon.slots; let left = MOST_BEACONS;
+  const groups = !takesBeacons(M, r) ? [] : n.beacons || (n.beacon && n.beaconN > 0 && inB(n.beacon) ? [{ n: n.beaconN, q: null, mods: Array(slots).fill([n.beacon, null]) }] : []);
+  return { q: n.quality ?? null, mods: Array.from({ length: M.m }, (_, k) => slot(n.mods ? n.mods[k] : n.module && [n.module, null], inM)),
+    beacons: groups.map(g => { const many = Math.min(left, g.n); left -= many; return { n: many, q: g.q ?? null, mods: Array.from({ length: slots }, (_, k) => slot(g.mods[k], inB)) }; }).filter(g => g.n > 0) };
+}
+/* Equal modules together, as [id, level, how many]. */
+const tally = mods => { const m = new Map(); for (const v of mods) if (v) { const k = v.id + v.at; m.has(k) ? m.get(k)[2]++ : m.set(k, [v.id, v.at, 1]); } return [...m.values()]; };
+
 /* Planet-specific machines start ticked only where a player normally first has them. */
 const HOME = { foundry: 'vulcanus', 'big-mining-drill': 'vulcanus', 'electromagnetic-plant': 'fulgora', biochamber: 'gleba', 'cryogenic-plant': 'aquilo' };
 function lockedFor(planet) { const off = {}; for (const m in HOME) if (planet !== 'aquilo' && HOME[m] !== planet) off[m] = 1; return off; }
@@ -48,27 +64,29 @@ function pickMachine(D, o, r) {
   return all.find(id => !o.off[id]) || null;
 }
 
-/* Everything about one recipe in its chosen machine, per single craft. */
+/* Everything about one recipe in its chosen machine, per single craft. The machine's loadout is o.fit, a node, or else the plan's one module and one beacon.
+   `load` is the loadout with the quality level each part really has (`at`), and `held` says which of the game's limits it runs into. */
 function configure(D, o, r) {
   const inn = r.i.map(x => x.slice()), mid = r.c.length ? pickMachine(D, o, r) : null;
   if (r.c.length && !mid) return null;
-  const cfg = { r, mid, speed: 0, prod: 0, kw: 0, fuelMW: 0, mods: '', all: mid ? machinesFor(D, o, r) : [] };
+  const cfg = { r, mid, speed: 0, prod: 0, kw: 0, fuelMW: 0, load: null, nbeacon: 0, held: {}, all: mid ? machinesFor(D, o, r) : [] };
   if (mid) {
     const M = D.machines[mid]; const ok = k => !M.ae || M.ae.includes(k);
-    const allowed = id => { const m = D.modules[id]; if (!m || !M.m) return false; if (m.cat === 'productivity') return !!r.p && ok('productivity'); return Object.keys(m.e).every(k => m.e[k] < 0 || k === 'consumption' || k === 'pollution' || ok(k)); };
     const chosen = o.rowModule[r.id] !== undefined ? o.rowModule[r.id] : o.module;
-    const mod = allowed(chosen) ? chosen : (o.rowModule[r.id] === undefined && allowed(o.fallback) ? o.fallback : '');
+    const allowed = id => moduleFits(D, M, r, id), mod = allowed(chosen) ? chosen : (o.rowModule[r.id] === undefined && allowed(o.fallback) ? o.fallback : '');
+    const load = cfg.load = loadout(D, M, r, o.fit || { module: mod, beacon: o.beacon, beaconN: o.beaconN }), mark = (v, std) => { if (v) v.at = v.q ?? std; }; mark(load, o.machineQ); load.mods.forEach(v => mark(v, o.moduleQ)); load.beacons.forEach(g => { mark(g, o.beaconQ); g.mods.forEach(v => mark(v, o.beaconModQ)); });
     let sp = 0, pr = (M.bp || 0), co = 0;
-    if (mod) { const e = moduleEffect(D, mod, o.moduleQ); sp += (e.speed || 0) * M.m; pr += (e.productivity || 0) * M.m; co += (e.consumption || 0) * M.m; cfg.mods = mod; cfg.nmods = M.m; }
-    if (o.beacon && o.beaconN > 0 && !M.nb && M.m && r.k !== 'farm') { const B = D.beacon, e = moduleEffect(D, o.beacon, o.beaconModQ), n = Math.min(30, o.beaconN);
-      const k = n * B.slots * (B.eff + B.effq * o.beaconQ) * B.profile[n - 1]; if (ok('speed')) sp += (e.speed || 0) * k; if (ok('consumption')) co += (e.consumption || 0) * k;
-      cfg.beacon = o.beacon; cfg.nbeacon = n; cfg.beaconKw = B.kw * (1 - o.beaconQ / 6); }   // per beacon: each quality level saves a sixth
+    for (const [id, at, many] of tally(load.mods)) { const e = moduleEffect(D, id, at); sp += (e.speed || 0) * many; pr += (e.productivity || 0) * many; co += (e.consumption || 0) * many; }
+    const B = D.beacon; cfg.nbeacon = load.beacons.reduce((s, g) => s + g.n, 0);   // what each beacon gives shrinks with how many there are of all kinds
+    for (const g of load.beacons) { g.kw = B.kw * (1 - g.at / 6);   // per beacon: each quality level saves a sixth
+      for (const [id, at, many] of tally(g.mods)) { const e = moduleEffect(D, id, at), k = g.n * many * (B.eff + B.effq * g.at) * B.profile[cfg.nbeacon - 1]; if (ok('speed')) sp += (e.speed || 0) * k; if (ok('consumption')) co += (e.consumption || 0) * k; } }
     for (const t in o.research) for (const [id, ch] of D.research[t] || []) if (id === r.id) pr += ch * o.research[t];
     if (M.mine) pr += o.mining / 100;
     cfg.prod = M.mine ? Math.max(0, pr) : clamp(pr, 0, 3);
     if (!r.p && !M.mine) { let base = (M.bp || 0); for (const t in o.research) for (const [id, ch] of D.research[t] || []) if (id === r.id) base += ch * o.research[t]; cfg.prod = clamp(base, 0, 3); }
     if (r.k === 'recycle' || r.k === 'farm' || r.k === 'boil' || r.k === 'burn' || r.c[0] === 'pump') cfg.prod = 0;
-    cfg.speed = M.s * (M.m || M.mine || M.fuel || M.dr ? 1 + 0.3 * (r.k === 'farm' || M.mine || r.k === 'boil' ? 0 : o.machineQ) : 1) * Math.max(0.2, 1 + sp);
+    cfg.held = { speed: 1 + sp < 0.2 - 1e-9, power: 1 + co < 0.2 - 1e-9, prod: !M.mine && cfg.prod === 3 && pr > 3 + 1e-9 };
+    cfg.speed = M.s * (M.m || M.mine || M.fuel || M.dr ? 1 + 0.3 * (r.k === 'farm' || M.mine || r.k === 'boil' ? 0 : load.at) : 1) * Math.max(0.2, 1 + sp);
     cfg.perMachine = cfg.speed / r.t;                              // crafts per second per machine
     const use = M.kw * Math.max(0.2, 1 + co);
     if (M.fuel) { cfg.fuelMW = use / 1000 / (M.fe || 1);

@@ -4,6 +4,7 @@
 import { capOf, carried, isSplitter, limitFor, nodeConfig, passes, recipe, settings } from './flow.js';
 
 import { STYLES } from './paths.js';
+import { readLoad } from './loadout.js';
 
 export const GRID = 10, NAME = 60, COLOURS = 6;
 const NOTE = 2000, BENDS = 50;
@@ -47,20 +48,22 @@ const target = (D, n) => typeof n.aim === 'string' && recipe(D, n.recipe).o.some
 export const blank = (D, mode) => clean(D, mode, null);
 /* Build a sound document out of anything. Unknown recipes, bad numbers and dangling links are left out. */
 export function clean(D, mode, raw) {
-  const d = object(raw), s = object(d.settings), std = settings(mode), top = D.quality[D.quality.length - 1][1], nodes = [], outposts = [], notes = [], ids = new Set();
+  const d = object(raw), s = object(d.settings), std = settings(mode), top = D.quality[D.quality.length - 1][1], nodes = [], outposts = [], notes = [], ids = new Set(), had = new Map();
   const spot = n => ({ x: snap(num(n.x, -1e6, 1e6, 0)), y: snap(num(n.y, -1e6, 1e6, 0)), in: text(n.in, 12) }), fresh = (n, form) => { if (typeof n.id !== 'string' || !form.test(n.id) || ids.has(n.id)) return false; ids.add(n.id); return true; };
   for (const v of list(d.outposts)) { const g = object(v); if (fresh(g, /^g\d{1,9}$/)) outposts.push({ id: g.id, name: text(g.name, NAME) || 'Outpost', ...spot(g) }); }
   for (const v of list(d.nodes)) { const n = object(v), split = n.kind === 'splitter'; if (!split && (typeof n.recipe !== 'string' || !recipe(D, n.recipe))) continue; if (!fresh(n, /^n\d{1,9}$/)) continue;
     nodes.push(split ? { id: n.id, kind: 'splitter', inFirst: slot(n.inFirst), outFirst: slot(n.outFirst), filter: pickKey(D.items, n.filter), ...spot(n) }
-      : { id: n.id, recipe: n.recipe, machine: pickKey(D.machines, n.machine), module: pickKey(D.modules, n.module), beacon: pickKey(D.modules, n.beacon), beaconN: Math.round(num(n.beaconN, 0, 30, 0)), fuel: D.fuels.some(f => f[0] === n.fuel) ? n.fuel : 'coal', limit: num(n.limit, 0, 1e9, null), ...target(D, n), ...(n.up === true ? { up: true, was: num(n.was, 0, 1e9, null) } : {}), ...spot(n) }); }
+      : { id: n.id, recipe: n.recipe, machine: pickKey(D.machines, n.machine), module: pickKey(D.modules, n.module), beacon: pickKey(D.modules, n.beacon), beaconN: Math.round(num(n.beaconN, 0, 30, 0)), fuel: D.fuels.some(f => f[0] === n.fuel) ? n.fuel : 'coal', limit: num(n.limit, 0, 1e9, null), ...target(D, n), ...(n.up === true ? { up: true, was: num(n.was, 0, 1e9, null) } : {}), ...spot(n) }); had.set(nodes[nodes.length - 1], n); }
   for (const v of list(d.notes)) { const n = object(v); if (fresh(n, /^t\d{1,9}$/)) notes.push({ id: n.id, area: n.area === true, text: text(n.text, NOTE), colour: Math.round(num(n.colour, 0, COLOURS - 1, 0)), w: snap(num(n.w, 60, 1e5, 200)), h: snap(num(n.h, 30, 1e5, 80)), ...spot(n) }); }
   /* An outpost inside itself, or inside one that is not there, moves to the top. */
   const box = new Map(outposts.map(g => [g.id, g])); for (const v of [...outposts, ...nodes, ...notes]) if (!box.has(v.in)) v.in = '';
   for (const g of outposts) { const seen = new Set([g.id]); for (let p = g; p.in; p = box.get(p.in)) { if (seen.has(p.in)) { p.in = ''; break; } seen.add(p.in); } }
   const paths = v => { const o = object(v), out = {}; for (const at of ['', ...box.keys()]) if (Object.hasOwn(o, at)) out[at] = list(o[at]).slice(0, BENDS).filter(p => Array.isArray(p) && [0, 1].every(k => Number.isFinite(p[k]))).map(p => [0, 1].map(k => snap(num(p[k], -1e6, 1e6, 0)))); return out; };
   const research = {}; for (const k in D.research) { const v = num(object(s.research)[k], 0, 1000, 0); if (v) research[k] = v; }
+  const known = { mode, planet: pickKey(D.planets, s.planet) || std.planet, moduleQ: num(s.moduleQ, 0, top, 0), machineQ: num(s.machineQ, 0, top, 0), beaconQ: num(s.beaconQ, 0, top, 0), beaconModQ: num(s.beaconModQ, 0, top, 0), mining: num(s.mining, 0, 1e5, 0), yield: num(s.yield, 1, 1e6, 100), research };
+  for (const n of nodes) if (!isSplitter(n)) readLoad(D, n, had.get(n), known);
   return prune(D, { nodes, outposts, notes, links: list(d.links).map(object).filter(l => ids.has(l.from) && ids.has(l.to) && typeof l.item === 'string').map(({ from, to, item, fromSlot, toSlot, style, bends }) => ({ from, to, item, fromSlot, toSlot, style, bends: paths(bends) })),
-    settings: { mode, planet: pickKey(D.planets, s.planet) || std.planet, moduleQ: num(s.moduleQ, 0, top, 0), machineQ: num(s.machineQ, 0, top, 0), beaconQ: num(s.beaconQ, 0, top, 0), beaconModQ: num(s.beaconModQ, 0, top, 0), mining: num(s.mining, 0, 1e5, 0), yield: num(s.yield, 1, 1e6, 100), research } });
+    settings: known });
 }
 
 /* ---- outposts ---- */

@@ -9,6 +9,9 @@ const PRE = 'factorio-canvas/', PREFS = 'factorio-canvas-2', OLD = 'factorio-can
 export const DATA = { base, sa };
 const num = (v, lo, hi, or) => typeof v === 'number' && Number.isFinite(v) ? Math.min(hi, Math.max(lo, v)) : or;
 const read = k => { try { return object(JSON.parse(localStorage.getItem(k))); } catch (e) { return {}; } };
+/* The sidebar's sections in their usual order, and a saved order made whole again. */
+export const SECTIONS = ['power', 'out', 'in', 'raw', 'build', 'fit'];
+const sections = l => { const had = (Array.isArray(l) ? l : []).filter((k, i, all) => SECTIONS.includes(k) && all.indexOf(k) === i); return [...had, ...SECTIONS.filter(k => !had.includes(k))]; };
 const view = v => { v = object(v); return { x: num(v.x, -1e7, 1e7, 0), y: num(v.y, -1e7, 1e7, 0), k: num(v.k, 0.1, 2.5, 1) }; };
 const freshTab = () => Array.from(crypto.getRandomValues(new Uint8Array(6)), b => b.toString(16).padStart(2, '0')).join('');
 
@@ -24,7 +27,7 @@ const newName = () => { for (let k = 1; ; k++) if (!tabs.some(t => t.name === 'F
 if (!tabs.length) tabs.push(blankTab(prefs.mode === 'base' ? 'base' : 'sa', 'Factory 1'));
 let tab = tabs.find(t => t.id === opened) || tabs.find(t => t.id === prefs.open) || tabs[0];
 
-export const app = { get mode() { return tab.mode; }, unit: prefs.unit === 1 ? 1 : 60, theme: prefs.theme === 'dark' ? 'dark' : 'light', last: object(prefs.last), side: (prefs.side ?? prefs.totals) === true, scope: ['here', 'picked'].includes(prefs.scope) ? prefs.scope : 'all', out: prefs.out === 'net' ? 'net' : 'all', shut: object(prefs.shut), count: prefs.count === 'rate' ? 'rate' : 'machines', lines: STYLES.some(s => s[0] === prefs.lines) ? prefs.lines : 'curve', belt: { base: num(object(prefs.belt).base, -1, base.belts.length - 1, 0), sa: num(object(prefs.belt).sa, -1, sa.belts.length - 1, 0) } };
+export const app = { get mode() { return tab.mode; }, unit: prefs.unit === 1 ? 1 : 60, theme: prefs.theme === 'dark' ? 'dark' : 'light', last: object(prefs.last), side: (prefs.side ?? prefs.totals) === true, scope: ['here', 'picked'].includes(prefs.scope) ? prefs.scope : 'all', out: prefs.out === 'net' ? 'net' : 'all', shut: object(prefs.shut), parts: sections(prefs.parts), hide: object(prefs.hide), show: Object.fromEntries(['spare', 'sent', 'missing', 'brought', 'mined'].map(k => [k, object(prefs.show)[k] !== false])), raw: prefs.raw === 'deep' ? 'deep' : 'drawn', cost: prefs.cost === 'raw' ? 'raw' : 'direct', count: prefs.count === 'rate' ? 'rate' : 'machines', lines: STYLES.some(s => s[0] === prefs.lines) ? prefs.lines : 'curve', belt: { base: num(object(prefs.belt).base, -1, base.belts.length - 1, 0), sa: num(object(prefs.belt).sa, -1, sa.belts.length - 1, 0) } };
 /* What players call things. Only used for searching. */
 const NICK = { 'automation-science-pack': 'red science', 'logistic-science-pack': 'green science', 'military-science-pack': 'black science', 'chemical-science-pack': 'blue science', 'production-science-pack': 'purple science', 'utility-science-pack': 'yellow science', 'space-science-pack': 'white science', 'electronic-circuit': 'green circuit', 'advanced-circuit': 'red circuit', 'processing-unit': 'blue circuit' };
 export const names = i => [itemName(i).toLowerCase(), ...(NICK[i] ? [NICK[i]] : [])];

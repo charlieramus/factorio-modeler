@@ -8,7 +8,7 @@ import { trace } from './paths.js';
 import { evaluate, isSplitter, limitFor, nodeConfig, recipe, settings } from './flow.js';
 import { $, fmt, h, parseLimit, per, power, rate } from './format.js';
 import { supplied } from './build.js';
-import { icon } from './icons.js';
+import { gem, icon } from './icons.js';
 import { closePicker, openPicker, pickerOpen } from './picker.js';
 
 const SVG = 'http://www.w3.org/2000/svg', SPLITTER = Symbol('splitter'), AUTO = Symbol('auto-build');
@@ -36,6 +36,13 @@ function reveal(id) { const v = views.get(id), s = seeView(); if (!v) return; co
 export const sceneParts = () => ({ views, wires });
 const kindOf = id => id[0] === 't' ? 'note' : id[0] === 'g' ? 'outpost' : isSplitter(doc().nodes.find(n => n.id === id) || {}) ? 'splitter' : 'node';
 export const nameOf = id => { const d = doc(); if (id[0] === 't') return d.notes.find(t => t.id === id).area ? 'Area' : 'Note'; if (id[0] === 'g') return d.outposts.find(g => g.id === id).name; const n = d.nodes.find(v => v.id === id); return isSplitter(n) ? 'Splitter' : recipe(D(), n.recipe).n; };
+/* What a node shows of its loadout: each kind of module with its count, beacons, and the machine's quality. Null when there is nothing to show. */
+function badges(cfg) {
+  const l = cfg && cfg.load; if (!l) return null; const kinds = []; for (const m of l.mods) if (m) { const k = kinds.find(v => v.id === m.id && v.at === m.at); k ? k.n++ : kinds.push({ id: m.id, at: m.at, n: 1 }); }
+  if (!kinds.length && !cfg.nbeacon && !l.at) return null; const q = at => at ? D().quality.find(v => v[1] === at)?.[0].toLowerCase() + ' ' : '';
+  return { kinds: kinds.slice(0, kinds.length > 3 ? 2 : 3), more: kinds.length > 3 ? kinds.length - 2 : 0, beacons: cfg.nbeacon, at: l.at, said: [l.at && q(l.at) + 'machine', ...kinds.map(v => `${v.n} ${q(v.at)}${D().modules[v.id].n.toLowerCase()}`), cfg.nbeacon && `${cfg.nbeacon} beacon${cfg.nbeacon > 1 ? 's' : ''}`].filter(Boolean).join(', ') };
+}
+const drawBadges = b => b && [b.at > 0 && h('span', { class: 'grade' }, gem(b.at)), b.beacons > 0 && h('span', { class: 'ring' }, icon('beacon', 'Beacon'), String(b.beacons)), (b.kinds.length > 0) && h('span', { class: 'fitted' }, b.kinds.map(k => h('span', {}, b.kinds.length < 3 && k.n > 1 && String(k.n), icon(k.id, D().modules[k.id].n), gem(k.at))), b.more > 0 && '+' + b.more)];
 const machineFree = n => !recipe(D(), n.recipe).c.length;
 /* What the strip shows: the limit or the target. A rounded target shows what its whole machines make. */
 export const limitText = n => { const R = results.nodes.get(n.id), v = !n.aim ? n.limit : n.up && R.cfg ? R.cap / limitFor(R.cfg, n.aim, 1) : n.rate; return v === null ? '' : String(+(v * (n.aim || machineFree(n) ? app.unit : 1)).toPrecision(8)); };
@@ -65,7 +72,7 @@ function build(kind, n, p, cfg) {
   const cell = (c, side, k, l) => { const tag = h('span', { class: 'amt' }), b = h('button', { class: 'port ' + side, 'data-side': side, 'data-key': c.key, tabindex: -1, type: 'button' }, c.item ? icon(c.item, itemName(c.item)) : h('span', { class: 'hole' }), tag); b.style.top = k * s.body / l.length + 'px'; b.style.height = s.body / l.length + 'px'; v.tags[side + c.key] = [b, tag]; return b; };
   v.count = h('div', { class: 'count' }); let mid;
   if (kind === 'outpost') { v.title = h('span', { class: 'name' }); mid = h('div', { class: 'mid' }, v.title); }
-  else { const item = kind === 'splitter' ? 'splitter' : cfg && cfg.mid ? cfg.mid : recipe(D(), n.recipe).o[0][0], face = icon(item, (D().machines[item] || { n: itemName(item) }).n); face.classList.add('face'); v.face = item; v.mods = cfg && cfg.mods; mid = h('div', { class: 'mid' }, face, cfg && cfg.mods && icon(cfg.mods, D().modules[cfg.mods].n)); }
+  else { const item = kind === 'splitter' ? 'splitter' : cfg && cfg.mid ? cfg.mid : recipe(D(), n.recipe).o[0][0], face = icon(item, (D().machines[item] || { n: itemName(item) }).n); face.classList.add('face'); v.face = item; v.badges = badges(cfg); mid = h('div', { class: 'mid' }, face, drawBadges(v.badges)); }
   mid.style.cssText = `left:${p.ins.length ? CELL : 0}px;width:${s.mid}px;height:${s.body}px`; if (kind === 'node') { v.input = limitBox(n, v); v.how = h('button', { class: 'how', type: 'button', tabindex: -1, onclick: () => { if (!picked.has(n.id) || picked.size > 1) pick([n.id]); flipCount(new Set([n.id])); } }); v.unit = h('span', { class: 'unit' }); v.strip = h('div', { class: 'strip' }, v.how, v.input, v.unit); }
   v.el = h('div', { class: 'node ' + kind, 'data-id': n.id, tabindex: 0, role: 'group' }, p.ins.map((c, k) => cell(c, 'in', k, p.ins)), mid, p.outs.map((c, k) => cell(c, 'out', k, p.outs)), v.count, v.strip);
   v.el.style.width = s.w + 'px'; v.el.style.height = s.h + 'px'; return v;
@@ -132,12 +139,12 @@ export function draw() {
   const here = things(d).filter(v => v.in === at), live = new Set(here.map(n => n.id)); crumbs(d, at);
   for (const [id, v] of views) if (!live.has(id)) { v.el.remove(); views.delete(id); } for (const id of picked) if (!live.has(id)) picked.delete(id);
   for (const n of here) {
-    if (n.id[0] === 't') { drawNote(n); continue; } const kind = n.id[0] === 'g' ? 'outpost' : isSplitter(n) ? 'splitter' : 'node', R = results.nodes.get(n.id), cfg = R && R.cfg, p = cells(kind, n), sig = [app.mode, kind, n.recipe, cfg && cfg.mid, cfg && cfg.mods, ...p.ins.map(c => c.key + c.item), '>', ...p.outs.map(c => c.key + c.item)].join('|'); let v = views.get(n.id);
+    if (n.id[0] === 't') { drawNote(n); continue; } const kind = n.id[0] === 'g' ? 'outpost' : isSplitter(n) ? 'splitter' : 'node', R = results.nodes.get(n.id), cfg = R && R.cfg, p = cells(kind, n), sig = [app.mode, kind, n.recipe, cfg && cfg.mid, JSON.stringify(badges(cfg)), ...p.ins.map(c => c.key + c.item), '>', ...p.outs.map(c => c.key + c.item)].join('|'); let v = views.get(n.id);
     if (!v || v.sig !== sig) { const nv = build(kind, n, p, cfg), had = v && v.el === document.activeElement; if (v) v.el.replaceWith(nv.el); else $('#nodes').append(nv.el); nv.sig = sig; views.set(n.id, v = nv); if (had) v.el.focus({ preventScroll: true }); }
     v.p = p; v.x = n.x; v.y = n.y; place(v); const name = nameOf(n.id), box = seen.boxes.get(n.id), free = kind === 'node' && machineFree(n), flag = box ? box.unsized ? box.unsized + ' without a size' : '' : R.problem && (kind === 'node' || n.id && R.ins.length) ? WHY[R.problem] : '', shown = box ? power(box.kw) : kind === 'splitter' || free ? rate(R.crafts) : fmt(R.machines), under = kind === 'node' && R.cap !== null && !R.problem && (free ? R.crafts : R.machines) < R.cap * (1 - 1e-6), short = under && n.aim;
-    v.count.textContent = short && !free ? `${shown} of ${fmt(R.cap)}` : shown; v.el.title = kind === 'outpost' ? name + ' (double-click to open)' : name; v.el.classList.toggle('flag', !!flag); if (v.title) v.title.textContent = name;
+    v.count.textContent = short && !free ? `${shown} of ${fmt(R.cap)}` : shown; const has = v.badges ? v.badges.said : ''; v.el.title = kind === 'outpost' ? name + ' (double-click to open)' : name + (has ? '\n' + has : ''); v.el.classList.toggle('flag', !!flag); if (v.title) v.title.textContent = name;
     if (v.input) { v.input.placeholder = flag; v.input.classList.toggle('under', under); showUnit(n, v, free); if (document.activeElement !== v.input) v.input.value = limitText(n); }
-    v.el.setAttribute('aria-label', `${name}, ${box ? 'outpost, ' : ''}${shown}${kind === 'node' && !free ? ' machines' : ''}${flag ? ', ' + flag : ''}${short ? `, held back from ${limitText(n)} ${itemName(n.aim).toLowerCase()} ${per()}` : ''}`);
+    v.el.setAttribute('aria-label', `${name}, ${box ? 'outpost, ' : ''}${shown}${kind === 'node' && !free ? ' machines' : ''}${has ? ', ' + has : ''}${flag ? ', ' + flag : ''}${short ? `, held back from ${limitText(n)} ${itemName(n.aim).toLowerCase()} ${per()}` : ''}`);
     for (const [side, l] of [['in', p.ins], ['out', p.outs]]) for (const c of l) { const [b, tag] = v.tags[side + c.key], amount = c.open && c.amount > 0 ? rate(c.amount) : '', what = c.item ? itemName(c.item) : 'Nothing yet';
       b.classList.toggle('open', c.open); b.classList.toggle('faint', !c.open && !c.linked); tag.textContent = amount; b.title = what; b.setAttribute('aria-label', `${what}, ${side === 'in' ? 'input' : 'output'}${amount ? `, ${amount} ${side === 'in' ? 'missing' : 'spare'}` : ''}`);
       if (kind === 'splitter') b.classList.toggle('first', String(side === 'in' ? n.inFirst : n.filter ? n.outFirst || 0 : n.outFirst) === c.key); }
@@ -148,7 +155,7 @@ export function draw() {
     w.w = l; w.bends = l.bends; labels(w); w.g.classList.toggle('first', l.first); w.g.classList.toggle('stub', !l.from || !l.to); route(w); }
   $('#empty').hidden = here.length > 0 || !!at; say(said, offer); showPicked(); showView();
 }
-function showPicked() { for (const [id, v] of views) { const on = picked.has(id); v.el.classList.toggle('on', on); v.el.classList.toggle('lit', lit.has(id)); const t = on && picked.size === 1 ? 0 : -1; if (v.input) v.input.tabIndex = v.how.tabIndex = t; for (const k in v.tags) v.tags[k][0].tabIndex = t; } for (const [id, w] of wires) { w.g.classList.toggle('on', id === picturedLink); w.tags.forEach((t, k) => { t.el.classList.toggle('on', id === picturedLink); t.el.classList.toggle('held', id === picturedLink && k === picturedBend); }); } }
+function showPicked() { const along = new Set(picked.size > 1 ? whole(i => picked.has(i)) : []); for (const [id, v] of views) { const on = picked.has(id); v.el.classList.toggle('on', on); v.el.classList.toggle('lit', lit.has(id)); const t = on && picked.size === 1 ? 0 : -1; if (v.input) v.input.tabIndex = v.how.tabIndex = t; for (const k in v.tags) v.tags[k][0].tabIndex = t; } for (const [id, w] of wires) { w.g.classList.toggle('on', id === picturedLink); w.tags.forEach((t, k) => { t.el.classList.toggle('on', id === picturedLink); t.el.classList.toggle('held', id === picturedLink && k === picturedBend); t.el.classList.toggle('along', along.has(w)); }); } }
 export function pick(ids, link = null, bend = null) { picked.clear(); ids.forEach(i => picked.add(i)); picturedLink = link; picturedBend = bend; lit.clear(); showPicked(); told(); }
 export const focusNode = id => { const v = views.get(id); if (v) v.el.focus({ preventScroll: true }); };
 export const typeLimit = first => { const v = views.get([...picked][0]); if (!v || !v.input) return; v.input.focus({ preventScroll: true }); v.input.value = first; v.input.dispatchEvent(new Event('input')); };
@@ -251,7 +258,7 @@ export function light(ids) {
 }
 
 /* ---- pointer ---- */
-let act = null; export const busy = () => !!act;
+let act = null, boxed = false; export const busy = () => !!act;
 /* Window rectangle of a node, so the panel can keep out of its way. */
 export const stageBox = () => stage.getBoundingClientRect(), nodeBox = id => views.has(id) ? views.get(id).el.getBoundingClientRect() : null;
 const portOf = t => { const b = t.closest && t.closest('.port'); if (!b) return null; const id = b.closest('.node').dataset.id, side = b.dataset.side, key = b.dataset.key; return { id, side, key, item: views.get(id).p[side + 's'].find(c => c.key === key).item }; };
@@ -265,14 +272,14 @@ function target(from, cx, cy) {
   return id !== from.id || (p && p.side === side) ? { id, side, key: c.key, item: from.item || c.item } : { blocked: '' };
 }
 stage.addEventListener('pointerdown', e => {
-  if (act || e.button > 1 || e.target.closest('.strip, #empty, #crumbs')) return; const start = { cx: e.clientX, cy: e.clientY, id: e.pointerId, moved: false }, from = e.button === 0 && portOf(e.target), node = e.target.closest('.node'), wire = e.target.closest('[data-link]');
+  boxed = false; if (act || e.button > 2 || e.target.closest(e.button === 2 ? '#empty, #crumbs' : '.strip, #empty, #crumbs')) return; const start = { cx: e.clientX, cy: e.clientY, id: e.pointerId, moved: false }, from = e.button === 0 && portOf(e.target), node = e.target.closest('.node'), wire = e.target.closest('[data-link]');
   if (e.target.closest('.writing')) return;
   if (e.target.closest('.grip') && e.button === 0) { const id = node.dataset.id; pick([id]); act = { ...start, kind: 'size', node: id, was: { ...views.get(id).s } }; }
   else if (from) act = { ...start, kind: 'link', from };
   else if (node && e.button === 0) { const id = node.dataset.id; if (e.shiftKey) { const s = new Set(picked); s.has(id) ? s.delete(id) : s.add(id); pick([...s]); } else if (!picked.has(id)) pick([id]); node.focus({ preventScroll: true }); act = { ...start, kind: 'move', node: id, shift: e.shiftKey, ids: [...picked], at: new Map([...picked].map(i => [i, [views.get(i).x, views.get(i).y]])) }; }
   else if (wire && e.button === 0) { /* no capture until a label really moves, so that a double click still lands on it */
     const key = wire.dataset.link, w = wires.get(key), k = wire.dataset.k === undefined ? null : +wire.dataset.k; pick([], key, w.bends.length ? k : null); stage.focus({ preventScroll: true }); if (k !== null) act = { ...start, kind: 'bend', key, k, from: w.tags[k].at }; return e.preventDefault(); }
-  else { const v = seeView(); act = e.shiftKey && e.button === 0 ? { ...start, kind: 'box', had: [...picked] } : { ...start, kind: 'pan', x: v.x, y: v.y }; stage.focus({ preventScroll: true }); }
+  else { const v = seeView(); act = e.button === 2 || (e.shiftKey && e.button === 0) ? { ...start, kind: 'box', had: e.shiftKey ? [...picked] : [] } : { ...start, kind: 'pan', x: v.x, y: v.y }; if (!e.target.matches('.limit')) stage.focus({ preventScroll: true }); }
   e.preventDefault(); stage.setPointerCapture(e.pointerId);
 });
 stage.addEventListener('pointermove', e => {
@@ -292,10 +299,12 @@ function finish(e) {
   if (a.kind === 'move') { if (a.moved) { change(d => { movable(d).forEach(n => { if (a.at.has(n.id)) { const v = views.get(n.id); n.x = v.x; n.y = v.y; } }); slide(d, a.along.map(q => q[0])); }); seal(); } else if (!a.shift && a.ids.length > 1) pick([a.node]); }
   else if (a.kind === 'bend') { if (a.moved) { const w = wires.get(a.key); setPath(w, w.bends); seal(); pick([], a.key, a.k); } }
   else if (a.kind === 'size') { if (a.moved) { const v = views.get(a.node); change(d => { const n = d.notes.find(t => t.id === a.node); n.w = v.s.w; n.h = v.s.h; }); seal(); } }
-  else if (a.kind === 'pan') { if (!a.moved && (picked.size || picturedLink)) pick([]); } else if (a.kind === 'box') told();
+  else if (a.kind === 'pan') { if (!a.moved && (picked.size || picturedLink)) pick([]); } else if (a.kind === 'box') { boxed = a.moved && e.button === 2; told(); }
   else if (!a.moved) { /* a click on an icon: offer what fits, already placed beside this node */ const v = views.get(a.from.id), out = a.from.side === 'out', [px, py] = portAt(v, a.from.side, a.from.key); addFrom({ ...a.from, tidy: true }, e.clientX + 14, e.clientY - 20, px + (out ? 110 : -110), py); }
   else { const t = target(a.from, e.clientX, e.clientY); if (t && t.id) connect(a.from, t); else if (t) { if (t.blocked) say(t.blocked); } else addFrom(a.from, e.clientX, e.clientY, ...toWorld(e.clientX, e.clientY)); }
 }
+/* The right button draws a box, so its menu stays away, except on text that was clicked and not dragged from. */
+addEventListener('contextmenu', e => { if (boxed || (stage.contains(e.target) && !e.target.closest('.limit, .writing textarea'))) e.preventDefault(); boxed = false; });
 stage.addEventListener('pointerup', finish); stage.addEventListener('pointercancel', finish);
 stage.addEventListener('dblclick', e => { const tag = e.target.closest('.tag'); if (tag) return addBend(picturedBend); const box = e.target.closest('.node.outpost'); const note = e.target.closest('.node.note'); if (note) writeNote(note.dataset.id); else if (box && !e.target.closest('.port')) enter(box.dataset.id); else if (!e.target.closest('.node, [data-link], #empty button, #crumbs')) addAt(e.clientX, e.clientY); });
 stage.addEventListener('wheel', e => { e.preventDefault(); if (pickerOpen()) closePicker(false); zoom(Math.exp(-Math.max(-120, Math.min(120, e.deltaY * (e.deltaMode ? 30 : 1))) * 0.0016), e.clientX, e.clientY); }, { passive: false });

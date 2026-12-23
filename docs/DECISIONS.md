@@ -103,3 +103,14 @@ Source: the developer's release notes: [1.3.1 summary panel](https://store.steam
 - **Full steam** is each node's machines rounded up, all running flat out. **Average** is what the calculated machines use.
 - **Cost to build** takes the recipe named after the thing, one step deep, never recycling. Something without a recipe is listed as itself.
 - **Clicking a sidebar row highlights and does not select**, since the sidebar may be counting the selection.
+
+## 2026-12-23: Loadouts and the customizable sidebar
+
+- **A loadout** is a machine's quality, its module slots and its kinds of beacon. When one module fills every slot and there is one plain kind of beacon, it is stored in the old short form, so old files and links do not change. Anything else uses share format 3.
+- **A part's quality follows Settings** until it is chosen on the machine. At most 30 beacons per machine.
+- **Pasting or applying** puts in what fits and leaves out the rest. A machine that can take none of it is left alone and counted in the message.
+- **Raw** means mined, pumped, gathered or farmed on the planet in Settings. Heavy oil is raw on Fulgora and not on Nauvis.
+- **Down to raw** plans what is missing with `solve()`, set up as auto-build is, and does not change the drawing. What cannot be made there is listed as itself with the reason.
+- **Cost in raw items** is worked out for one of each machine, module and beacon, then multiplied, so opened rows always add up to the total. This replaces "one step deep" only when Raw items is chosen.
+- **Quality in the cost:** the extra tries needed to get better parts are not counted, and the sidebar says so.
+- **Sidebar order, hidden sections and ticks** belong to the device, not to the factory or its links.
