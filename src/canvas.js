@@ -1,13 +1,16 @@
 /* The canvas: draws nodes and links, and turns pointer actions into edits. Nodes are DOM elements, links are SVG. */
 import { D, app, change, doc, itemName, level, saveSoon, seal, seeView, setApp } from './store.js';
+import { autobuild, preferred } from './autobuild.js';
+import { CELL, MID, layout, size } from './layout.js';
 import { GRID, deep, drop, freshId, grab, group, newSplitter, ports, slots, snap, survey, trail, ungroup } from './doc.js';
 import { configure, lockedFor } from './solver.js';
 import { evaluate, isSplitter, recipe, settings } from './flow.js';
-import { $, fmt, h, parseLimit, power, rate } from './format.js';
+import { $, fmt, h, parseLimit, per, power, rate } from './format.js';
+import { supplied } from './build.js';
 import { icon } from './icons.js';
-import { SPLITTER, closePicker, openPicker, pickerOpen } from './picker.js';
+import { closePicker, openPicker, pickerOpen } from './picker.js';
 
-const SVG = 'http://www.w3.org/2000/svg', CELL = 36, MID = 68, WIDE = 128, STUB = 70, ROW = 34, COUNT = 22, STRIP = 24;
+const SVG = 'http://www.w3.org/2000/svg', STUB = 70, SPLITTER = Symbol('splitter'), AUTO = Symbol('auto-build');
 const stage = $('#stage'), world = $('#world'), lines = $('#lines'), draft = $('#draft'), band = $('#band');
 const views = new Map(), wires = new Map();
 export const picked = new Set(); export let picturedLink = null, results = null, seen = { boxes: new Map(), wires: new Map() };
@@ -15,7 +18,6 @@ const hears = []; export const onPick = f => hears.push(f); const told = () => h
 
 /* ---- shape ---- */
 /* A side is a list of cells, each with a key: the item, or for a splitter the slot number. */
-const size = (p, kind = 'node') => { const body = Math.max(MID, ROW * Math.max(p.ins.length, p.outs.length)), mid = kind === 'outpost' ? WIDE : MID; return { body, mid, w: (p.ins.length ? CELL : 0) + mid + (p.outs.length ? CELL : 0), h: body + COUNT + (kind === 'node' ? STRIP : 0) }; };
 const portAt = (v, side, key) => { const l = side === 'in' ? v.p.ins : v.p.outs, k = Math.max(0, l.findIndex(c => c.key === key)); return [v.x + (side === 'in' ? 0 : v.s.w), v.y + (k + 0.5) * v.s.body / Math.max(1, l.length)]; };
 function curve(x1, y1, x2, y2, under) {
   if (under !== undefined) { const b = under + 34, m = (x1 + x2) / 2; return [`M${x1} ${y1}C${x1 + 60} ${y1} ${x1 + 60} ${b} ${m} ${b}S${x2 - 60} ${y2} ${x2} ${y2}`, m, b]; }
@@ -27,8 +29,8 @@ const showView = () => { const v = seeView(); world.style.transform = `translate
 const moveView = o => { Object.assign(seeView(), o); showView(); saveSoon(); };
 export const toWorld = (cx, cy) => { const v = seeView(), b = stage.getBoundingClientRect(); return [(cx - b.left - v.x) / v.k, (cy - b.top - v.y) / v.k]; };
 export function zoom(by, cx = stage.clientWidth / 2, cy = stage.clientHeight / 2 + stage.getBoundingClientRect().top) { const v = seeView(), b = stage.getBoundingClientRect(), k = Math.min(2.5, Math.max(0.1, v.k * by)), px = cx - b.left, py = cy - b.top; moveView({ k, x: px - (px - v.x) * k / v.k, y: py - (py - v.y) * k / v.k }); }
-export function fit() {
-  if (!views.size) return moveView({ x: 0, y: 0, k: 1 }); let a = 1 / 0, b = 1 / 0, c = -1 / 0, d = -1 / 0; for (const v of views.values()) { a = Math.min(a, v.x); b = Math.min(b, v.y); c = Math.max(c, v.x + v.s.w); d = Math.max(d, v.y + v.s.h); }
+export function fit(ids) {
+  const vs = [...views].filter(([id]) => !ids || ids.includes(id)).map(v => v[1]); if (!vs.length) return moveView({ x: 0, y: 0, k: 1 }); let a = 1 / 0, b = 1 / 0, c = -1 / 0, d = -1 / 0; for (const v of vs) { a = Math.min(a, v.x); b = Math.min(b, v.y); c = Math.max(c, v.x + v.s.w); d = Math.max(d, v.y + v.s.h); }
   const W = stage.clientWidth, H = stage.clientHeight, m = Math.min(70, W * 0.1), k = Math.min(1.25, Math.max(0.1, Math.min((W - 2 * m) / (c - a), (H - 2 * m) / (d - b)))); moveView({ k, x: (W - (a + c) * k) / 2, y: (H - (b + d) * k) / 2 });
 }
 function reveal(id) { const v = views.get(id), s = seeView(); if (!v) return; const l = v.x * s.k + s.x, t = v.y * s.k + s.y, r = l + v.s.w * s.k, b = t + v.s.h * s.k; const dx = l < 20 ? 20 - l : r > stage.clientWidth - 20 ? stage.clientWidth - 20 - r : 0, dy = t < 20 ? 20 - t : b > stage.clientHeight - 20 ? stage.clientHeight - 20 - b : 0; if (dx || dy) moveView({ x: s.x + dx, y: s.y + dy }); }
@@ -103,8 +105,8 @@ export const typeLimit = first => { const v = views.get([...picked][0]); if (!v 
 /* ---- edits ---- */
 /* Start with the machine last chosen for this kind of recipe, else the best one a player normally has on this planet. */
 function newNode(d, r, x, y) {
-  const s = d.settings, o = { ...settings(app.mode), ...s, machine: {}, rowModule: {}, module: '', fallback: '', beacon: '', beaconN: 0, fuel: 'coal' }, best = off => configure(D(), { ...o, off }, r), wanted = r.c.length ? app.last[app.mode + ' ' + r.c[0]] : null;
-  let c = best(app.mode === 'sa' ? lockedFor(s.planet) : {}) || best({}); if (wanted && c && c.all.includes(wanted)) c = configure(D(), { ...o, off: {}, machine: { [r.id]: wanted } }, r);
+  const s = d.settings, o = { ...settings(app.mode), ...s, machine: {}, rowModule: {}, module: '', fallback: '', beacon: '', beaconN: 0, fuel: 'coal' }, best = off => configure(D(), { ...o, off }, r), wanted = preferred(D(), s, r, app.last);
+  let c = best(app.mode === 'sa' ? lockedFor(s.planet) : {}) || best({}); if (wanted) c = configure(D(), { ...o, off: {}, machine: { [r.id]: wanted } }, r);
   const n = { id: freshId(d.nodes), recipe: r.id, machine: (c && c.mid) || '', module: '', beacon: '', beaconN: 0, fuel: 'coal', limit: null, x: snap(x), y: snap(y), in: level() }; d.nodes.push(n); return n;
 }
 /* The real nodes behind one end of a link. For an outpost: those still open for this item, or else those it already crosses to. */
@@ -122,11 +124,37 @@ function add(r, x, y, from) {
     if (from) { const [px, py] = portAt({ x: 0, y: 0, p, s }, mine, q ? from.item : '0'), near = [{ id, slot: 0 }]; n.x = snap(x - px); n.y = snap(y - py); mine === 'in' ? linkUp(d, far, near, from.item) : linkUp(d, near, far, from.item); if (from.tidy) while (d.nodes.some(z => z !== n && z.in === n.in && Math.abs(z.x - n.x) < 150 && Math.abs(z.y - n.y) < s.h + 10)) n.y += GRID; }
     else { n.x = snap(x - s.w / 2); n.y = snap(y - s.h / 2); } }); seal(); pick([id]); reveal(id); focusNode(id);
 }
-export function addAt(cx, cy) { const [x, y] = toWorld(cx, cy); openPicker(cx, cy, null, r => add(r, x, y)); }
+const SPLIT = { value: SPLITTER, icon: 'splitter', label: 'Splitter, to share or combine links' };
+export function addAt(cx, cy) { const [x, y] = toWorld(cx, cy); openPicker(cx, cy, null, r => add(r, x, y), [SPLIT]); }
 function addFrom(from, cx, cy, wx, wy) {
   if (!from.item) return say('Link something into the splitter first, so it knows what it carries.');
   if (kindOf(from.id) === 'splitter' && doc().links.filter(l => l[from.side === 'out' ? 'from' : 'to'] === from.id).length > 1) return say(FULL);
-  openPicker(cx, cy, { item: from.item, side: from.side === 'out' ? 'in' : 'out' }, r => add(r, wx, wy, from));
+  const short = from.side === 'in' && lacking(from); openPicker(cx, cy, { item: from.item, side: from.side === 'out' ? 'in' : 'out' }, r => r === AUTO ? feed(from) : add(r, wx, wy, from), [short > 0 && { value: AUTO, icon: from.item, label: `Auto-build this, ${rate(short)}${per()}` }, SPLIT].filter(Boolean));
+}
+
+/* ---- auto-build and tidy ---- */
+const lacking = ({ id, key }) => { const c = views.get(id).p.ins.find(q => q.key === key); return c && c.open ? c.amount : 0; };
+const hits = (a, b) => a.x < b.x + b.w + 20 && b.x < a.x + a.w + 20 && a.y < b.y + b.h + 20 && b.y < a.y + a.h + 20;
+const frames = list => list.map(v => ({ x: v.x, y: v.y, w: v.s.w, h: v.s.h }));
+/* Put a finished auto-build on the canvas as one undo step, clear of what is there. */
+function settleIn(r, dx, dy) {
+  const old = frames([...views.values()]), mine = r.rows.map(({ n }) => ({ n, ...size(ports(D(), n, doc().settings)) })); for (const m of mine) { m.x = m.n.x + dx; m.y = m.n.y + dy; }
+  const x0 = Math.min(...mine.map(m => m.x)), y0 = Math.min(...mine.map(m => m.y)), whole = { x: x0, y: y0, w: Math.max(...mine.map(m => m.x + m.w)) - x0, h: Math.max(...mine.map(m => m.y + m.h)) - y0 }; let down = 0; while (old.some(o => hits({ ...whole, y: whole.y + down }, o))) down += GRID * 4;
+  for (const m of mine) { m.n.x = snap(m.x); m.n.y = snap(m.y + down); } change(d => { d.nodes = structuredClone(r.nodes); d.links = structuredClone(r.links); }); seal(); pick(r.added); fit(r.added); stage.focus({ preventScroll: true });
+  const loops = r.limited > 1 ? `${r.limited} of ${r.rows.length} machines have their own limit, because loops or by-products leave more than one way to run this.` : '', apart = r.apart.length ? `${r.apart.join(' and ')} is both made here and brought in, so link it yourself.` : ''; say([r.off ? 'Some counts differ from the plan. Check the red cells.' : '', apart, loops].filter(Boolean).join(' '));
+}
+/* Returns what is wrong, or nothing. */
+export function autoBuild(ask) { const r = autobuild(D(), doc(), { ...ask, at: level() }); if (r.error) return r.error; const old = frames([...views.values()]); settleIn(r, old.length ? Math.min(...old.map(o => o.x)) : 0, old.length ? Math.max(...old.map(o => o.y + o.h)) + 60 : 0); }
+/* Build whatever a red input is short of, to its left, and link it. */
+export function feed(from) {
+  const amount = lacking(from), given = supplied().filter(i => i !== from.item); if (!(amount > 0)) return say('This input has no size yet. Set a limit first, so there is an amount to build for.');
+  const r = autobuild(D(), doc(), { item: from.item, rate: amount, given, last: app.last, at: level(), join: ends(from) }); if (r.error) return say(r.error);
+  const v = views.get(from.id), right = Math.max(...r.rows.map(({ n }) => n.x + size(ports(D(), n, doc().settings)).w)), tall = Math.max(...r.rows.map(({ n }) => n.y)); settleIn(r, v.x - 150 - right, v.y - tall / 2); fit([...r.added, from.id]);
+}
+/* Lay out the selection, or everything on this level, around where it already is. */
+export function tidy() {
+  const ids = picked.size > 1 ? [...picked] : [...views.keys()]; if (!ids.length) return; const has = new Set(ids), box = ids.map(id => ({ id, w: views.get(id).s.w, h: views.get(id).s.h })), P = layout(box, [...seen.wires.values()].filter(w => has.has(w.from) && has.has(w.to)));
+  const x = Math.min(...ids.map(i => views.get(i).x)), y = Math.min(...ids.map(i => views.get(i).y)); change(d => movable(d).forEach(n => { const p = P.get(n.id); if (p) { n.x = x + p.x; n.y = y + p.y; } })); seal(); if (picked.size < 2) fit();
 }
 /* Put a splitter into the selected link, or drop a loose one at a point. */
 export function splitHere(cx, cy) {

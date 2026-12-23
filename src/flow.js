@@ -69,6 +69,10 @@ function settle(N, L) {
     for (const p of n.sent) { const made = Math.min(run, demand(n, p)) * p.per; for (const l of p.links) put(offer, l, share(made, p, ask, l), L[l].b); }
   };
 
+  /* First find what everyone would take if nothing ran short. Sharing before that is known gives a loop too little at the start, and a loop
+     that only just keeps itself going, such as seeds on Gleba, never recovers from it. */
+  for (let s = 0, was = -1; s < 40 && moved !== was; s++) { was = moved; for (let i = N.length - 1; i >= 0; i--) { const n = N[i], can = Math.min(n.cap, demand(n)); for (const p of n.fed) for (const l of p.links) { const v = Math.min(ask[l], share(can * p.per, p, offer, l)); if (v < ask[l]) { ask[l] = v; moved++; } } } }
+
   const plain = () => { const f = L.map((_, l) => Math.min(offer[l], ask[l])); return { f, x: N.map(n => Math.min(n.cap, demand(n), ...n.fed.map(supply))) }; };
 
   /* Which constraint holds each node, and which side sets each link, as things stand. */

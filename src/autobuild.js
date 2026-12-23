@@ -1,0 +1,35 @@
+/* Auto-build: turns the planner's answer for one item into ordinary nodes, links and as few limits as reproduce it. No page code. */
+import { lockedFor, machinesFor, defaults, solve } from './solver.js';
+import { evaluate } from './flow.js';
+import { freshId, ports, prune } from './doc.js';
+import { layout, size } from './layout.js';
+
+/* The machine a new node starts with: the one last chosen for this kind of recipe, else the best a player normally has on this planet. */
+export const preferred = (D, s, r, last) => { const id = r.c.length ? last[s.mode + ' ' + r.c[0]] : null; return id && machinesFor(D, s, r).includes(id) ? id : null; };
+
+/* ask: { item, rate per second, given: item ids brought in from elsewhere, last: remembered machines }. Returns the planner's result, or { error }. */
+export function plan(D, s, { item, rate, given = [], last = {} }) {
+  const name = D.items[item].n, planet = D.planets[s.planet].n; if (given.includes(item)) return { error: `${name} is on the list of things supplied from elsewhere, so there is nothing to build.` };
+  const machine = {}; for (const r of D.recipes) { const id = preferred(D, s, r, last); if (id) machine[r.id] = id; }
+  let P; try { P = solve(D, { ...defaults(s.mode), ...s, off: s.mode === 'sa' ? lockedFor(s.planet) : {}, machine, recycle: s.planet === 'fulgora', inputs: Object.fromEntries(given.map(i => [i, true])), targets: [{ id: item, rate }] }); } catch (e) { return { error: `No plan could be worked out for ${name.toLowerCase()}.` }; }
+  if (P.error) return { error: P.error }; if (P.imports[item]) return { error: `${name} cannot be made on ${planet}. It has to be brought in from elsewhere.` };
+  return P.rows.length ? P : { error: `There is no recipe for ${name.toLowerCase()} on ${planet}.` };
+}
+const count = r => r.machines || r.crafts, near = (a, b) => Math.abs(a - b) <= 1e-6 * Math.max(1e-6, Math.abs(b));
+
+/* Adds a factory to a copy of `doc`. `at` is the outpost to put it in, `join` the inputs to feed: [{ id, slot }], and `spot` its corner.
+   Returns { error }, or { nodes, links, added: ids, limited: how many needed a limit, off: nodes that differ from the plan, apart: item names }. */
+export function autobuild(D, doc, ask) {
+  const P = plan(D, doc.settings, ask); if (P.error) return P; const { item, at = '', join = [], spot = { x: 0, y: 0 } } = ask;
+  const d = { ...doc, nodes: doc.nodes.slice(), links: doc.links.slice() }, rows = P.rows.map(r => { const n = { id: freshId(d.nodes), recipe: r.id, machine: r.cfg.mid || '', module: '', beacon: '', beaconN: 0, fuel: r.cfg.fuel || 'coal', limit: null, x: 0, y: 0, in: at }; d.nodes.push(n); return { r, n }; });
+  /* Something both made here and brought in cannot be one link, so it is left for the user: red where used, green where made. */
+  const apart = Object.keys(P.imports).filter(i => rows.some(({ r }) => r.outs.some(o => o[0] === i)));
+  const edges = []; for (const a of rows) for (const i of new Set(a.r.outs.map(o => o[0]))) if (!apart.includes(i)) for (const b of rows) if (b.r.ins.some(o => o[0] === i)) edges.push({ from: a.n.id, to: b.n.id, item: i });
+  const makers = rows.filter(({ r }) => r.outs.some(o => o[0] === item) && (r.cfg.net[item] || 0) > 0); d.links.push(...edges); for (const m of makers) for (const j of join) d.links.push({ from: m.n.id, to: j.id, item, toSlot: j.slot }); prune(D, d);
+  const boxes = rows.map(({ n }) => { const p = ports(D, n, d.settings); return { id: n.id, ...size(p) }; }), where = layout(boxes, edges); for (const { n } of rows) { const p = where.get(n.id); n.x = spot.x + p.x; n.y = spot.y + p.y; }
+  /* Start from one limit, on the product, or none when what it feeds already sets the size. Pin whatever then differs from the plan, nearest the product first. */
+  const mine = new Set(rows.map(v => v.n.id)), part = join.length ? d : { ...d, nodes: rows.map(v => v.n), links: d.links.filter(l => mine.has(l.from)) }, off = () => { const R = evaluate(D, part, d.settings); return rows.filter(({ r, n }) => { const v = R.nodes.get(n.id); return !near(n.machine ? v.machines : v.crafts, count(r)); }); };
+  if (!join.length) makers.forEach(({ r, n }) => { n.limit = count(r); });
+  let wrong = off(); while (wrong.length) { const next = wrong.find(v => v.n.limit === null); if (!next) break; next.n.limit = count(next.r); wrong = off(); }
+  return { nodes: d.nodes, links: d.links, plan: P, rows, added: [...mine], limited: rows.filter(v => v.n.limit !== null).length, off: wrong.length, apart: apart.map(i => D.items[i].n) };
+}

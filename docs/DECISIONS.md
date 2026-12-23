@@ -47,3 +47,10 @@ Chosen while building `src/flow.js`; golden examples A and B hold with them.
 - **Two items on one unfiltered splitter are worked out separately**, with a warning, because a link carries one item and cannot show a mixed belt.
 - **A ring made only of splitters** can circulate any amount without changing anything outside it. When it has no size, the links closing it read zero. A splitter left with no way in or out by that stands still.
 - **An outpost is only a label on nodes** (`in`), so the engine never sees it. What crosses its edge includes inputs nothing supplies and output nobody takes, since those have to come from or go somewhere. A link drawn to an outpost joins every machine inside still open for that item.
+
+## 2026-12-22: Auto-build
+
+- **As few limits as reproduce the plan.** Only the product gets a limit, so changing it resizes the whole factory. Where loops or by-products leave more than one way to run, machines that differ from the plan are pinned too, nearest the product first.
+- **A chain built for a red input has no limit of its own**: it takes its size from what it feeds and follows it.
+- **An item both made here and brought in is left unlinked**, because one link cannot show both. It is red where used and green where made.
+- **Loops with two valid answers take the running one.** Seeds on Gleba make exactly what they use, so "all running" and "all stopped" both balance. The engine now works out what everyone would take before it shares anything, and so starts from the running side.

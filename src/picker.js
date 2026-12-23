@@ -21,21 +21,19 @@ export function search(query, ask) {
   return found.sort((a, b) => a[0] - b[0] || a[1].n.localeCompare(b[1].n)).map(x => x[1]).filter(r => here(r, s));
 }
 
-/* What pick() gets when the splitter row is chosen instead of a recipe. */
-export const SPLITTER = Symbol('splitter');
 const box = $('#picker'); let done = null, rows = [], at = 0, shown = [];
 const SHOW = 60;
 export const pickerOpen = () => !box.hidden;
 export function closePicker(refocus = true) { if (box.hidden) return; box.hidden = true; box.replaceChildren(); done = null; if (refocus) $('#stage').focus({ preventScroll: true }); }
 function mark(k) { if (!rows.length) return; at = (k + rows.length) % rows.length; rows.forEach((r, j) => r.setAttribute('aria-selected', j === at)); rows[at].scrollIntoView({ block: 'nearest' }); $('#find').setAttribute('aria-activedescendant', rows[at].id); }
 
-/* Opens at a window position; calls pick(recipe) once. */
-export function openPicker(x, y, ask, pick) {
+/* Opens at a window position; calls pick(recipe) once. more: other choices, [{ value, icon, label }], kept in view below the recipes. */
+export function openPicker(x, y, ask, pick, more = []) {
   done = pick; const res = h('div', { id: 'found', role: 'listbox', 'aria-label': 'Recipes' });
-  const fill = () => { const all = search(input.value, ask); shown = all.slice(0, SHOW); if ('splitter'.startsWith(input.value.trim().toLowerCase())) shown.push(SPLITTER);
-    rows = shown.map((r, k) => h('div', { class: r === SPLITTER ? 'row extra' : 'row', role: 'option', id: 'r' + k, 'aria-selected': 'false', onpointermove: () => { if (at !== k) mark(k); }, onclick: () => choose(k) }, r === SPLITTER ? [icon('splitter', 'Splitter'), h('span', { class: 'rn' }, 'Splitter, to share or combine links')] : [icon(r.o[0][0], itemName(r.o[0][0])), h('span', { class: 'rn' }, r.n), h('span', { class: 'mix' }, r.i.slice(0, 5).map(([i]) => icon(i, itemName(i))), h('i', {}, '→'), r.o.slice(0, 4).map(([i]) => icon(i, itemName(i))))]));
-    res.replaceChildren(...rows, ...(all.length > SHOW ? [h('p', {}, `${all.length - SHOW} more. Type to narrow it down.`)] : all.length ? [] : [h('p', {}, ask ? `Nothing here ${ask.side === 'in' ? 'uses' : 'makes'} ${itemName(ask.item).toLowerCase()} and matches. Settings has the planet.` : 'No recipe matches on this planet. Settings has the planet.')])); mark(0); };
-  const choose = k => { const r = shown[k], f = done; if (!r) return; closePicker(); f(r); };
+  const fill = () => { const all = search(input.value, ask); shown = all.slice(0, SHOW); const q = input.value.trim().toLowerCase(), others = more.filter(m => m.label.toLowerCase().includes(q)), first = shown.length; shown.push(...others);
+    rows = shown.map((r, k) => h('div', { class: 'row', role: 'option', id: 'r' + k, 'aria-selected': 'false', onpointermove: () => { if (at !== k) mark(k); }, onclick: () => choose(k) }, r.label ? [icon(r.icon, itemName(r.icon)), h('span', { class: 'rn' }, r.label)] : [icon(r.o[0][0], itemName(r.o[0][0])), h('span', { class: 'rn' }, r.n), h('span', { class: 'mix' }, r.i.slice(0, 5).map(([i]) => icon(i, itemName(i))), h('i', {}, '→'), r.o.slice(0, 4).map(([i]) => icon(i, itemName(i))))]));
+    res.replaceChildren(...rows.slice(0, first), ...(all.length > SHOW ? [h('p', {}, `${all.length - SHOW} more. Type to narrow it down.`)] : all.length ? [] : [h('p', {}, ask ? `Nothing here ${ask.side === 'in' ? 'uses' : 'makes'} ${itemName(ask.item).toLowerCase()} and matches. Settings has the planet.` : 'No recipe matches on this planet. Settings has the planet.')]), ...(others.length ? [h('div', { class: 'more' }, rows.slice(first))] : [])); mark(0); };
+  const choose = k => { const r = shown[k], f = done; if (!r) return; closePicker(); f(r.label ? r.value : r); };
   const input = h('input', { id: 'find', type: 'text', autocomplete: 'off', spellcheck: 'false', role: 'combobox', 'aria-expanded': 'true', 'aria-controls': 'found', placeholder: ask ? `${ask.side === 'in' ? 'What uses' : 'What makes'} ${itemName(ask.item).toLowerCase()}?` : 'Find a recipe, item or ingredient', 'aria-label': 'Find a recipe', oninput: fill,
     onkeydown: e => { e.stopPropagation(); if (e.key === 'ArrowDown') mark(at + 1); else if (e.key === 'ArrowUp') mark(at - 1); else if (e.key === 'Enter') choose(at); else if (e.key === 'Escape' || e.key === 'Tab') closePicker(); else return; e.preventDefault(); } });
   box.replaceChildren(input, res); box.hidden = false; fill();

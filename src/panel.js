@@ -2,7 +2,7 @@
 import { D, app, change, doc, itemName, saveSoon, seal } from './store.js';
 import { NAME, deep } from './doc.js';
 import { carried, isSplitter, recipe } from './flow.js';
-import { duplicate, enter, groupPicked, nameOf, nodeBox, picked, picturedLink, remove, results, seen, splitHere, ungroupPicked } from './canvas.js';
+import { duplicate, enter, feed, groupPicked, nameOf, nodeBox, picked, picturedLink, remove, results, seen, splitHere, ungroupPicked } from './canvas.js';
 import { $, fmt, h, per, power, rate, select } from './format.js';
 import { icon } from './icons.js';
 
@@ -28,7 +28,7 @@ function one(n) {
   shown.push(h('p', { class: R.problem ? 'warn' : 'why' }, held));
   if (M) shown.push(row('Machines', h('b', {}, String(+R.machines.toFixed(4))), R.machines > 0 ? ` (build ${Math.ceil(R.machines - 1e-6)})` : '')); shown.push(row('Crafts', rate(R.crafts) + per()));
   if (M) shown.push(row('Speed', '×' + fmt(c.speed))); if (c.prod) shown.push(row('Productivity', '+' + fmt(c.prod * 100) + '%')); if (R.kw) shown.push(row('Power', power(R.kw))); if (R.fuelMW) shown.push(row('Burns', power(R.fuelMW * 1000)));
-  return [...shown, ...items('Uses ' + per(), R.ins.map(p => [p.item, p.rate, p.missing > 0 && 'no link'])), ...items('Makes ' + per(), R.outs.map(p => [p.item, p.rate, p.spare > 0 && rate(p.spare) + ' spare'])), actions()];
+  const red = R.ins.filter(p => p.missing > 0); return [...shown, ...items('Uses ' + per(), R.ins.map(p => [p.item, p.rate, p.missing > 0 && 'no link'])), ...red.map(p => h('div', { class: 'acts' }, button('Auto-build ' + itemName(p.item).toLowerCase(), () => feed({ id: n.id, side: 'in', key: p.item, item: p.item })))), ...items('Makes ' + per(), R.outs.map(p => [p.item, p.rate, p.spare > 0 && rate(p.spare) + ' spare'])), actions()];
 }
 /* Totals over some nodes: power, and lists of [id, amount], largest first. */
 export function tally(ids) {

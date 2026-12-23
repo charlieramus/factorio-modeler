@@ -93,7 +93,38 @@ items, and a screenshot of an auto-built processing unit factory.
 
 ## Stage 2 Report
 
-_Pending._
+**Planner against canvas.** `tests/autobuild.test.js` auto-builds every visible item on every planet, solves the drawn factory with the flow engine, and compares each machine count with the planner's. All 1,584 factories (20,107 nodes) match to 1 in 100,000. The other 397 item and planet pairs are refused with a reason.
+
+| planet | built | refused | need only one limit | nodes with a limit |
+|---|---|---|---|---|
+| base, Nauvis | 202 | 5 | 190 | 13% |
+| Nauvis | 235 | 74 | 221 | 14% |
+| Vulcanus | 237 | 72 | 214 | 15% |
+| Gleba | 240 | 69 | 10 | 80% |
+| Fulgora | 222 | 87 | 64 | 39% |
+| Aquilo | 214 | 95 | 195 | 13% |
+| space platform | 234 | 75 | 98 | 50% |
+
+Some of them, planner / canvas, per second:
+
+| item | counts |
+|---|---|
+| processing unit, 1 (oil) | itself 8.000 / 8.000, red circuits 9.600 / 9.600, copper furnaces 64.000 / 64.000, refineries 2.436 / 2.436, light cracking 2.071 / 2.071, heavy cracking 0.609 / 0.609 |
+| rocket fuel, 1 (oil) | itself 12.000 / 12.000, from light oil 6.685 / 6.685, from petroleum 3.315 / 3.315, refineries 6.027 / 6.027 |
+| U-235, 1 a minute (loop) | kovarex 0.979 / 0.979, uranium processing 0.592 / 0.592 |
+| electromagnetic science, 1 (recycling) | itself 3.333 / 3.333, scrap recyclers 43.556 / 43.556, drills 108.889 / 108.889 |
+
+**Limits.** `src/autobuild.js` starts with one limit, on the product, and pins another machine only where the drawing would differ from the plan. So most factories resize by editing one number. Gleba mostly does not: its nutrient and seed loops have several ways to run, and 80% of its machines end up pinned. The app says so after building.
+
+**An engine fault this found.** Two Gleba soils came out at zero with every limit right. I first blamed rounding and added a little headroom, which did not help at any size, so I removed it. The real cause: a seed loop that only just sustains itself has two valid answers, running and stopped, and the engine's first sweep shared seeds before it knew what each user could take. `settle()` now works out demand first. Refused random graphs fell from 4 to 2 in 3,000.
+
+**On the canvas.** *Auto-build* (B) opens a dialog (`src/build.js`) with item, rate, things supplied from elsewhere, and a live line with steps and machines or the planner's reason. An impossible request (tungsten plate on Nauvis) disables the button and changes nothing, not even undo. A red input offers *Auto-build this* in its picker and in the panel; the new chain is linked, has no limit of its own, and doubled when its user's limit doubled. *Tidy* (T) works on the selection or the whole level. Each is one undo step, checked by counting.
+
+**Layout** is new (`src/layout.js`), starting from V1's columns. Links that skip columns now reserve a lane, because in the first processing unit drawing they ran behind machines. Some labels still sit close together in dense oil factories.
+
+Processing unit at 60 a minute: 17 steps, 27 links, 25 ms from click to drawn. Screenshots: `docs/screenshots/v2-autobuild-processing-unit.png`, `v2-autobuild-red-input.png` (not in git, as before).
+
+Verify: `npm test` (16 of 16 runs) and `npm run build` pass, with no console errors in the browser runs.
 
 ---
 
