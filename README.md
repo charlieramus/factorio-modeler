@@ -36,7 +36,7 @@ Draw a factory on a canvas and see how many machines each step needs, what flows
 
 ## Using the canvas
 
-- **Double-click** empty space (or press N) to add a recipe. It shows only what the planet in Settings allows.
+- **Double-click** empty space (or press N) to add a recipe. In Space Age it shows what the current planet can make, and if nothing matches, what other planets can. The planet is at the top right.
 - **Drag an icon** to another machine to link them, or to empty space to pick from the recipes that fit. Clicking an icon does the same.
 - **Type a limit** in the strip under a machine: how many of them, such as `2` or `1/2`. Everything linked is sized from it. For things gathered by hand it is a rate.
 - **Or type the rate you want**: press M, or click the × in the strip, to count in items instead of machines.

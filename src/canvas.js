@@ -1,6 +1,6 @@
 /* The canvas: draws nodes and links, and turns pointer actions into edits. Nodes are DOM elements, links are SVG. */
 import { D, OUT, app, building, change, current, doc, itemName, level, saveSoon, seal, seeView, setLevel } from './store.js';
-import { autobuild, preferred } from './autobuild.js';
+import { autobuild, elsewhere, preferred } from './autobuild.js';
 import { CELL, MID, layout, size } from './layout.js';
 import { BENDS, COLOURS, GRID, countBy, deep, drop, freshId, grab, group, newSplitter, ports, roundUp, setBends, slots, snap, survey, things, trail, ungroup } from './doc.js';
 import { configure, lockedFor } from './solver.js';
@@ -200,18 +200,22 @@ const linkUp = (d, outs, ins, item) => { for (const a of outs) for (const b of i
 const FULL = 'A splitter takes two links on each side. Add another splitter to split further.';
 function connect(from, to) { const item = from.item || to.item, [a, b] = from.side === 'out' ? [from, to] : [to, from], outs = ends({ ...a, item }), ins = ends({ ...b, item }), count = doc().links.length; change(d => linkUp(d, outs, ins, item)); seal(); if (doc().links.length === count && (kindOf(a.id) === 'splitter' || kindOf(b.id) === 'splitter')) say(FULL); }
 /* Add a recipe or a splitter with its centre at a point, or joined to `from` = { id, item, side, key }, where side is that cell's own side. */
-function add(r, x, y, from) {
-  let id; const mine = from && (from.side === 'out' ? 'in' : 'out'), far = from && ends(from); change(d => {
+function add(r, x, y, from, planet) {
+  if (planet && doc().nodes.length && planet !== doc().settings.planet) return say(`${r.n} cannot be made on ${placeName()}.`, [`Switch to ${placeName(planet)}`, () => { setPlanet(planet); add(r, x, y, from); }]);
+  const was = placeName(); let id; const mine = from && (from.side === 'out' ? 'in' : 'out'), far = from && ends(from); change(d => { if (planet) d.settings.planet = planet;
     const n = r === SPLITTER ? newSplitter(d, x, y, level()) : newNode(d, r, x, y), two = [0, 1].map(k => ({ key: String(k) })), q = r === SPLITTER ? null : ports(D(), n, d.settings), p = q ? { ins: q.ins.map(key => ({ key })), outs: q.outs.map(key => ({ key })) } : { ins: two, outs: two }, s = size(p, q ? 'node' : 'splitter'); id = n.id;
     if (from) { const [px, py] = portAt({ x: 0, y: 0, p, s }, mine, q ? from.item : '0'), near = [{ id, slot: 0 }]; n.x = snap(x - px); n.y = snap(y - py); mine === 'in' ? linkUp(d, far, near, from.item) : linkUp(d, near, far, from.item); if (from.tidy) while (d.nodes.some(z => z !== n && z.in === n.in && Math.abs(z.x - n.x) < 150 && Math.abs(z.y - n.y) < s.h + 10)) n.y += GRID; }
-    else { n.x = snap(x - s.w / 2); n.y = snap(y - s.h / 2); } }); seal(); pick([id]); reveal(id); focusNode(id);
+    else { n.x = snap(x - s.w / 2); n.y = snap(y - s.h / 2); } }); seal(); pick([id]); reveal(id); focusNode(id); if (planet) say(moved(r.n, was));
 }
+/* An empty factory follows what is asked of it to another planet. One with machines in it is only ever switched by the user. */
+const placeName = (planet = doc().settings.planet) => D().planets[planet].n, moved = (what, was) => `Switched to ${placeName()}, because ${what.toLowerCase()} cannot be made on ${was}.`;
+export const setPlanet = planet => { change(d => { d.settings.planet = planet; }); seal(); };
 const SPLIT = { value: SPLITTER, icon: 'splitter', label: 'Splitter, to share or combine links' };
-export function addAt(cx, cy) { const [x, y] = toWorld(cx, cy); openPicker(cx, cy, null, r => add(r, x, y), [SPLIT]); }
+export function addAt(cx, cy) { const [x, y] = toWorld(cx, cy); openPicker(cx, cy, null, (r, planet) => add(r, x, y, null, planet), [SPLIT]); }
 function addFrom(from, cx, cy, wx, wy) {
   if (!from.item) return say('Link something into the splitter first, so it knows what it carries.');
   if (kindOf(from.id) === 'splitter' && doc().links.filter(l => l[from.side === 'out' ? 'from' : 'to'] === from.id).length > 1) return say(FULL);
-  const short = from.side === 'in' && lacking(from); openPicker(cx, cy, { item: from.item, side: from.side === 'out' ? 'in' : 'out' }, r => r === AUTO ? feed(from) : add(r, wx, wy, from), [short > 0 && { value: AUTO, icon: from.item, label: `Auto-build this, ${rate(short)}${per()}` }, SPLIT].filter(Boolean));
+  const short = from.side === 'in' && lacking(from); openPicker(cx, cy, { item: from.item, side: from.side === 'out' ? 'in' : 'out' }, (r, planet) => r === AUTO ? feed(from) : add(r, wx, wy, from, planet), [short > 0 && { value: AUTO, icon: from.item, label: `Auto-build this, ${rate(short)}${per()}` }, SPLIT].filter(Boolean));
 }
 
 /* ---- auto-build and tidy ---- */
@@ -219,18 +223,19 @@ const lacking = ({ id, key }) => { const c = views.get(id).p.ins.find(q => q.key
 const hits = (a, b) => a.x < b.x + b.w + 20 && b.x < a.x + a.w + 20 && a.y < b.y + b.h + 20 && b.y < a.y + a.h + 20;
 const frames = list => list.map(v => ({ x: v.x, y: v.y, w: v.s.w, h: v.s.h }));
 /* Put a finished auto-build on the canvas as one undo step, clear of what is there. */
-function settleIn(r, dx, dy) {
-  const old = frames([...views.values()]), mine = r.rows.map(({ n }) => ({ n, ...size(ports(D(), n, doc().settings)) })); for (const m of mine) { m.x = m.n.x + dx; m.y = m.n.y + dy; }
+function settleIn(r, dx, dy, s = doc().settings, first = '') {
+  const old = frames([...views.values()]), mine = r.rows.map(({ n }) => ({ n, ...size(ports(D(), n, s)) })); for (const m of mine) { m.x = m.n.x + dx; m.y = m.n.y + dy; }
   const x0 = Math.min(...mine.map(m => m.x)), y0 = Math.min(...mine.map(m => m.y)), whole = { x: x0, y: y0, w: Math.max(...mine.map(m => m.x + m.w)) - x0, h: Math.max(...mine.map(m => m.y + m.h)) - y0 }; let down = 0; while (old.some(o => hits({ ...whole, y: whole.y + down }, o))) down += GRID * 4;
-  for (const m of mine) { m.n.x = snap(m.x); m.n.y = snap(m.y + down); } change(d => { d.nodes = structuredClone(r.nodes); d.links = structuredClone(r.links); }); seal(); pick(r.added); fit(r.added); stage.focus({ preventScroll: true });
-  const loops = r.limited > 1 ? `${r.limited} of ${r.rows.length} machines have their own limit, because loops or by-products leave more than one way to run this.` : '', apart = r.apart.length ? `${r.apart.join(' and ')} is both made here and brought in, so link it yourself.` : ''; say([r.off ? 'Some counts differ from the plan. Check the red cells.' : '', apart, loops].filter(Boolean).join(' '));
+  for (const m of mine) { m.n.x = snap(m.x); m.n.y = snap(m.y + down); } change(d => { d.nodes = structuredClone(r.nodes); d.links = structuredClone(r.links); d.settings.planet = s.planet; }); seal(); pick(r.added); fit(r.added); stage.focus({ preventScroll: true });
+  const loops = r.limited > 1 ? `${r.limited} of ${r.rows.length} machines have their own limit, because loops or by-products leave more than one way to run this.` : '', apart = r.apart.length ? `${r.apart.join(' and ')} is both made here and brought in, so link it yourself.` : ''; say([first && moved(first, s.was), r.off ? 'Some counts differ from the plan. Check the red cells.' : '', apart, loops].filter(Boolean).join(' '));
 }
-/* Returns what is wrong, or nothing. */
-export function autoBuild(ask) { const r = autobuild(D(), doc(), { ...ask, at: level() }); if (r.error) return r.error; const old = frames([...views.values()]); settleIn(r, old.length ? Math.min(...old.map(o => o.x)) : 0, old.length ? Math.max(...old.map(o => o.y + o.h)) + 60 : 0); }
+/* Returns what is wrong, or nothing. ask.planet moves the factory there, in the same undo step. */
+export function autoBuild({ planet = doc().settings.planet, ...ask }) { const s = { ...doc().settings, planet }, go = planet !== doc().settings.planet, was = placeName(), r = autobuild(D(), { ...doc(), settings: s }, { ...ask, at: level() }); if (r.error) return r.error; const old = frames([...views.values()]); settleIn(r, old.length ? Math.min(...old.map(o => o.x)) : 0, old.length ? Math.max(...old.map(o => o.y + o.h)) + 60 : 0, { ...s, was }, go ? itemName(ask.item) : ''); }
 /* Build whatever a red input is short of, to its left, and link it. */
 export function feed(from) {
   const amount = lacking(from), given = supplied().filter(i => i !== from.item); if (!(amount > 0)) return say('This input has no size yet. Set a limit first, so there is an amount to build for.');
-  const r = autobuild(D(), doc(), { item: from.item, rate: amount, given, last: app.last, at: level(), join: ends(from) }); if (r.error) return say(r.error);
+  const s = doc().settings, ask = { item: from.item, rate: amount, given, last: app.last }, r = autobuild(D(), doc(), { ...ask, at: level(), join: ends(from) });
+  if (r.error) { const fed = ends(from).map(e => doc().nodes.find(n => n.id === e.id)).filter(n => !isSplitter(n)), to = elsewhere(D(), s, ask, planet => fed.every(n => nodeConfig(D(), n, { ...s, planet }))); return say(r.error, to && [`Switch to ${placeName(to)}`, () => { setPlanet(to); feed(from); }]); }
   const v = views.get(from.id), right = Math.max(...r.rows.map(({ n }) => n.x + size(ports(D(), n, doc().settings)).w)), tall = Math.max(...r.rows.map(({ n }) => n.y)); settleIn(r, v.x - 150 - right, v.y - tall / 2); fit([...r.added, from.id]);
 }
 /* Lay out the selection, or everything on this level, around where it already is. */

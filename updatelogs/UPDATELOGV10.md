@@ -104,7 +104,34 @@ and Charlie's exact steps done in a browser from a fresh start.
 
 ## Stage 2 Report
 
-_Pending._
+Both suspected causes were right. Measured with `plan()` for all 309 items on all 6 planets, before and after.
+
+**1. The item asked for is made, not brought in** (`solve()` in `src/solver.js`). When a planet lacks something, its ingredients are brought in first. The item itself is refused only when it has no recipe that can run there. "Brought in" lists the ingredients.
+
+**2. Space platform.** The electromagnetic and cryogenic plants are allowed there, but only for recipes no ordinary machine can make. Allowing them everywhere would have given early platforms machines the player does not have yet. The foundry, biochamber and big mining drill stay off.
+
+| | Before | After |
+|---|---|---|
+| Build on no planet | 18 | 6 |
+| Items Aquilo can build | 214 | 260 |
+| Items Fulgora can build | 222 | 241 |
+| Items a platform can build | 234 | 244 |
+
+Nauvis, Vulcanus and Gleba gain one each. No plan was lost, and none that worked on the five planets changed. Five on the platform did, because they contain parts only those two plants make.
+
+**The 6 exceptions have no recipe at all:** red, green and copper wire, the discharge defense remote and the artillery targeting remote come from the shortcut bar, and fusion plasma is made inside a reactor. They are named in `tests/planets.test.js`, which fails if any other item stops building or one of these starts to.
+
+**3. Auto-build** has a Planet field. In an empty factory it moves to a planet that works and says so. With machines on the canvas, or a planet chosen by hand, it offers "Switch to ..." and says how many machines could not run there. Nothing changes until "Build it", and one undo takes back both. If several planets work it takes the smallest amount brought in, then the fewest kinds; the two orders agree for every item Nauvis cannot make. Feeding a red input offers the same switch, but never to a planet where the machine being fed cannot run.
+
+**4. The picker** lists recipes from other planets with the planet's name when nothing here matches. Recycling does not count as a match, or "Promethium science pack recycling" would have hidden the real recipe.
+
+**5. The badge** (`src/badge.js`, discs in `src/planets.js`, colours in `src/style.css`) is at the top right in Space Age plans only. It opens a menu of planets. The selection panel starts below it, and so does the start panel in narrow or low windows.
+
+**Charlie's steps, from a fresh start in Chromium:** open the app (Space Age, badge says Nauvis), Auto-build, "promethium science pack". The dialog moves to Space platform: "2 steps, 1 machine. Brought in: biter egg, quantum processor." Build it places both machines, the badge says Space platform, and a message says why. One undo gives back an empty Nauvis.
+
+Also fixed: a button that removes itself when clicked, such as the ones on messages, threw an error in `src/main.js`.
+
+`npm test`: all 34 runs pass, one of them new. `npm run build` passes. Browser checks pass for an empty factory, one with machines, the picker, the base game (no badge, no planet field) and a 390 px window, without console errors. The rules are in `docs/DECISIONS.md`.
 
 ---
 

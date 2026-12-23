@@ -17,8 +17,14 @@ export function planOptions(D, s, last = {}) {
 export function plan(D, s, { item, rate, given = [], last = {} }) {
   const name = D.items[item].n, planet = D.planets[s.planet].n; if (given.includes(item)) return { error: `${name} is on the list of things supplied from elsewhere, so there is nothing to build.` };
   let P; try { P = solve(D, { ...planOptions(D, s, last), inputs: Object.fromEntries(given.map(i => [i, true])), targets: [{ id: item, rate }] }); } catch (e) { return { error: `No plan could be worked out for ${name.toLowerCase()}.` }; }
-  if (P.error) return { error: P.error }; if (P.imports[item]) return { error: `${name} cannot be made on ${planet}. It has to be brought in from elsewhere.` };
+  if (P.error) return { error: P.error }; if (P.imports[item]) return { error: `${name} cannot be made on ${planet}.` };
   return P.rows.length ? P : { error: `There is no recipe for ${name.toLowerCase()} on ${planet}.` };
+}
+/* Another planet that can make what is asked for: the one that brings in the least, or null. fits(planet) can rule some out. */
+export function elsewhere(D, s, ask, fits = () => true) {
+  const brought = P => Object.values(P.imports), sum = l => l.reduce((a, b) => a + b, 0);
+  const found = Object.keys(D.planets).filter(p => p !== s.planet && fits(p)).map(planet => ({ planet, P: plan(D, { ...s, planet }, ask) })).filter(v => !v.P.error);
+  return found.sort((a, b) => sum(brought(a.P)) - sum(brought(b.P)) || brought(a.P).length - brought(b.P).length)[0]?.planet ?? null;
 }
 const free = n => n.limit === null && !n.aim, count = r => r.machines || r.crafts, near = (a, b) => Math.abs(a - b) <= 1e-6 * Math.max(1e-6, Math.abs(b));
 

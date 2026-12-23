@@ -136,6 +136,14 @@ Source: the developer's release notes: [1.3.1 summary panel](https://store.steam
 - **The stats lie over the canvas**, and a view is measured from their right edge. Opening them moves the drawing along, as it did when they were a column.
 - **Right-angle links without waypoints are placed together**, round machines and in lanes of their own, because the way each one goes depends on the rest. Links that share a port carry one item and may share a line. Where they go is worked out from the drawing each time and never saved.
 
+## 2026-12-23: Planets
+
+- **What was asked for is made, not brought in.** The planner brings in the ingredients a planet lacks. Only without a usable recipe is the item itself refused.
+- **On a space platform** the electromagnetic and cryogenic plants are used only for recipes nothing else can make, because an early platform has neither. The other planets' machines are as before.
+- **An empty factory follows** what is asked of it to a planet that can make it, and says so. One with machines in it is only ever switched by a button. Building and switching are one undo step.
+- **If several planets work**, the one that brings in the smallest amount is taken, then the fewest kinds of item.
+- **The picker** shows recipes from other planets only when this one has none that match, not counting recycling.
+
 ## 2026-12-23: Adding waypoints
 
 - **Double-clicking a link's line adds one there.** Labels are only for selecting and dragging, unlike in Satisfactory Modeler.
