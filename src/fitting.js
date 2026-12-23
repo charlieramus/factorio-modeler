@@ -16,7 +16,7 @@ export const fitted = nodes => nodes.filter(n => !isSplitter(n) && cfgOf(n) && c
 const settingsOf = n => placeAt(doc(), n.in).s;
 /* What they all have, or MIXED. */
 export const shared = (list, f) => { const v = list.map(f), t = JSON.stringify(v[0]); return v.every(x => JSON.stringify(x) === t) ? v[0] : MIXED; };
-const plain = m => m && { id: m.id, q: m.q }, plainGroups = l => l.map(g => ({ n: g.n, q: g.q, mods: g.mods.map(plain) }));
+const plain = m => m && { id: m.id, q: m.q }, plainGroups = l => l.map(g => ({ n: g.n, q: g.q, mods: g.mods.map(plain), ...(g.b ? { b: g.b } : {}) }));
 const lost = l => l.map(([id, k]) => id === 'beacon' ? s(k, 'beacon') : `${k} × ${D().modules[id].n.toLowerCase()}`).join(', ');
 const levels = () => D().quality.length > 1 ? D().quality : [], std = k => { const at = doc().settings[k], q = D().quality.find(v => v[1] === at); return `As in Settings (${q ? q[0].toLowerCase() : at})`; };
 

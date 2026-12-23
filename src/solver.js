@@ -33,16 +33,19 @@ function moduleEffect(D, id, level) {
 
 /* What the game lets into a slot. An effect that only makes things worse is never a reason to refuse. */
 export const moduleFits = (D, M, r, id) => { const m = Object.hasOwn(D.modules, id) && D.modules[id], ok = k => !M.ae || M.ae.includes(k); if (!m || !M.m) return false; return m.cat === 'productivity' ? !!r.p && ok('productivity') : Object.keys(m.e).every(k => m.e[k] < 0 || k === 'consumption' || k === 'pollution' || ok(k)); };
-export const beaconFits = (D, id) => Object.hasOwn(D.modules, id) && Object.keys(D.modules[id].e).every(k => D.modules[id].e[k] < 0 || D.beacon.ae.includes(k));
+/* A pack can have more than one beacon, as D.beacons. A group of beacons says which as "b", and says nothing when it is the ordinary one, D.beacon. */
+export const beaconKind = (D, b) => D.beacons && typeof b === 'string' && b !== 'beacon' && Object.hasOwn(D.beacons, b) ? b : '';
+export const beaconOf = (D, b) => beaconKind(D, b) ? D.beacons[b] : D.beacon;
+export const beaconFits = (D, id, b) => Object.hasOwn(D.modules, id) && Object.keys(D.modules[id].e).every(k => D.modules[id].e[k] < 0 || beaconOf(D, b).ae.includes(k));
 export const takesBeacons = (M, r) => !M.nb && !!M.m && r.k !== 'farm';
 export const MOST_BEACONS = 30;
-/* A node's loadout, slot by slot: { q, mods: [{ id, q } or null], beacons: [{ n, q, mods }] }, holding only what fits. A null q follows Settings.
+/* A node's loadout, slot by slot: { q, mods: [{ id, q } or null], beacons: [{ n, q, mods, b }] }, holding only what fits. A null q follows Settings.
    A node stores it the short way, as one module for every slot (`module`) and one kind of beacon (`beacon`, `beaconN`), or in full (`mods`, `beacons`, `quality`). */
 export function loadout(D, M, r, n) {
-  const slot = (v, fits) => v && fits(v[0]) ? { id: v[0], q: v[1] ?? null } : null, inM = id => moduleFits(D, M, r, id), inB = id => beaconFits(D, id), slots = D.beacon.slots; let left = MOST_BEACONS;
-  const groups = !takesBeacons(M, r) ? [] : n.beacons || (n.beacon && n.beaconN > 0 && inB(n.beacon) ? [{ n: n.beaconN, q: null, mods: Array(slots).fill([n.beacon, null]) }] : []);
+  const slot = (v, fits) => v && fits(v[0]) ? { id: v[0], q: v[1] ?? null } : null, inM = id => moduleFits(D, M, r, id), inB = id => beaconFits(D, id); let left = MOST_BEACONS;
+  const groups = !takesBeacons(M, r) ? [] : n.beacons || (n.beacon && n.beaconN > 0 && inB(n.beacon) ? [{ n: n.beaconN, q: null, mods: Array(D.beacon.slots).fill([n.beacon, null]) }] : []);
   return { q: n.quality ?? null, mods: Array.from({ length: M.m }, (_, k) => slot(n.mods ? n.mods[k] : n.module && [n.module, null], inM)),
-    beacons: groups.map(g => { const many = Math.min(left, g.n); left -= many; return { n: many, q: g.q ?? null, mods: Array.from({ length: slots }, (_, k) => slot(g.mods[k], inB)) }; }).filter(g => g.n > 0) };
+    beacons: groups.map(g => { const many = Math.min(left, g.n); left -= many; const b = beaconKind(D, g.b); return { n: many, q: g.q ?? null, mods: Array.from({ length: beaconOf(D, b).slots }, (_, k) => slot(g.mods[k], id => beaconFits(D, id, b))), ...(b ? { b } : {}) }; }).filter(g => g.n > 0) };
 }
 /* Equal modules together, as [id, level, how many]. */
 const tally = mods => { const m = new Map(); for (const v of mods) if (v) { const k = v.id + v.at; m.has(k) ? m.get(k)[2]++ : m.set(k, [v.id, v.at, 1]); } return [...m.values()]; };
@@ -79,9 +82,9 @@ function configure(D, o, r) {
     const load = cfg.load = loadout(D, M, r, o.fit || { module: mod, beacon: o.beacon, beaconN: o.beaconN }), mark = (v, std) => { if (v) v.at = v.q ?? std; }; mark(load, o.machineQ); load.mods.forEach(v => mark(v, o.moduleQ)); load.beacons.forEach(g => { mark(g, o.beaconQ); g.mods.forEach(v => mark(v, o.beaconModQ)); });
     let sp = 0, pr = (M.bp || 0), co = 0;
     for (const [id, at, many] of tally(load.mods)) { const e = moduleEffect(D, id, at); sp += (e.speed || 0) * many; pr += (e.productivity || 0) * many; co += (e.consumption || 0) * many; }
-    const B = D.beacon; cfg.nbeacon = load.beacons.reduce((s, g) => s + g.n, 0);   // what each beacon gives shrinks with how many there are of all kinds
-    for (const g of load.beacons) { g.kw = B.kw * (1 - g.at / 6);   // per beacon: each quality level saves a sixth
-      for (const [id, at, many] of tally(g.mods)) { const e = moduleEffect(D, id, at), k = g.n * many * (B.eff + B.effq * g.at) * B.profile[cfg.nbeacon - 1]; if (ok('speed')) sp += (e.speed || 0) * k; if (ok('consumption')) co += (e.consumption || 0) * k; } }
+    cfg.nbeacon = load.beacons.reduce((s, g) => s + g.n, 0); const beside = {}; for (const g of load.beacons) beside[g.b || ''] = (beside[g.b || ''] || 0) + g.n;   // what each beacon gives shrinks with how many there are of the same beacon, whatever is in them
+    for (const g of load.beacons) { const B = beaconOf(D, g.b); g.kw = B.kw * (1 - g.at / 6);   // per beacon: each quality level saves a sixth
+      for (const [id, at, many] of tally(g.mods)) { const e = moduleEffect(D, id, at), k = g.n * many * (B.eff + B.effq * g.at) * B.profile[beside[g.b || ''] - 1]; if (ok('speed')) sp += (e.speed || 0) * k; if (ok('consumption')) co += (e.consumption || 0) * k; } }
     for (const t in o.research) for (const [id, ch] of D.research[t] || []) if (id === r.id) pr += ch * o.research[t];
     if (M.mine) pr += o.mining / 100;
     cfg.prod = M.mine ? Math.max(0, pr) : clamp(pr, 0, 3);
@@ -111,6 +114,7 @@ function usable(D, o, barrels = false) {
     if (o.avoid[r.id] || !meets(r.sc, P.props)) continue;
     if ((r.k === 'mine' || r.k === 'gather') && !P.src.includes(r.id)) continue;
     if (r.k === 'recycle' && !o.recycle) continue;
+    if (r.k === 'void') continue;   // it only destroys things
     if (r.k === 'barrel' && !barrels) continue;
     const c = configure(D, o, r); if (c) out.push(c);
   }
@@ -150,7 +154,7 @@ function solve(D, o) {
     for (const c of use) { const col = []; for (const i in c.net) if (idx[i] !== undefined && Math.abs(c.net[i]) > 1e-12) col.push([idx[i], c.net[i]]);
       let cost = 1e-5; if (c.perMachine) cost += 0.02 / c.perMachine;
       if (c.r.k === 'gather') cost += 1; if (c.r.k === 'spoil') cost += 0.01;
-      if (c.r.k === 'mine') cost += c.r.c[0] === 'pump' ? 0.02 : c.r.c[0] === 'mine:basic-fluid' ? 1 : 1 * c.outs[0][1] / (1 + c.prod) ;
+      if (c.r.k === 'mine') cost += c.r.c[0] === 'pump' ? 0.02 : D.items[c.outs[0][0]].f ? 1 : 1 * c.outs[0][1] / (1 + c.prod) ;
       cols.push(col); costs.push(cost); tag.push(c); }
     for (const i of rowsI) { const given = o.inputs[i];
       if (given || imp.has(i) || (wide && !D.items[i].f)) { cols.push([[idx[i], 1]]); costs.push(given ? given === true ? 1e-4 : given : imp.has(i) ? 100 : 1e4); tag.push(i); } }

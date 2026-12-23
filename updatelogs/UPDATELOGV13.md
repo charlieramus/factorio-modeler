@@ -53,7 +53,35 @@ recipes per pack by hand, from the pack's own source files, not from FactorioLab
 
 ## Stage 1 Report
 
-_Pending._
+**Done.** Both packs are in the shape of `base.json`, the app's sums run on them, and nothing in the base game or Space Age moved.
+
+**Made:** `tools/build_packs.js`, `src/data/aai.json` (59 kB) and `src/data/kr2.json` (183 kB), `THIRD_PARTY.md`, `tests/packs.test.js`, and `tests/lab-2.1.json`, a shortened copy of FactorioLab's base game set so that the comparison runs with every `npm test`.
+
+| | Data from | Items | Recipes | Machines | Of which disposal |
+|---|---|---|---|---|---|
+| AAI Industry | 0.7.5, on Factorio 2.1.20 | 237 | 251 | 20 | 0 |
+| Krastorio 2 | 2.1.3, on Factorio 2.1.20 | 433 | 939 | 39 | 409 |
+
+**How theirs became ours.** Every set of machines that turns up in their recipes became one category. Mining, pumping, boiling, burning and launching got our ids. Boilers were turned from energy into what one does in a second. The planner skips disposal (kind `void`). Krastorio 2's oil and mineral water fields run dry and do not thin out, so the "Fluid field yield" setting leaves them alone.
+
+**Two beacons.** A dataset can hold several as `beacons`, and a group of beacons says which as `b`, or nothing for the ordinary one. The game counts each kind by itself (`beacon_counter = "same_type"` in both games' files), and so do we. A pack is written as share format 7. Formats 1 to 6 are read and written as before, and `tests/old-links.json` now has a real format 7 link too.
+
+**The comparison with `base.json`:** 1,877 fields are the same. Every difference is on a list in the test with its reason, and any other fails it:
+- 41 items and 4 recipes (pistol and three loaders) they leave out, because nobody can get or use them in a normal game.
+- 14 barrel recipes: only we write down that productivity does nothing there. They take none anyway.
+- The engine unit's category, and so that of three assembling machines: the same machines make it.
+- 3 machines without module slots that we mark as deaf to beacons, and 5 where no list of effects means all are allowed.
+- **Drills and pumpjacks: we add 3 kW of idle draw to 90, they add none.** The packs follow them. Our base game may be the one that is wrong, by 3%. `base.json` was to stay unchanged, so it did.
+
+**Checked at the source, Krastorio 2** (tag v2.1.3 on Codeberg, worked by hand, all in the test): enriched iron in an advanced chemical plant with four productivity modules, quartz, and the production tech card. Also rare metal ore, oil, the boiler, the reactor and both beacons.
+
+**A mistake in FactorioLab, corrected.** Its script rounds the amount of a fluid made down to a whole number. Five recipes that turn things into matter were too low: coal and stone (3, really 3.5), imersite powder (3, really 3.35), quartz (1, really 1.84), uranium-238 (47, really 47.1). The converter puts in the pack's own amounts and stops if theirs ever change.
+
+**Not done: three AAI Industry recipes from its own files.** They are not public. The mod has a "limited distribution" licence and downloading it needs a Factorio account. What could be checked in public agrees: the mod portal says processed fuel holds 10% more energy than went in, and it does here. Its page also says **the offshore pump now needs power**, and FactorioLab has none for it, so the app shows 0 kW there.
+
+**Left out, and why:** technologies, icons and icon positions; heat, steam engines, turbines, heat exchangers and labs, as in the base game; steam of separate temperatures, because the app has one steam, which merged 8 recipes in Krastorio 2 and 1 in AAI Industry that were otherwise the same. Things that share a name, such as nine kinds of "Tree", have the game's id after it.
+
+**Verify:** `npm test` passes, 56 of 56 runs, 28.5 s. `npm run build` passes. `base.json` and `sa.json` are unchanged in git.
 
 ---
 
