@@ -80,13 +80,34 @@ export function convert(lab, base, { name = '', mod = 'base', fix = {} } = {}) {
     machines[i.id] = { n: n(i.id), s: own, c, m: m.modules || 0, kw: idle ? 0 : num(m.burner ?? m.usage), ...(burns ? { fuel: m.fuelTypes, fe: 1 } : m.burner ? { fe: 1 } : { dr: num(m.drain || 0) }), ...(off.length ? { ae: EFFECTS.filter(e => !off.includes(e)) } : {}), ...(m.silo ? { fr: 'rocket-part' } : {}), ...(c.every(k => k.startsWith('mine:')) ? { mine: 1 } : {}) };
   }
 
+  const last = name ? late(lab, recipes, machines) : null;
   const got = new Set(recipes.flatMap(r => r.o.map(o => o[0]))), used2 = new Set(recipes.flatMap(r => r.i.map(v => v[0]))); for (const i in items) if (!got.has(i) && !used2.has(i)) items[i].h = 1;   // nothing makes it and nothing takes it
   const beacons = Object.fromEntries(lab.items.filter(i => i.beacon).map(({ id, beacon: b }) => [id, { n: n(id), slots: b.modules, eff: b.effectivity, effq: id === 'beacon' ? base.beacon.effq : 0, profile: b.profile.slice(0, base.beacon.profile.length).map(v => +v.toFixed(4)), kw: b.usage, ae: EFFECTS.filter(e => !(b.disallowedEffects || []).includes(e)) }])), { n: _, ...ordinary } = beacons.beacon;
   return { version: lab.version[mod], ...(name ? { name, mods: lab.version, from: 'FactorioLab ' + COMMIT.slice(0, 8) } : {}), items, recipes, machines, planets: { nauvis: planet },
     fuels: lab.items.filter(i => i.fuel && items[i.id] && !items[i.id].f && got.has(i.id)).map(i => [i.id, i.fuel.value, i.fuel.types]),
     modules: Object.fromEntries(lab.items.filter(i => i.module).map(i => [i.id, { n: i.name, cat: i.id.replace(/-module.*/, ''), e: Object.fromEntries(EFFECTS.filter(e => i.module[e]).map(e => [e, i.module[e]])) }])),
     beacon: ordinary, ...(Object.keys(beacons).length > 1 ? { beacons } : {}),
-    belts: lab.items.filter(i => i.belt && i.belt.itemTypes.includes('item')).map(i => [i.name, i.belt.speed]).sort((a, b) => a[1] - b[1]), quality: [['Normal', 0]], research: {} };
+    belts: lab.items.filter(i => i.belt && i.belt.itemTypes.includes('item')).map(i => [i.name, i.belt.speed]).sort((a, b) => a[1] - b[1]), quality: [['Normal', 0]], research: {}, ...(last ? { late: last } : {}) };
+}
+
+/* What Auto-build should not start with, judged by the pack's own technologies. A thing's rank is that of the latest science it needs, counting its machine and ingredients.
+   Recipes, because they save ore and so look cheap to the planner: those whose every product can be had at least GAP ranks earlier, such as ore made from matter, or at all earlier if they need one of the late machines; crushing something back into what it was made of;
+   and a detour, which first works up the ore that a plain recipe, no later, turns into the same thing.
+   Machines: those that come after the first rocket. They are used only when nothing else can do the job. */
+const SCIENCE = [['kr-basic-tech-card'], ['automation-science-pack'], ['logistic-science-pack', 'military-science-pack'], ['chemical-science-pack'], ['production-science-pack', 'utility-science-pack'], ['space-science-pack'], ['kr-matter-tech-card'], ['kr-advanced-tech-card'], ['kr-singularity-tech-card']], ROCKET = 4, GAP = 2;
+function late(lab, recipes, machines) {
+  const rank = new Map(SCIENCE.flatMap((l, k) => l.map(i => [i, k]))), tech = new Map(lab.items.filter(i => i.technology).map(i => [i.id, i.technology])), cost = new Map(lab.recipes.map(r => [r.id, r.in || {}])), known = new Map(), from = new Map();
+  const when = id => { if (!known.has(id)) { known.set(id, 0); known.set(id, Math.max(0, ...Object.keys(cost.get(id) || {}).map(i => rank.get(i) ?? 0), ...(tech.get(id).prerequisites || []).map(when))); } return known.get(id); };
+  for (const [id, t] of tech) for (const r of t.recipeUnlock || []) from.set(r, Math.min(from.get(r) ?? Infinity, when(id)));
+  const machine = r => r.c.length ? Math.min(...Object.keys(machines).filter(m => machines[m].c.some(c => r.c.includes(c))).map(m => from.get(m) ?? 0)) : 0;
+  const undoes = r => r.c.includes('kr-crusher') && r.i.length === 1 && recipes.some(q => q.o.some(([i]) => i === r.i[0][0]) && q.i.some(([i]) => r.o.some(o => o[0] === i)));
+  /* Its products, without a container that only comes back, such as a matter stabilizer that went in charged. */
+  const back = (r, id) => r.i.some(([x]) => recipes.some(q => q.o.length === 1 && q.o[0][0] === x && q.i.some(([i]) => i === id))), made = r => { const l = r.o.filter(([i]) => !back(r, i)); return l.length ? l : r.o; };
+  const item = new Map(), at = r => Math.max(from.get(r.id) ?? 0, machine(r), ...r.i.filter(([i, a]) => !r.o.some(([o, b]) => o === i && b > a)).map(([i]) => item.get(i) ?? Infinity)), ways = recipes.filter(r => r.o.length && !undoes(r) && !['barrel', 'burn'].includes(r.k));
+  for (let more = true; more;) { more = false; for (const r of ways) { const v = at(r); for (const [i] of r.o) if (v < (item.get(i) ?? Infinity)) { item.set(i, v); more = true; } } }
+  const slow = Object.keys(machines).filter(m => (from.get(m) ?? 0) > ROCKET), solid = i => lab.items.find(v => v.id === i)?.stack > 0, gap = r => r.c.length && Object.keys(machines).every(m => !machines[m].c.some(c => r.c.includes(c)) || slow.includes(m)) ? 1 : GAP;
+  const detour = r => r.o.length === 1 && r.i.length === 1 && solid(r.i[0][0]) && recipes.some(q => q !== r && q.o.length === 1 && q.o[0][0] === r.o[0][0] && q.i.length === 1 && at(q) <= at(r) && recipes.some(e => e.o[0]?.[0] === r.i[0][0] && e.i.length > 1 && e.i.some(([i]) => i === q.i[0][0])));
+  return { recipes: recipes.filter(r => r.o.length && r.k !== 'barrel' && r.k !== 'burn' && (undoes(r) ? r.o.every(([i]) => item.has(i)) : detour(r) || made(r).every(([i]) => (item.get(i) ?? Infinity) + gap(r) <= at(r)))).map(r => r.id), machines: slow };
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {

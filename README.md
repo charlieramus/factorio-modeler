@@ -5,7 +5,7 @@ One page to plan a factory, build it tile by tile, and find out why a blueprint 
 - **A plan** is drawn on a canvas and shows how many machines each step needs, what flows along every link, and what is missing or spare.
 - **A build** is a blueprint: pasted from the game, or made here. The app finds what is wrong with it, what it makes a minute and what holds it back.
 
-Covers the base game and Space Age. It is a static site: everything runs in the browser and there is no backend. The way it works follows [Satisfactory Modeler](https://store.steampowered.com/app/3187030/).
+Covers the base game and Space Age, and plans (not builds) for two mod packs, AAI Industry and Krastorio 2. It is a static site: everything runs in the browser and there is no backend. The way it works follows [Satisfactory Modeler](https://store.steampowered.com/app/3187030/).
 
 ![A green circuit factory on the canvas, shown with text tiles because the icons are not in this repository](docs/screenshot.png)
 
@@ -112,15 +112,24 @@ This writes all four data files. A recipe file is left alone when only its order
 
 `node tests/solver.test.js sa/fulgora` checks one planet, so sweeps can run side by side.
 
+### Mod packs
+
+`src/data/aai.json` and `src/data/kr2.json` are made from the data of [FactorioLab](https://github.com/factoriolab/factoriolab) (MIT licence, commit `8975bb62`): numbers and names only, no pictures. Its licence is in `THIRD_PARTY.md`. To update them, download `data.json` of its sets `aai`, `kr2` and `2.1` into folders of those names, then:
+
+    node tools/build_packs.js <folder>
+    npm test
+
+The tool also works out from the tech tree which recipes and machines come late, so that Auto-build goes the ordinary way. FactorioLab's own set for the base game goes through the same tool in the tests, and has to come out as our `base.json`.
+
 ## Publishing
 
 `dist/` works from the top of a domain or from any folder. Links posted elsewhere show a title, a description and `public/share.png`; the picture needs a full address, so give the build one:
 
     SITE_URL=https://example.com/modeler/ npm run build
 
-## Suggesting a mod pack
+## Mod packs
 
-None is supported yet. To suggest one, open an issue on GitHub and choose **Suggest a mod pack**. Search first, and give an existing suggestion a thumbs-up instead of repeating it. Bugs and other ideas can go in a blank issue.
+Two packs can be planned on the canvas, AAI Industry 0.7.5 and Krastorio 2 2.1.3, both for Factorio 2.1. They are new, and nobody who plays them has checked the numbers yet, so please [report a wrong one](https://github.com/charlieramus/factorio-modeler/issues/new). To suggest another, open an issue on GitHub and choose **Suggest a mod pack**. Search first, and give an existing suggestion a thumbs-up instead of repeating it. Bugs and other ideas can go in a blank issue.
 
 ## Icons
 

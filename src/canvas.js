@@ -5,7 +5,7 @@ import { buildOver, sectionName } from './across.js';
 import { makers, spread } from './spread.js';
 import { CELL, MID, layout, size } from './layout.js';
 import { BENDS, COLOURS, GRID, NAME, countBy, deep, drop, freshId, grab, group, newSplitter, ports, roundUp, setBends, slots, snap, survey, things, trail, ungroup } from './doc.js';
-import { beaconOf, configure, lockedFor } from './solver.js';
+import { beaconOf, configure, offFor } from './solver.js';
 import { neighbours, ruledOut, placeAt, places, settle, settled, whyGrounded } from './place.js';
 import { told as shifted } from './moves.js';
 import { nearest, roomy, trace } from './paths.js';
@@ -220,7 +220,7 @@ export const typeLimit = first => { const v = views.get([...picked][0]); if (!v 
 /* Start with the machine last chosen for this kind of recipe, else the best one a player normally has on this planet. */
 function newNode(d, r, x, y) {
   const { s } = placeAt(d, level()), o = { ...settings(app.mode), ...s, machine: {}, rowModule: {}, module: '', fallback: '', beacon: '', beaconN: 0, fuel: 'coal' }, best = off => configure(D(), { ...o, off }, r), wanted = preferred(D(), s, r, app.last);
-  let c = best(app.mode === 'sa' ? lockedFor(s.planet) : {}) || best({}); if (wanted) c = configure(D(), { ...o, off: {}, machine: { [r.id]: wanted } }, r);
+  let c = best(offFor(D(), app.mode, s.planet)) || best({}); if (wanted) c = configure(D(), { ...o, off: {}, machine: { [r.id]: wanted } }, r);
   const n = { id: freshId(d.nodes), recipe: r.id, machine: (c && c.mid) || '', module: '', beacon: '', beaconN: 0, fuel: 'coal', limit: null, ...(app.count === 'rate' && r.o.length ? { aim: r.o[0][0], rate: null } : {}), x: snap(x), y: snap(y), in: level() }; d.nodes.push(n); return n;
 }
 /* The real nodes behind one end of a link. For an outpost: those still open for this item, or else those it already crosses to. */

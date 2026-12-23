@@ -3,9 +3,10 @@
 import { readFileSync } from 'node:fs';
 import { convert } from '../tools/build_packs.js';
 import { evaluate, nodeConfig, recipe } from '../src/flow.js';
-import { clean } from '../src/doc.js';
+import { blank, clean } from '../src/doc.js';
 import { stats } from '../src/stats.js';
 import { solve, defaults } from '../src/solver.js';
+import { plan } from '../src/autobuild.js';
 import { fromFile, fromLink, pack, toFile, toLink } from '../src/share.js';
 const read = f => JSON.parse(readFileSync(new URL(f, import.meta.url), 'utf8')), base = read('../src/data/base.json'), DATA = { base, sa: read('../src/data/sa.json'), aai: read('../src/data/aai.json'), kr2: read('../src/data/kr2.json') }, PACKS = ['aai', 'kr2'];
 let fail = 0, n = 0; const ok = (name, good, extra = '') => { n++; if (!good) { fail++; console.log('FAIL', name, extra); } }, near = (name, a, b, tol = 1e-9) => ok(name, Math.abs(a - b) <= tol * Math.max(1, Math.abs(b)), `${a}, expected ${b}`), same = (name, a, b) => ok(name, JSON.stringify(a) === JSON.stringify(b), `\n  ${JSON.stringify(a)}\n  ${JSON.stringify(b)}`);
@@ -70,4 +71,12 @@ const two = [[F, null], [F, null]], mix = { recipe: 'iron-plate', machine: 'kr-a
 /* ---- disposal ---- */
 { const D = DATA.kr2, r = D.recipes.filter(r => r.k === 'void'); ok('disposal is there', r.length > 400); const v = run('kr2', { recipe: 'kr-burn-water', machine: 'kr-flare-stack' }); near('a flare stack gets rid of water', v.get('ins', 'water'), 50); same('and makes nothing', v.w.outs, []);
   const P = solve(D, { ...defaults('kr2'), targets: [{ id: 'iron-plate', rate: 1 }] }); ok('the planner builds iron plates', P.rows.length > 1 && !P.error); ok('without disposal', P.rows.every(r => r.kind !== 'void')); }
+
+/* ---- the ordinary way ---- */
+/* The planner saves ore, so left alone it makes Krastorio 2's plates from matter. These are the choices a player would make, and the late list must not grow to hold anything ordinary. */
+{ const made = (mode, item) => { const P = plan(DATA[mode], blank(DATA[mode], mode).settings, { item, rate: 1 }); return P.error ? [P.error] : P.rows.map(r => r.id).sort(); };
+  same('iron plates', made('kr2', 'iron-plate'), ['iron-plate', 'mine:iron-ore']); same('water', made('kr2', 'water'), ['pump:water']); same('steel', made('kr2', 'steel-plate'), ['iron-plate', 'kr-coke', 'mine:coal', 'mine:iron-ore', 'pump:water', 'steel-plate', 'wood']);
+  same('rare metals straight from ore', made('kr2', 'kr-rare-metals').filter(id => /rare-metal/.test(id)), ['kr-rare-metals', 'mine:kr-rare-metal-ore']); same('iron plates in AAI Industry', made('aai', 'iron-plate'), ['iron-plate', 'mine:iron-ore']);
+  const { recipes, machines } = DATA.kr2.late; for (const id of ['kr-matter-to-iron-plate', 'kr-easy-imersium-beam', 'kr-rare-metals-from-enriched-rare-metals']) ok(id + ' is late', recipes.includes(id)); for (const id of ['iron-plate', 'wood', 'kr-rare-metals', 'kr-imersium-beam', 'advanced-oil-processing', 'kr-tritium']) ok(id + ' is not', !recipes.includes(id));
+  ok('late machines', machines.includes('kr-matter-plant') && machines.includes('kr-advanced-furnace') && !machines.includes('electric-furnace')); ok('a late machine still does what no other can', made('kr2', 'kr-matter').includes('kr-wood-to-matter')); same('AAI Industry has no late machines', DATA.aai.late.machines, []); }
 console.log(fail ? fail + ' FAILED of ' + n : 'all ' + n + ' checks passed'); process.exit(fail ? 1 : 0);

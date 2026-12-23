@@ -11,7 +11,7 @@ const mined = r => ['mine', 'gather'].includes(r.k) || r.c[0] === 'pump';
 /* What it takes to craft one of something, one step deep: { item: amount }. The ordinary recipe is the one named after it, never recycling.
    Something with no recipe costs itself. */
 export function costOf(D, id) {
-  const makes = r => r.k === 'craft' && r.o.some(o => o[0] === id), named = recipe(D, id), r = named && makes(named) ? named : D.recipes.find(makes); if (!r) return { [id]: 1 };
+  const makes = r => r.k === 'craft' && r.o.some(o => o[0] === id), named = recipe(D, id), r = named && makes(named) ? named : D.recipes.find(r => makes(r) && !D.late?.recipes.includes(r.id)) || D.recipes.find(makes); if (!r) return { [id]: 1 };
   const each = r.o.reduce((s, [i, a]) => s + (i === id ? a : 0), 0), out = {}; for (const [i, a] of r.i) out[i] = (out[i] || 0) + a / each; return out;
 }
 

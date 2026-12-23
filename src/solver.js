@@ -55,6 +55,8 @@ const tally = mods => { const m = new Map(); for (const v of mods) if (v) { cons
 const LAST = 2, CARRIED = ['electromagnetic-plant', 'cryogenic-plant'];
 const HOME = { foundry: 'vulcanus', 'big-mining-drill': 'vulcanus', 'electromagnetic-plant': 'fulgora', biochamber: 'gleba', 'cryogenic-plant': 'aquilo' };
 function lockedFor(planet) { const off = {}; for (const m in HOME) if (planet !== 'aquilo' && HOME[m] !== planet) off[m] = planet === 'space-platform' && CARRIED.includes(m) ? LAST : 1; return off; }
+/* What a new plan leaves out, or keeps for last: the machines of other planets, or in a mod pack whatever its data says comes late. */
+const offFor = (D, mode, planet) => mode === 'sa' ? lockedFor(planet) : D.late ? Object.fromEntries(D.late.machines.map(m => [m, LAST])) : {}, avoidFor = D => D.late ? Object.fromEntries(D.late.recipes.map(r => [r, 1])) : {};
 function defaults(mode) { return { mode, planet: 'nauvis', targets: [], off: mode === 'sa' ? lockedFor('nauvis') : {}, avoid: {}, inputs: {}, machine: {}, rowModule: {}, fuel: 'coal', module: '', moduleQ: 0, fallback: '', beacon: '', beaconN: 0, beaconQ: 0, beaconModQ: 0, machineQ: 0, mining: 0, research: {}, recycle: false, yield: 100 }; }
 
 function machinesFor(D, o, r) {
@@ -183,4 +185,4 @@ function solve(D, o) {
   rows.sort((a, b) => a.depth - b.depth || b.machines - a.machines);
   return { rows, items, imports, surplus, power, fuel, wide, targets: tg };
 }
-export { lockedFor, solve, usable, reach, starters, configure, defaults, moduleEffect, machinesFor };
+export { avoidFor, lockedFor, offFor, solve, usable, reach, starters, configure, defaults, moduleEffect, machinesFor };

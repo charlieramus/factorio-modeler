@@ -2,7 +2,7 @@
 import { readFileSync } from 'node:fs';
 import * as S from '../src/solver.js';
 const load = m => JSON.parse(readFileSync(new URL('../src/data/' + m + '.json', import.meta.url), 'utf8'));
-const FDATA = { base: load('base'), sa: load('sa') };
+const FDATA = { base: load('base'), sa: load('sa'), aai: load('aai'), kr2: load('kr2') };
 let fail = 0, n = 0;
 const near = (name, got, want, tol = 1e-3) => { n++; if (!(Math.abs(got - want) <= tol * Math.max(1, Math.abs(want)))) { fail++; console.log('FAIL', name, 'got', got, 'want', want); } };
 const run = (mode, id, rate, extra = {}) => S.solve(FDATA[mode], { ...S.defaults(mode), targets: [{ id, rate }], ...extra });
@@ -27,7 +27,7 @@ for (const planet of ['nauvis', 'vulcanus', 'fulgora', 'gleba', 'aquilo', 'space
 /* Uranium-238 is given at a price, and is also what is left of enriching. No recipe may run on ingredients that nobody counted. */
 for (const [item, given] of [['captive-biter-spawner', 'uranium-238'], ['fusion-generator', 'quantum-processor'], ['carbon-fiber', 'yumako-mash']]) { const r = run('sa', item, 1, { planet: 'aquilo', off: {}, inputs: { [given]: 100 } }), made = new Set([...r.rows.flatMap(w => w.outs.map(o => o[0])), ...Object.keys(r.imports)]); near('all of it is accounted for: ' + item, r.error ? 1 : r.rows.flatMap(w => w.ins).filter(([i]) => !made.has(i)).length, 0); }
 const only = process.argv[2]; // optional: mode/planet, so sweeps can run side by side
-for (const mode of ['base', 'sa']) for (const planet in FDATA[mode].planets) {
+for (const mode in FDATA) for (const planet in FDATA[mode].planets) {
   if (only && only !== mode + '/' + planet) continue;
   const D = FDATA[mode]; let ok = 0, none = [], wide = [], slow = 0, imported = 0; const t0 = Date.now();
   for (const id in D.items) { if (D.items[id].h) continue; const o = { ...S.defaults(mode), planet, off: mode === 'sa' ? S.lockedFor(planet) : {}, recycle: planet === 'fulgora', targets: [{ id, rate: 1 }] }; const t = Date.now(); let r; try { r = S.solve(D, o); } catch (e) { fail++; console.log('THROW', mode, planet, id, e.message); continue; } slow = Math.max(slow, Date.now() - t);

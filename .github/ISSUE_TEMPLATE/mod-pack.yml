@@ -11,7 +11,7 @@ body:
         - **Search first.** If someone has already suggested the pack, give that issue a thumbs-up instead of opening another.
         - Popular, well-documented packs come first.
         - Packs would be added to the flow chart planner, not to blueprints.
-        - A suggestion is not a promise. No mod pack is supported yet.
+        - A suggestion is not a promise. AAI Industry and Krastorio 2 are already there. For a wrong number in one of them, open a blank issue.
   - type: input
     id: name
     attributes:

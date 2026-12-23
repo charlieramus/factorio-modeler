@@ -11,7 +11,9 @@ export const MORE = 'See more of my work at';
 export const WUBE = 'Factorio item and machine art © Wube Software Ltd. Unofficial fan project, not affiliated with or endorsed by Wube.';
 
 /* A mod pack: what its numbers come from, and what stands in its place while it cannot be shown. */
-export const packData = d => `Recipe data: ${d.name} ${d.version} for Factorio ${d.mods.base}, from FactorioLab.`;
+export const packNew = d => [`${d.name} is new here`, `The numbers are for version ${d.version} with Factorio ${d.mods.base}. Nobody who plays it has checked them yet, so compare them with your game before you build big.`, ...(d.late.machines.length ? ['Auto-build goes the ordinary way, with the machines there are before the first rocket. Later recipes are in the list when you add one, and later machines in the panel of each machine.'] : [])];
+export const REPORT = ['Report a wrong number', 'https://github.com/charlieramus/factorio-modeler/issues/new'];
+export const CREDIT = ['Recipe data from FactorioLab', 'https://github.com/factoriolab/factoriolab'];
 export const HELD = {
   wait: game => [`Loading ${game}…`, ''],
   failed: game => [`${game} could not be loaded`, 'Its data did not arrive. Check your connection and try again. What you saved is safe.', 'Try again'],

@@ -85,5 +85,4 @@ dl{display:grid;grid-template-columns:auto 1fr;gap:4px 16px;margin:0 0 14px}dt{f
 #side .takes{display:flex;flex-wrap:wrap;gap:4px 6px;margin:0 0 4px 32px}#side .takes .fix{margin:2px 0 4px}#side .line small{display:block}
 .start .bps{border-top:1px solid var(--rule);margin:0 0 14px;padding-top:12px}.start h3{font-size:15px;margin:0 0 6px}
 .builds ul{margin:6px 0 10px}
-/* A pack has no builds and its blueprints cannot be read, so its start panel does not offer them. */
-:root:is([data-game=aai],[data-game=kr2]) .bps{display:none}
+.bps[hidden]{display:none}.pack p{margin:6px 0}

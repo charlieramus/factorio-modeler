@@ -1,5 +1,5 @@
 /* Auto-build: turns the planner's answer for one item into ordinary nodes, links and as few limits as reproduce it. No page code. */
-import { lockedFor, machinesFor, defaults, solve } from './solver.js';
+import { avoidFor, machinesFor, offFor, defaults, solve } from './solver.js';
 import { evaluate } from './flow.js';
 import { freshId, ports, prune } from './doc.js';
 import { layout, size } from './layout.js';
@@ -11,7 +11,7 @@ export const preferred = (D, s, r, last) => { const id = r.c.length ? last[s.mod
 /* How the planner is set up for a factory: its planet and research, and the machines last chosen. */
 export function planOptions(D, s, last = {}) {
   const machine = {}; for (const r of D.recipes) { const id = preferred(D, s, r, last); if (id) machine[r.id] = id; }
-  return { ...defaults(s.mode), ...s, off: s.mode === 'sa' ? lockedFor(s.planet) : {}, machine, recycle: s.planet === 'fulgora' };
+  return { ...defaults(s.mode), ...s, off: offFor(D, s.mode, s.planet), avoid: avoidFor(D), machine, recycle: s.planet === 'fulgora' };
 }
 
 /* ask: { item, rate per second, given: item ids brought in from elsewhere, last: remembered machines }. Returns the planner's result, or { error }. */
@@ -47,6 +47,8 @@ export function raise(D, doc, parts, sends, { item, rate, join = [], from = 0 })
   /* The product's limit is the rate that was asked for. A maker that also uses its product, or shares the job with another, gets its own part of the plan. */
   if (!join.length) makers.forEach(({ r, n }) => { const made = r.outs.reduce((s, [i, a]) => s + (i === item ? a : 0), 0); n.aim = item; n.rate = near(made, rate) ? rate : made; });
   let wrong = off(); while (wrong.length) { const next = wrong.find(v => free(v.n)); if (!next) break; next.n.limit = count(next.r); wrong = off(); }
+  /* A loop that gives back exactly what it takes, such as chlorine through lithium in Krastorio 2, settles too low while anything around it has no limit yet. Then every machine gets its limit, unless that does not help either. */
+  if (wrong.length) { const few = rows.map(v => v.n.limit); for (const { r, n } of rows) if (!n.aim) n.limit = count(r); const now = off(); if (now.length < wrong.length) wrong = now; else rows.forEach(({ n }, k) => { n.limit = few[k]; }); }
   return { nodes: d.nodes, links: d.links, edges, rows, added: [...mine], limited: rows.filter(v => !free(v.n)).length, off: wrong.length, apart: [...new Set(split.flat())].map(i => D.items[i].n) };
 }
 /* Adds a factory to a copy of `doc`. `at` is the outpost to put it in, whose planet it is built for, `join` the inputs to feed: [{ id, slot }], and `spot` its corner.

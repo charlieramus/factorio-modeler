@@ -158,11 +158,59 @@ of each pack should check first.
 
 ## Stage 3 Report
 
-_Pending._
+Both packs hold up as far as we can test them without a player. `npm test` passes (62 of 62 runs, 33.1 s), and so do `npm run build` and `npm run offline`.
+
+**Auto-build of everything.** Each item at 1 a second, compared with the planner. `tests/run.js` now sweeps both packs, Krastorio 2 in three parts.
+
+| | Built and equal to the plan | Refused with a reason | Wrong |
+|---|---|---|---|
+| AAI Industry | 236 | 0 | 0 |
+| Krastorio 2 | 423 | 5 | 0 |
+
+- **No recipe makes it (5, theirs):** potato, spoiled potato, poop, first note, cyber potato equipment. The app says "cannot be made on Nauvis".
+- **A loop that only just holds (1, ours, fixed):** tritium came out at 0.81 of what was asked. Lithium gives back exactly the chlorine it took, and that loop settled too low while machines around it had no limit. Auto-build now gives every machine its limit when the first try does not match the plan (`raise()` in `src/autobuild.js`). About a fifth of the Krastorio 2 items at each of five other rates, 1 to 2,700 a minute, also matched.
+
+**Bad defaults, fixed.** The planner saves ore, so in Krastorio 2 it made plates from matter: a green circuit took 29 steps. `tools/build_packs.js` now works out from the tech tree what comes late and writes it into the pack: 61 recipes and 7 machines in Krastorio 2, one recipe and no machine in AAI Industry. The planner, new machines and "Cost to build" leave them out where there is another way (`offFor()` and `avoidFor()` in `src/solver.js`). A recipe is late when the same thing can be had at least two science packs earlier, or at all earlier if it needs a machine from after the first rocket. So are crushing something back into its parts, and enriching ore first where the plain recipe comes no later. Nothing is picked by hand.
+- A green circuit is now 8 steps. Plates come from ore, water from a pump, wood from a greenhouse, steel from iron and coke.
+- The sweep fails if a plan holds disposal, a late recipe, or a late machine where another could do the job. `tests/packs.test.js` pins plates, steel, water and rare metals.
+- The late recipes are still in the picker, and the late machines in each machine's panel.
+
+**Timings**, on this computer, middle value of 9 (60 for a drag), with 200 machines and 289 links:
+
+| | Base game | Krastorio 2 |
+|---|---|---|
+| Picker opens | 4.9 ms | 7.7 ms |
+| Each letter typed in it | 3.9 ms | 9.7 ms |
+| Auto-build plans chemical science | 5.9 ms (20 steps) | 11.0 ms (25 steps) |
+| Utility science added to the 200 | 160 ms (27 steps) | 165 ms (37 steps) |
+| Dragging one of 200, each move | 1.1 ms | 1.0 ms |
+| Dragging all 200, each move | 1.9 ms | 1.9 ms |
+| Frame while dragging | 16.6 ms | 16.7 ms |
+
+**Words.** A pack's start panel, Settings and the "?" sheet say which version the numbers are for, that nobody who plays it has checked them, where to report a wrong one, and that the data is FactorioLab's. All in `src/words.js`. The "report" link leads to "not found" until the repository is public. README, the issue form, DECISIONS and NOW are up to date.
+
+**Walkthrough.** From an empty browser: Mod packs, Krastorio 2, Name an item, "chemical tech", Build it, Copy share link, and the link opened in a browser with nothing saved. 25 machines arrived, none with a problem. The same in AAI Industry with chemical science, 21 machines. This was me at the controls, not a player. It led to two changes: Settings gave the version twice, and AAI Industry's note spoke of late machines it does not have. Typing only "chemical" offers the chemical plant first, as in the base game.
+
+**Screenshots** in `docs/screenshots/` (not in git): `v13-s3-kr2-dark.png`, `v13-s3-kr2-light.png`, `v13-s3-aai-dark.png`, `v13-s3-aai-light.png`.
+
+**What a player should check first.** Krastorio 2:
+1. Is this how you make it? Look at a chemical tech card, then rare metals and imersium beams.
+2. Crude oil: a pumpjack gives a steady 40 a second, whatever the field, until it runs dry.
+3. Matter recipes. Five were corrected from the mod's own files where FactorioLab differs, for example 10 coal to 3.5 matter.
+4. An advanced furnace with both kinds of beacon: speed and power.
+
+AAI Industry, whose files are not public, so nothing here was checked against the mod itself:
+1. The offshore pump. The mod's page says it needs power; the data has none, so we show 0 kW.
+2. Processed fuel: we give 10% more energy than goes in, which the change log calls the default.
+3. The speed and power of the area mining drill and the industrial furnace, and 1.2 s for iron ore.
+
+**Odd, and left alone.** Auto-build leaves a big gap in some plans, 1,420 units in AAI Industry's chemical science. It is the layout, not the packs: 19 base game plans have gaps over 500, up to 2,200 for a bulk inserter. A fix would change how the base game looks. Our base game drills also draw 3 kW when idle that FactorioLab does not count, so one of us is wrong by 3%.
 
 ---
 
 # After These Stages
 - Two packs work from one converter. Other FactorioLab sets (Bob's, Space Exploration, Krastorio 2 Spaced Out) could follow, but each needs its own check. Pyanodons last, if ever: over 12,000 entries.
 - The data is as fresh as FactorioLab's. Newer versions mean running the tool again with a new commit.
+- Some Auto-build plans have a big empty gap, in every game (`arrange()` in `src/layout.js`). Users see it, but closing it changes the base game's looks, so it is in NOW.md under Known gaps.
+- Base game drills and 3 kW of idle power: ours or FactorioLab's is wrong. Only the game can say.
 - Deferred on purpose: icons for packs, packs in builds, packs with Space Age.

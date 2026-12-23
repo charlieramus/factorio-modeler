@@ -17,8 +17,9 @@ import { STYLES } from './paths.js';
 import { called, nameFor, toggleSide } from './side.js';
 import { startBuild } from './beside.js';
 import { flown, stats } from './stats.js';
-import { WUBE, packData } from './words.js';
+import { WUBE } from './words.js';
 import { isPack } from './games.js';
+import { packNote } from './start.js';
 import { placeAt, ruledOut, whyGrounded } from './place.js';
 
 const panel = $('#panel'), dialog = $('#settings');
@@ -103,6 +104,6 @@ export function openSettings() {
     app.mode === 'sa' && [h('h3', {}, 'Planet'), field('Planet', select('Planet', s.planet, Object.keys(d.planets).map(i => [i, d.planets[i].n]), v => setPlanet(v, ''))), h('p', { class: 'why' }, doc().outposts.some(g => g.planet) ? 'Where the main factory is. The other planets keep their own, on the badge at the top right of the canvas.' : 'Also on the badge at the top right of the canvas.'), h('h3', {}, 'Quality of your gear'), q('Machines', 'machineQ'), q('Modules', 'moduleQ'), q('Beacons', 'beaconQ'), q('Beacon modules', 'beaconModQ')],
     ...counting(), h('h3', {}, 'Research and mining'), field('Mining productivity %', number('Mining productivity', s.mining, 1e5, set('mining', 'mining'))), d.recipes.some(r => r.c.includes('mine:basic-fluid')) && field('Fluid field yield %', number('Fluid field yield', s.yield, 1e6, v => { if (v >= 1) set('yield', 'yield')(v); })),
     Object.keys(d.research).map(t => field(pretty(t) + ' level', number(pretty(t) + ' level', s.research[t] || 0, 1000, v => change(x => { if (v) x.settings.research[t] = v; else delete x.settings.research[t]; }, 'research ' + t)))),
-    h('p', { class: 'fine' }, `${isPack(app.mode) ? packData(d) : `Recipe data: Factorio ${d.version}.`} ${WUBE}`), h('button', { class: 'main', value: 'ok' }, 'Done'))); dialog.showModal();
+    isPack(app.mode) && packNote(d), h('p', { class: 'fine' }, isPack(app.mode) ? WUBE : `Recipe data: Factorio ${d.version}. ${WUBE}`), h('button', { class: 'main', value: 'ok' }, 'Done'))); dialog.showModal();
 }
 dialog.addEventListener('close', seal); dialog.addEventListener('click', e => { if (e.target === dialog) dialog.close(); });
