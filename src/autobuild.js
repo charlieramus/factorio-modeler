@@ -7,11 +7,16 @@ import { layout, size } from './layout.js';
 /* The machine a new node starts with: the one last chosen for this kind of recipe, else the best a player normally has on this planet. */
 export const preferred = (D, s, r, last) => { const id = r.c.length ? last[s.mode + ' ' + r.c[0]] : null; return id && machinesFor(D, s, r).includes(id) ? id : null; };
 
+/* How the planner is set up for a factory: its planet and research, and the machines last chosen. */
+export function planOptions(D, s, last = {}) {
+  const machine = {}; for (const r of D.recipes) { const id = preferred(D, s, r, last); if (id) machine[r.id] = id; }
+  return { ...defaults(s.mode), ...s, off: s.mode === 'sa' ? lockedFor(s.planet) : {}, machine, recycle: s.planet === 'fulgora' };
+}
+
 /* ask: { item, rate per second, given: item ids brought in from elsewhere, last: remembered machines }. Returns the planner's result, or { error }. */
 export function plan(D, s, { item, rate, given = [], last = {} }) {
   const name = D.items[item].n, planet = D.planets[s.planet].n; if (given.includes(item)) return { error: `${name} is on the list of things supplied from elsewhere, so there is nothing to build.` };
-  const machine = {}; for (const r of D.recipes) { const id = preferred(D, s, r, last); if (id) machine[r.id] = id; }
-  let P; try { P = solve(D, { ...defaults(s.mode), ...s, off: s.mode === 'sa' ? lockedFor(s.planet) : {}, machine, recycle: s.planet === 'fulgora', inputs: Object.fromEntries(given.map(i => [i, true])), targets: [{ id: item, rate }] }); } catch (e) { return { error: `No plan could be worked out for ${name.toLowerCase()}.` }; }
+  let P; try { P = solve(D, { ...planOptions(D, s, last), inputs: Object.fromEntries(given.map(i => [i, true])), targets: [{ id: item, rate }] }); } catch (e) { return { error: `No plan could be worked out for ${name.toLowerCase()}.` }; }
   if (P.error) return { error: P.error }; if (P.imports[item]) return { error: `${name} cannot be made on ${planet}. It has to be brought in from elsewhere.` };
   return P.rows.length ? P : { error: `There is no recipe for ${name.toLowerCase()} on ${planet}.` };
 }

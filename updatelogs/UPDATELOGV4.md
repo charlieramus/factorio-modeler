@@ -161,7 +161,41 @@ for one auto-built factory, and edit timings at 200 nodes.
 
 ## Stage 3 Report
 
-_Pending._
+**Customize** lists the six sections: a tick shows or hides one, and a handle moves it by dragging or with the up and down arrows. Reset puts all back. The choice is kept with the other window settings on this device, never in a factory, file or link.
+
+**Raw inputs** (new, sums in `src/raw.js`). "As drawn" is every raw item the drawn machines take in. "Down to raw" also works everything still missing back with `solve()`, set up exactly as auto-build sets it up. What counts as raw depends on the planet: heavy oil is raw on Fulgora, where it is pumped, and not on Nauvis. An item that cannot be worked back is listed as itself with the reason, such as "Cannot be made on Nauvis", and the rest still is.
+
+**Machines and cost** is one list. Each machine opens to show what builds it, and "Modules and beacons" is one more row, so the opened rows add up to the total below. The total switches between parts and raw items. Raw amounts are worked out for one of each thing and multiplied, so rows and total cannot drift apart. Better quality needs parts of that quality, and a line says the extra tries are not counted.
+
+**Modules and beacons** (new) counts each kind by quality, rounded up per node, and says that shared beacons are counted once per machine.
+
+**Output and Inputs** have ticks for spare, used elsewhere, missing, from outside and mined. For Output they decide what "Net" means. Every section has Copy, and says in one line when it is empty.
+
+**One auto-built factory, in full:** 60 processing units a minute in the base game, with 15 beacons on one machine.
+
+| Section | Reads |
+|---|---|
+| Power | 60.6 MW average, 62.21 MW at full steam |
+| Output, net | 60 processing units |
+| Raw inputs a minute, both ways | 4,923.1 water, 2,923.1 crude oil, 2,400 copper ore, 1,446 iron ore, 120 coal |
+| Machines | 292: 133 mining drills, 103 electric furnaces, 39 assembling machines 3, 8 chemical plants, 5 pumpjacks, 3 refineries, 1 offshore pump |
+| Modules and beacons | 30 speed modules, 15 beacons |
+| Cost in parts, largest | 1,330 iron plates, 1,290 steel, 1,060 stone bricks, 965 red and 944 green circuits |
+
+**Tests** (`tests/raw.test.js`, 301 checks): 13 auto-built factories on Nauvis and Vulcanus need the same raw items as the planner, both drawn in full and with only their last machine left. 1,878 opened rows add up to their totals, in parts and in raw items. An assembling machine 1 worked by hand is 22 iron ore and 4.5 copper ore.
+
+**200 nodes, one keystroke in a limit:**
+
+| | Sidebar closed | As drawn, parts | Down to raw, raw items |
+|---|---|---|---|
+| 289 links, two kinds of machine row | 28.0 ms | 32.7 ms | 32.9 ms |
+| No links, 200 mixed recipes with everything missing | 21.2 ms | 46.4 ms | 44.6 ms |
+
+Working back starts 0.35 s after the last keystroke, only for what is showing, and the answer was there after 0.4 s. It never blocked the page for 50 ms.
+
+**Verify:** `npm test` passes, 26 runs in 17.3 s. `npm run build` passes at 336.20 kB of JS. No console errors.
+
+**Note on `stage2v4`:** it also holds `UPDATELOGV9.md`, its ledger row and one line of `UPDATELOGV5.md`. They were written to the folder while Stage 2 was being built and were picked up by `git add -A`, unchanged. They are not part of this log's work.
 
 ---
 
