@@ -2,7 +2,7 @@
 import { D, app, building, change, doc, itemName, level, seal, setApp } from './store.js';
 import { COLOURS, NAME, deep } from './doc.js';
 import { carried, isSplitter, recipe } from './flow.js';
-import { addBend, countIn, cutOff, dropBend, duplicate, enter, feed, groupPicked, limitText, nameOf, nodeBox, pathOf, picked, picturedBend, picturedLink, remove, resetPath, results, roundAll, seen, setLimit, setPlanet, setSection, setStyle, splitHere, stageBox, ungroupPicked } from './canvas.js';
+import { addBend, bring, countIn, farEnds, flying, follow, cutOff, dropBend, duplicate, enter, feed, groupPicked, limitText, nameOf, nodeBox, pathOf, picked, picturedBend, picturedLink, remove, resetPath, results, roundAll, seen, setLimit, setPlanet, setSection, setStyle, splitHere, stageBox, ungroupPicked } from './canvas.js';
 import { $, field, fmt, h, number, parseLimit, per, power, rate, select } from './format.js';
 import { icon } from './icons.js';
 import { boxOf, picked as chosenBuilding } from './buildview.js';
@@ -30,7 +30,7 @@ function one(n) {
   shown.push(h('p', { class: R.problem ? 'warn' : 'why' }, held));
   if (M) shown.push(...effect(n, R), R.machines > 0 && row('To build', fmt(Math.ceil(R.machines - 1e-6)))); shown.push(row('Crafts', rate(R.crafts) + per()));
   if (R.kw) shown.push(row('Power in all', power(R.kw))); if (R.beacons.n) shown.push(row('of which beacons', `${fmt(R.beacons.n)}, ${power(R.beacons.kw)}`)); if (R.fuelMW) shown.push(row('Burns in all', power(R.fuelMW * 1000)));
-  const red = R.ins.filter(p => p.missing > 0); return [...shown, ...items('Uses ' + per(), R.ins.map(p => [p.item, p.rate, p.missing > 0 && 'no link'])), ...red.map(p => h('div', { class: 'acts' }, button('Auto-build ' + itemName(p.item).toLowerCase(), () => feed({ id: n.id, side: 'in', key: p.item, item: p.item })))), ...items('Makes ' + per(), R.outs.map(p => [p.item, p.rate, p.spare > 0 && rate(p.spare) + ' spare'])),
+  const red = R.ins.filter(p => p.missing > 0); return [...shown, ...items('Uses ' + per(), R.ins.map(p => [p.item, p.rate, p.missing > 0 && 'no link'])), ...red.map(p => h('div', { class: 'acts' }, button('Auto-build ' + itemName(p.item).toLowerCase(), () => feed({ id: n.id, side: 'in', key: p.item, item: p.item })), flying(p.item) && h('button', { type: 'button', 'aria-label': `Bring ${itemName(p.item).toLowerCase()} from another planet`, 'aria-haspopup': 'menu', onclick: e => bring({ id: n.id, side: 'in', key: p.item, item: p.item }, e.currentTarget) }, 'Bring it from…'))), ...items('Makes ' + per(), R.outs.map(p => [p.item, p.rate, p.spare > 0 && rate(p.spare) + ' spare'])),
     h('h3', {}, 'Limit'), field('Count', select('Count', n.aim || '', [['', M ? 'Machines' : 'Crafts ' + per()], ...R.outs.map(p => [p.item, itemName(p.item) + ' ' + per()])], v => countIn(new Set([n.id]), v))), field('At most', limit(n)),
     ...(M ? [h('label', { class: 'tick' }, h('input', { type: 'checkbox', 'aria-label': 'Round up', ...(n.up ? { checked: true } : {}), ...(R.machines > 0 || n.up ? {} : { disabled: true }), onchange: e => roundAll(e.target.checked, new Set([n.id])) }), 'Round up to whole machines')] : []), actions()];
 }
@@ -59,8 +59,8 @@ function splitter(n) {
     ...items('Passes ' + per(), R.outs.map(p => [p.item, p.rate, p.spare > 0 && rate(p.spare) + ' spare'])), actions()];
 }
 function link(l) {
-  const fluid = D().items[l.item] && D().items[l.item].f, name = id => id ? nameOf(id) : 'Outside this outpost', bends = pathOf(l.key);
-  return [h('h2', {}, itemName(l.item)), row('Rate', h('b', {}, rate(l.rate) + per())), cutOff(l) && h('p', { class: 'warn' }, whyGrounded(D(), l.item)), l.first && row('Priority', 'First'), row('From', name(l.from)), row('To', name(l.to)), ...(fluid ? [] : D().belts.map(([n, s]) => row(n, fmt(l.rate / s)))), h('h3', {}, 'Path'), field('Style', select('Link style', l.style, [['', 'As in Settings'], ...STYLES], setStyle)), h('p', { class: 'why' }, `${bends ? `${bends} waypoint${bends > 1 ? 's' : ''}. Drag a label to move it.` : 'Drag the label to bend this link.'} Double-click the line to add a waypoint there.`),
+  const fluid = D().items[l.item] && D().items[l.item].f, far = farEnds(l), name = id => id ? nameOf(id) : l.dock ? far[0].name : 'Outside this outpost', bends = pathOf(l.key);
+  return [h('h2', {}, itemName(l.item)), row('Rate', h('b', {}, rate(l.rate) + per())), cutOff(l) && h('p', { class: 'warn' }, whyGrounded(D(), l.item)), l.first && row('Priority', 'First'), row('From', name(l.from)), row('To', name(l.to)), far.length > 0 && h('div', { class: 'acts' }, far.map(e => button('Go to ' + e.name, () => follow(e.ids)))), ...(fluid ? [] : D().belts.map(([n, s]) => row(n, fmt(l.rate / s)))), h('h3', {}, 'Path'), field('Style', select('Link style', l.style, [['', 'As in Settings'], ...STYLES], setStyle)), h('p', { class: 'why' }, `${bends ? `${bends} waypoint${bends > 1 ? 's' : ''}. Drag a label to move it.` : 'Drag the label to bend this link.'} Double-click the line to add a waypoint there.`),
     h('div', { class: 'acts' }, button('Add waypoint', () => addBend()), bends > 0 && button('Reset path', resetPath)), picturedBend !== null && h('div', { class: 'acts' }, button('Remove this waypoint', () => dropBend())),
     l.from && l.to && h('div', { class: 'acts' }, button('Insert a splitter', () => splitHere())), h('div', { class: 'acts' }, button('Delete link', () => remove(true)))];
 }

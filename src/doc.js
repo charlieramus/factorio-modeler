@@ -99,22 +99,27 @@ export function ungroup(d, id) {
 }
 
 /* What one level of the factory looks like: a wire for each visible connection, and for each outpost whatever crosses its edge.
-   Inputs nothing supplies and output nobody takes cross it too, because they have to come from or go somewhere else. */
+   Inputs nothing supplies and output nobody takes cross it too, because they have to come from or go somewhere else.
+   docks is the spaceport of this level: a row for each item and each other place whose links leave this planet from here, or arrive. A wire to a row has it as `dock`. */
 export function survey(d, R, at) {
+  const where = places(d), here = where(at), docks = { in: new Map(), out: new Map() };
   const home = new Map(things(d).map(v => [v.id, v.in])), split = new Map(d.nodes.filter(isSplitter).map(n => [n.id, n]));
   const rep = id => { for (let p; (p = home.get(id)) !== at; id = p) if (!p) return null; return id; };
   const boxes = new Map(d.outposts.filter(g => g.in === at).map(g => [g.id, { ins: new Map(), outs: new Map(), kw: 0, fuelMW: 0, nodes: 0, unsized: 0 }])), wires = new Map();
   const port = (box, side, item) => { const m = box[side]; if (!m.has(item)) m.set(item, { item, rate: 0, amount: 0, linked: false, open: [], via: [] }); return m.get(item); };
   for (const l of d.links) { const a = rep(l.from), b = rep(l.to), rate = R.links.get(l.id) || 0; if ((!a && !b) || (a === b && boxes.has(a))) continue;
-    const end = (seen, id, s) => !seen ? '' : seen === id && split.has(id) ? String(s) : l.item, fromKey = end(a, l.from, l.fromSlot), toKey = end(b, l.to, l.toSlot), key = `${a || ''}/${fromKey}>${b || ''}/${toKey}:${l.item}`;
-    let w = wires.get(key); if (!w) wires.set(key, w = { key, from: a, to: b, item: l.item, fromKey, toKey, ids: [], rate: 0, first: false, bends: [], style: '' }); w.ids.push(l.id); w.rate += rate; if (!w.bends.length && l.bends && l.bends[at]) w.bends = l.bends[at]; w.style ||= l.style || '';
+    const outside = a ? b ? null : l.to : l.from, far = outside && where(home.get(outside)), side = a ? 'out' : 'in'; let dock = null;
+    if (far && far.site !== here.site) { const k = `${far.id}/${l.item}`, m = docks[side]; if (!m.has(k)) m.set(k, { key: k, side, item: l.item, place: far.id, planet: far.planet, rate: 0, ids: [], far: [] }); dock = m.get(k); dock.rate += rate; dock.ids.push(l.id); if (!dock.far.includes(outside)) dock.far.push(outside); }
+    const end = (seen, id, s) => !seen ? '' : seen === id && split.has(id) ? String(s) : l.item, fromKey = end(a, l.from, l.fromSlot), toKey = end(b, l.to, l.toSlot), key = `${a || ''}/${fromKey}>${b || ''}/${toKey}:${l.item}${dock ? '@' + dock.place : ''}`;
+    let w = wires.get(key); if (!w) wires.set(key, w = { key, from: a, to: b, item: l.item, fromKey, toKey, dock, ids: [], rate: 0, first: false, bends: [], style: '' }); w.ids.push(l.id); w.rate += rate; if (!w.bends.length && l.bends && l.bends[at]) w.bends = l.bends[at]; w.style ||= l.style || '';
     const s = a === l.from && split.get(a), t = b === l.to && split.get(b); if ((s && !s.filter && s.outFirst === l.fromSlot) || (t && t.inFirst === l.toSlot)) w.first = true;
     for (const [seen, side, id] of [[a, 'outs', l.from], [b, 'ins', l.to]]) if (boxes.has(seen)) { const p = port(boxes.get(seen), side, l.item); p.rate += rate; p.linked = true; if (!p.via.includes(id)) p.via.push(id); } }
   for (const n of d.nodes) { const box = boxes.get(rep(n.id)), v = box && R.nodes.get(n.id); if (!v) continue; box.kw += v.kw; box.fuelMW += v.fuelMW; box.nodes++; if (v.problem) box.unsized++;
     for (const p of v.ins) if (!p.linked) { const q = port(box, 'ins', p.item); q.open.push(n.id); q.amount += p.missing; }
     for (const p of v.outs) if (!p.linked || p.spare > 0) { const q = port(box, 'outs', p.item); q.open.push(n.id); q.amount += p.spare; } }
   for (const b of boxes.values()) for (const side of ['ins', 'outs']) b[side] = [...b[side].values()].sort((p, q) => p.item < q.item ? -1 : 1);
-  return { boxes, wires, rep };
+  const rank = new Map(d.outposts.map((g, k) => [g.id, k])); for (const side of ['in', 'out']) docks[side] = [...docks[side].values()].sort((p, q) => (rank.get(p.place) ?? -1) - (rank.get(q.place) ?? -1) || (p.item < q.item ? -1 : 1));
+  return { boxes, wires, rep, docks };
 }
 /* The two slots on each side of a splitter: what each one carries, or would carry if linked. */
 export function slots(n, links, R) {

@@ -63,6 +63,9 @@ function settle(D, W, { item, rate, home, given }, set, plans, asked, maker, now
   return { item, rate, home, at: maker[item], sends, brought, parts: order.map(planet => ({ planet, plan: plans[planet], wants: asked[planet], out: sends.filter(v => v.from === planet), into: sends.filter(v => v.to === planet) })) };
 }
 
+/* The planets to bring an item from: those that make it from their own ground, or when there are none, those that can with parts flown in. */
+export function makers(D, s, item, given = [], last = {}) { const W = survey(D, s, item, given, last), own = W.all.filter(p => W.own[p].has(item)); if (own.length) return own; const most = together(D, W, W.all); return W.all.filter(p => most[p].has(item)); }
+
 /* ask: { item, rate per second, home: planet, given: item ids supplied from elsewhere, at: { item: planet } for what the user moved, last: remembered machines }.
    Returns { item, rate, home, at, parts: [{ planet, plan, wants, out, into }], sends: [{ item, from, to, rate }], brought: { item: { planet: rate } }, could: { item: planets } }, or { error, item }. */
 export function spread(D, s, { item, rate, home = s.planet, given = [], at = {}, last = {} }) {

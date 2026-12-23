@@ -93,7 +93,33 @@ science at 60 a minute, follow a spaceport link both ways, and undo it. Report s
 
 ## Stage 2 Report
 
-_Pending._
+**Done.** `npm test` (40 runs) and `npm run build` pass. The browser steps ran on the real page in headless Chromium, with no console errors. As in V11 its tool cannot drag, so clicks and drags were events sent to what lay under the pointer.
+
+**What there is now**
+- **The spaceport.** A section shows what arrives at its left edge and what leaves at its right: item, rate and the other planet, with wires to the machines. It is only a view of the links that cross planets (`docks` from `survey()` in `src/doc.js`), so nothing is saved and `src/flow.js` does not know of it. It is in the PNG too.
+- **On the main factory's own canvas there is none**, because there the sections themselves stand where the goods come from. Their links say "Go to Aquilo" in the panel.
+- **Following goods.** A click on an entry opens the other planet at the machines that send or take it.
+- **Auto-build shows the split first:** a block for each planet with its machines, what it sends and where to. Each item has a list to make it on another planet or mark it as supplied.
+- **"Build it"** makes sections, machines and links in one undo step (`buildOver()` in `src/across.js`). Sections that exist are used. New ones stand among the machines in the order things flow.
+- **"Bring it from…"** on a red input, in the panel and in the menu on its icon, names the planets that make it from their own ground, builds it there and links it. It takes its size from what it feeds.
+
+**In a browser, from a fresh start**
+- Promethium science at 60 a minute: 6 planets named in the dialog, built in 150 ms, 6 joined tabs.
+- On the platform, "Quantum processor, from Aquilo, 6/min" opened Aquilo with the quantum processor selected. "To Space platform" there led back to the science pack.
+- One undo left the empty Factory 1. One redo brought all of it back.
+- An artillery turret on Nauvis: "Bring it from", Vulcanus, and 112.5 tungsten plates a minute arrive.
+- Dragging a machine that is wired to the spaceport, moving an item, marking one as supplied and taking that back all work.
+
+Screenshots of these were looked at in both themes and not kept in the repository, because they show the game's icons (see "Waiting on Charlie" in `NOW.md`).
+
+**Tests.** `tests/across.test.js` builds all 24 items that take several planets and runs them through the flow engine: every count matches the plan, what crosses is what was planned, nothing overlaps, nothing that was there moves. The rows of the spaceport are tested in `tests/sections.test.js`.
+
+**Different from before, on purpose**
+- An item made at home needs nothing new and builds as before. But when home would need parts flown in and one other planet needs none, an empty factory now goes to that planet and says why (speed module 3 to Vulcanus). Choosing the planet by hand stops that.
+- In a factory with machines, an item for another planet becomes a section there. Moving the whole factory is still offered where it was, as a second choice.
+- When a red input cannot be made here, the message offers "Bring it from" before switching the planet.
+
+**Known.** A section that is already there and gets more goods grows taller, and can reach over the one under it. The message then says to press T.
 
 ---
 
