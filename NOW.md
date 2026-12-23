@@ -1,18 +1,21 @@
 # NOW
 
-The canvas rebuild (V1, V2), V3 (rate targets, movable links, stats sidebar), V4 (machine options and a customizable sidebar) and V9 (first impressions) are **finished**. The app can be published once the points under "Waiting on Charlie" are settled.
+The canvas rebuild (V1, V2), V3 (rate targets, movable links, stats sidebar), V4 (machine options and a customizable sidebar), V9 (first impressions) and V10 (notes, planets, portfolio link) are **finished**. The app can be published once the points under "Waiting on Charlie" are settled.
+
+**Next are V11 and V12**, which let one factory use several planets. Freebuild carries on with V6 after them.
 
 **Freebuild is a quarter done.** V5 is finished: a blueprint can be opened, looked at and checked for placement mistakes. Nothing follows what belts and pipes carry yet (V6), a build cannot be changed (V7), and it is not compared with a plan (V8).
 
 ## Works
-- A first visit: dark theme, right-angle links, items per minute, stats open, and a start panel that says how to begin. The menu bar explains itself.
+- A first visit: dark theme, right-angle links, items per minute, stats open, and a start panel that says how to begin. charlieramus.com is the main link there and always at the end of the tab row. The menu bar explains itself.
 - Draw a factory by hand for either game: recipes, links, limits, splitters with priority and filters, and outposts inside outposts.
 - Auto-build a whole factory from an item and a rate, or only what a red input is missing.
+- Space Age finds the planet for you: a badge at the top right shows it and changes it, and Auto-build and the recipe picker switch an empty factory to a planet that works, or offer to. All 303 items with a recipe build somewhere.
 - Limits as machines or as a wanted rate, round up, belts per link, notes, coloured areas.
 - Links as right angles that go round machines, curves or straight lines, bent at waypoints. Double-click a link to add one.
 - Modules, beacons and quality for each machine, slot by slot, with copy, paste and apply to many.
 - A stats sidebar for everything, one outpost or the selection: power, output, inputs, raw inputs, machines and cost, modules and beacons. Sections can be hidden, reordered and copied as text.
-- Several named factories in tabs, saved in the browser. Share links, files and PNG pictures.
+- Several named factories in tabs, saved in the browser. With both games open, Space Age tabs say SA. Share links, files and PNG pictures.
 - Undo and redo, both themes, keyboard-only use, narrow windows, and the offline page opened as a file.
 - Icons once `tools/build_icons.py` has been run; text tiles until then.
 - A build that works from any folder, with or without the icons.
@@ -21,6 +24,8 @@ The canvas rebuild (V1, V2), V3 (rate targets, movable links, stats sidebar), V4
 - `npm test` runs everything side by side in 15 to 20 seconds.
 
 ## Known gaps
+- **Moving an area** leaves the machines in it where they are.
+- **Auto-build on Aquilo** brings in raw things such as ore and fish and works them up there, where a player would fly in finished parts. V12 is about this.
 - **Links with waypoints do not avoid machines**, only right-angle links without any. Many machines piled on top of each other make routing slow, about 350 ms for 400 links.
 - **About 1 in 1,500 random graphs is refused** as "does not settle". It shows an error, never wrong numbers. None of the 1,584 auto-built factories in the tests hit it.
 - **A loop across several machines can run itself down** when an unlimited user takes an equal share, as in the game. A splitter with input priority on the loop fixes it.
@@ -37,8 +42,10 @@ The canvas rebuild (V1, V2), V3 (rate targets, movable links, stats sidebar), V4
 2. A new field on a document must be added in three places: `clean()` in `src/doc.js`, and `pack()` and `unpack()` in `src/share.js`. The round-trip test fails if one is missed, but only if `make()` in `tests/share.test.js` sets the field.
 3. Old share links are out in the world once this is used. Never change what formats 1, 2 and 3 mean; add a format 4. A factory is written in the lowest format that can hold it.
 4. The first script in `index.html` checks the preferences version from `src/prefs.js`. Change both together.
-5. For V6: `src/trace.js` already follows belts lane by lane (V6 stage 1, items 1 to 5) but the app uses it only to pair undergrounds. Highlighting (item 6) can use `choose(v, all)` in `src/buildview.js`, which outlines several buildings. `see()` in `src/builddoc.js` gives a build's buildings, and `check()` in `src/check.js` its problems. A new rule needs a line in `RULES`, and a test both ways or `tests/check.test.js` fails.
-6. For V7: a build is kept exactly as it was pasted. Undo keeps up to 200 whole copies, so large builds will need something lighter once they can be changed.
+5. For V11: the badge is `src/badge.js`, the planet discs `src/planets.js`, their colours in `src/style.css`. `elsewhere()` in `src/autobuild.js` picks a planet, and `setPlanet()` in `src/canvas.js` changes it. `tests/planets.test.js` names the items that no planet makes.
+6. The canvas captures the pointer only once it moves. Capturing on press sends clicks and double-clicks to the canvas and not to what was clicked.
+7. For V6: `src/trace.js` already follows belts lane by lane (V6 stage 1, items 1 to 5) but the app uses it only to pair undergrounds. Highlighting (item 6) can use `choose(v, all)` in `src/buildview.js`, which outlines several buildings. `see()` in `src/builddoc.js` gives a build's buildings, and `check()` in `src/check.js` its problems. A new rule needs a line in `RULES`, and a test both ways or `tests/check.test.js` fails.
+8. For V7: a build is kept exactly as it was pasted. Undo keeps up to 200 whole copies, so large builds will need something lighter once they can be changed.
 
 ## Waiting on Charlie
 What publishing needs. Nothing is deployed, and the repository is private.

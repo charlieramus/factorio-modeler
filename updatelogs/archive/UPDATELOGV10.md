@@ -159,7 +159,25 @@ use and the offline page. Report before and after screenshots.
 
 ## Stage 3 Report
 
-_Pending._
+Charlie was shown both options for steps 1 to 4 side by side, with the wide window in the dark theme and a 390 px one, and picked A for all four. Option B is gone from the code.
+
+| Step | A, picked | B |
+|---|---|---|
+| 1. Main link | Solid button, "See more of my work at charlieramus.com" | Large blue link on two lines |
+| 2. Permanent place | Quiet link at the end of the tab row | Under the app name, hidden at phone width |
+| 3. Shortcuts | "Press ? or Shortcuts for every key" on the start panel | A row with N, B, F and ? |
+| 4. Space Age tabs | "SA" | "Space Age" |
+
+1. **Main link** (`about()` in `src/start.js`, wording in `src/words.js`): on the start panel and in the shortcut sheet, with GitHub as a plain link after it.
+2. **Permanent link:** it stays in view at 390 px with 8 tabs open. That showed tabs shrinking to one letter, so they now keep their width, the row scrolls, and the open tab is kept in view.
+3. **Shortcuts:** the menu bar button says "Shortcuts" in place of "?", and the start panel has a button for it too. The menu bar still fits on one line at 1280 px.
+4. **Tabs:** SA shows only while factories for both games are open, on Space Age plans and builds. Hovering says Space Age.
+5. **Screenshots:** before, after and both options are in `docs/screenshots/`, as `v10-*.png`. They show the game's icons, so they stay out of git.
+6. **`NOW.md`** is updated.
+
+**Checked in Chromium, no console errors:** the light theme, a 390 px window, keyboard only (Tab reaches Shortcuts, the site link, the badge and the start panel; Enter and ? open the sheet; the planet can be changed), and the offline page opened as a file, where Auto-build finds the planet too. `npm test`: all 34 runs pass. `npm run build` and `npm run offline` pass.
+
+Not filed as tasks: moving an area leaves its machines behind, and Auto-build on Aquilo brings in raw ore instead of finished parts. Both are under "Known gaps" in `NOW.md`.
 
 ---
 

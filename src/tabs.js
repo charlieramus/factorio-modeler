@@ -26,11 +26,12 @@ addEventListener('pointerdown', e => { if (!menu.hidden && !menu.contains(e.targ
 const row = $('#tabs'); let naming = null;
 function rename(t) { naming = t.id; showTabs(); const i = row.querySelector('input'); if (i) { i.focus(); i.select(); } }
 export function remove(t) { const back = deleteTab(t.id); say(`Deleted “${t.name}”.`, back && ['Undo', back]); }
-export function showTabs() {
+/* While factories for both games are open, the Space Age ones say so, because opening one switches the game. */
+export function showTabs() { const both = new Set(allTabs().map(t => t.mode)).size > 1;
   if (naming && row.contains(document.activeElement) && row.querySelector('input') === document.activeElement) return;
   const field = t => { const done = keep => { if (naming !== t.id) return; naming = null; const v = i.value; i.blur(); if (keep) renameTab(t.id, v); showTabs(); }, i = h('input', { type: 'text', value: t.name, maxlength: NAME, 'aria-label': 'Factory name', onblur: () => done(true), onkeydown: e => { e.stopPropagation(); if (e.key === 'Enter') done(true); else if (e.key === 'Escape') done(false); } }); return i; };
-  row.replaceChildren(...allTabs().map(t => { const on = t === current(); if (naming === t.id) return field(t); const b = h('button', { type: 'button', 'aria-current': on && 'page', class: 'tab', title: `${t.name} (${t.kind === 'build' ? 'build, ' : ''}${t.mode === 'sa' ? 'Space Age' : 'base game'})`, onclick: () => openTab(t.id), ondblclick: () => rename(t) }, t.kind === 'build' && h('i', { 'aria-label': 'Build: ' }, '▦'), t.name);
-    return on ? h('span', { class: 'on' }, b, h('button', { type: 'button', class: 'dots', 'aria-label': 'Factory menu', 'aria-haspopup': 'menu', onclick: e => openMenu(e.currentTarget, [['Rename', () => rename(t)], ['Duplicate', () => duplicateTab(t.id)], ['Delete', () => remove(t)]]) }, '⋯')) : b; }), h('button', { type: 'button', class: 'tab', title: 'New factory', 'aria-label': 'New factory', onclick: () => { newTab(); fit(); } }, '+'));
+  row.replaceChildren(...allTabs().map(t => { const on = t === current(); if (naming === t.id) return field(t); const b = h('button', { type: 'button', 'aria-current': on && 'page', class: 'tab', title: `${t.name} (${t.kind === 'build' ? 'build, ' : ''}${t.mode === 'sa' ? 'Space Age' : 'base game'})`, onclick: () => openTab(t.id), ondblclick: () => rename(t) }, t.kind === 'build' && h('i', { 'aria-label': 'Build: ' }, '▦'), t.name, both && t.mode === 'sa' && h('small', { title: 'Space Age' }, 'SA'));
+    return on ? h('span', { class: 'on' }, b, h('button', { type: 'button', class: 'dots', 'aria-label': 'Factory menu', 'aria-haspopup': 'menu', onclick: e => openMenu(e.currentTarget, [['Rename', () => rename(t)], ['Duplicate', () => duplicateTab(t.id)], ['Delete', () => remove(t)]]) }, '⋯')) : b; }), h('button', { type: 'button', class: 'tab', title: 'New factory', 'aria-label': 'New factory', onclick: () => { newTab(); fit(); } }, '+')); row.querySelector('.on')?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
 }
 
 /* ---- in and out ---- */
