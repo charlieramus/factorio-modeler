@@ -19,6 +19,11 @@ const link = (from, to, item) => ({ id: from + '>' + to + ':' + item, from, to, 
   near('B ingots to plates', l('smelt>plate:ingot'), 33.75); near('B ingots to rods', l('smelt>rod:ingot'), 26.25); near('B rods to screws', l('rod>screw:rod'), 11.25); near('B rods to frames', l('rod>frame:rod'), 15);
   near('B plate machines', u('plate'), 1.125); near('B rod machines', u('rod'), 1.75); near('B screw machines', u('screw'), 1.125); near('B reinforced machines', u('rip'), 0.75); near('B frame machines', u('frame'), 1.25); near('B spare frames', u('frame') * 2, 2.5); }
 
+/* The Modeler's own recycled plastic and rubber screenshot: each feeds the other half of what it makes. */
+{ const N = [['fuel', 16, [], [['fuel', 100]]], ['pl', null, [['rubber', 30], ['fuel', 30]], [['plastic', 60]]], ['ru', null, [['plastic', 30], ['fuel', 30]], [['rubber', 60]]], ['outP', null, [['plastic', 1]], []], ['outR', null, [['rubber', 1]], []]].map(([id, limit, ins, outs]) => ({ id, limit, ins, outs }));
+  const r = flow(N, [link('fuel', 'pl', 'fuel'), link('fuel', 'ru', 'fuel'), link('pl', 'ru', 'plastic'), link('ru', 'pl', 'rubber'), link('pl', 'outP', 'plastic'), link('ru', 'outR', 'rubber')]);
+  near('D recycled plastic machines', r.nodes.get('pl').units, 26.67, 5e-3); near('D recycled rubber machines', r.nodes.get('ru').units, 26.67, 5e-3); near('D plastic out', r.links.get('pl>outP:plastic'), 800); near('D plastic looped', r.links.get('pl>ru:plastic'), 800); }
+
 const S = { base: settings('base'), sa: settings('sa') };
 const node = (id, recipe, machine, limit = null, x = {}) => ({ id, recipe, machine, limit, ...x });
 const run = (mode, nodes, links, s = {}) => evaluate(DATA[mode], { nodes, links }, { ...S[mode], ...s });

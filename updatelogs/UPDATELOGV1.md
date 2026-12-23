@@ -152,7 +152,24 @@ Report console errors and screenshots in both themes.
 
 ## Stage 3 Report
 
-_Pending._
+The page is now one full-window canvas under a slim bar. Deleted `src/ui/controls.js`, `results.js`, `graph.js` and the old `src/state.js`. New files:
+
+- `src/store.js`: one document per game, undo and redo (200 steps), autosave to a new key `factorio-canvas`. Loaded data is checked field by field. The old `factorio-modeler` key is never touched.
+- `src/canvas.js`: drawing, pan, zoom, links, selection, clipboard. `src/picker.js`, `src/panel.js` (selection panel and Settings) and `src/example.js` do what they say.
+
+**Building.** Double-click for the picker. Drag an icon onto a matching icon, or anywhere on a node that has one, to link. Drop on empty space for only the recipes that fit. Clicking an icon does the same and places the new node beside it. With one node selected, typing a digit goes straight into its limit. Limits accept `1.5` and `1/2`, as the Modeler does.
+
+**Choices the log did not spell out**
+- Shift-drag draws the selection box, because plain drag pans.
+- The bar also has Add, Fit and Settings, so nothing needs a double-click.
+- Selecting several nodes shows their total power, machines to build, missing and spare. The panel moves to the left when it would cover its node.
+- A new node uses the machine last chosen for that kind of recipe.
+- Changing a machine drops links that no longer fit, such as coal into an electric furnace, in the same undo step.
+- There is no permanent footer, so Wube's notice is on the empty canvas and in Settings.
+
+**Verify.** `npm test` (8 of 8) and `npm run build` pass. `/browse` loaded the example with no console errors. It has no mouse-drag command, so the hand-built run used real mouse input in headless Chromium through gstack's bundled Playwright: green circuits from ore gave 2 circuit, 3 cable, 7.2 and 4.8 furnace, 9 and 6 drill machines, the same as `tests/flow.test.js`. Undo to empty took 9 steps; redo and reload both restored it exactly. A second run passed 29 checks on the remaining interactions. No console errors. Both themes were looked at.
+
+A fourth golden example was added to the tests from the Modeler's recycled plastic and rubber screenshot (26.67 machines each, 800 looped, 800 out). It passes.
 
 ---
 

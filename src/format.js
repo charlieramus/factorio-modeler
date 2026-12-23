@@ -1,7 +1,18 @@
-import { ui } from './state.js';
+import { app } from './store.js';
 
 export const $ = s => document.querySelector(s);
-export const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
-export const fmt = v => { const a = Math.abs(v); return a >= 1e4 ? Math.round(v).toLocaleString('en-US') : a >= 100 ? v.toFixed(0) : a >= 10 ? +v.toFixed(1) + '' : a >= 0.01 || !a ? +v.toFixed(2) + '' : v.toPrecision(2); };
-export const rate = v => fmt(v * ui.unit), power = k => k >= 1e6 ? fmt(k / 1e6) + ' GW' : k >= 1e3 ? fmt(k / 1e3) + ' MW' : fmt(k) + ' kW', up = v => Math.ceil(v - 1e-6);
-export const opt = (v, t, sel) => `<option value="${esc(v)}"${String(v) === String(sel) ? ' selected' : ''}>${esc(t)}</option>`;
+/* Build an element. Text is always set as text, never as HTML. */
+export function h(tag, props = {}, ...kids) {
+  const e = document.createElement(tag);
+  for (const k in props) { const v = props[k]; if (v === null || v === undefined || v === false) continue; if (k.startsWith('on')) e.addEventListener(k.slice(2), v); else if (k === 'class') e.className = v; else if (k === 'value') e.value = v; else e.setAttribute(k, v === true ? '' : v); }
+  e.append(...kids.flat().filter(k => k !== null && k !== undefined && k !== false)); return e;
+}
+export const fmt = v => { const a = Math.abs(v); return !a ? '0' : a < 0.01 ? String(+v.toPrecision(2)) : a >= 1e4 ? Math.round(v).toLocaleString('en-US') : (+v.toFixed(a >= 1e3 ? 1 : 2)).toLocaleString('en-US'); };
+export const rate = v => fmt(v * app.unit), per = () => app.unit === 60 ? '/min' : '/s';
+export const power = k => k >= 1e6 ? fmt(k / 1e6) + ' GW' : k >= 1e3 ? fmt(k / 1e3) + ' MW' : fmt(k) + ' kW';
+/* "2", "1.5", "1/2" or blank. Undefined means it cannot be read. */
+export function parseLimit(t) {
+  const s = t.trim().replace(',', '.'); if (!s) return null; const m = /^(\d*\.?\d+|\d+\.)(?:\s*\/\s*(\d*\.?\d+))?$/.exec(s); if (!m) return undefined;
+  const v = +m[1] / (m[2] === undefined ? 1 : +m[2]); return Number.isFinite(v) && v <= 1e9 ? v : undefined;
+}
+export const select = (label, value, options, onchange) => { const e = h('select', { 'aria-label': label, onchange: () => onchange(e.value) }, options.map(([v, t]) => h('option', { value: v }, t))); e.value = String(value); return e; };
