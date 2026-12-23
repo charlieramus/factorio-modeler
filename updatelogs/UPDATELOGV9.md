@@ -142,7 +142,36 @@ screenshots in both themes, wide and narrow.
 
 ## Stage 3 Report
 
-_Pending._
+Done. An empty factory shows how to begin and the note from Charlie, and the menu bar explains itself.
+
+- **All the wording is in `src/words.js`**: the note, both links, the Wube notice and every menu bar sentence.
+- **Start panel** (`src/start.js`): a rounded card with "Double-click to place a recipe", two buttons, "Name an item" and "Load an example", five steps, and the note below a line. Double-clicking around it or on it adds a recipe. It goes once something is placed and comes back on undo. In a short window it scrolls inside itself.
+- **One step corrected:** the second says how to switch, "or click the × there to set items per minute", because nothing on a machine says "switch". The others match the app.
+- **"?" sheet:** the shortcuts, then "About" with the note, both links and the Wube notice. Links open in a new tab. https://charlieramus.com answers; the GitHub link gives "not found" until the repository is public.
+- **Settings** starts with "Links and belts": link style ("Changes how links are drawn, never a number.") and belt tier ("Changes how many belts each link says it needs.").
+- **Menu bar** (`src/tips.js`): appears after 0.45 s, moves between buttons at once, closes on Escape, a click or leaving. The browser tooltips there are gone, and screen readers get the same sentence. Buttons that can do nothing can now be focused and hovered, so they can say why.
+
+Every sentence:
+
+- Base game: plan a factory without the Space Age expansion.
+- Space Age: plan a factory with the expansion’s planets, machines and quality.
+- Per minute: show every rate as items a minute.
+- Per second: show every rate as items a second.
+- Add: pick a recipe and place a machine for it. (N)
+- Splitter: share or combine links, or put one into the selected link. (S)
+- Auto-build: name an item and a rate, and get the whole factory. (B)
+- Note: write something on the canvas. (L)
+- Area: mark off a coloured part of the canvas, around the selection if there is one. (A)
+- Undo: take back the last change. (Ctrl+Z) / Nothing to undo yet.
+- Redo: bring back what you last undid. (Ctrl+Y) / Nothing to redo until you undo something.
+- Fit: show the whole factory on screen. (F) / Nothing to fit yet, so place a recipe first.
+- Tidy: line up the selection or everything, and clear the waypoints in between. (T) / Nothing to tidy yet, so place a recipe first.
+- File: share, save, open or clear a factory, or save a picture of it.
+- Settings: choose the belts, links, planet, quality and research. (Base game: choose the belts, links and research.)
+- Light: switch to the light theme. / Dark: switch to the dark theme.
+- Help: see every shortcut, and who made this. (?)
+
+Verify: `npm test`, `npm run build` and `npm run offline` pass. In the browser all 17 buttons were pointed at by script, wide and at 480 px: every sentence showed, stayed inside the window, never covered its button and matched the screen reader text. Real Tab presses reached the greyed-out Undo and showed why. Every button and link in the panel was opened or checked. No console errors. Screenshots: `docs/screenshots/v9-s3-*.png`.
 
 ---
 

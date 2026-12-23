@@ -9,20 +9,23 @@ import { showSide, sideOver, toggleSide } from './side.js';
 import { pickerOpen } from './picker.js';
 import { menuOpen, openFile, openMenu, readAddress, saveFile, savePicture, shareLink, showTabs } from './tabs.js';
 import { example } from './example.js';
-import { $, h } from './format.js';
+import { openHelp } from './start.js';
+import { explain } from './tips.js';
+import { $ } from './format.js';
 
 function bar() {
-  const bare = !things(doc()).length; document.documentElement.dataset.theme = app.theme; $('#undo').disabled = !canUndo(); $('#redo').disabled = !canRedo(); $('#fit').disabled = $('#tidy').disabled = bare; $('#theme').textContent = app.theme === 'dark' ? 'Light' : 'Dark'; document.title = current().name + ' · Factorio Modeler';
+  document.documentElement.dataset.theme = app.theme; $('#theme').textContent = app.theme === 'dark' ? 'Light' : 'Dark'; document.title = current().name + ' · Factorio Modeler';
   for (const [id, v] of [['mode', app.mode], ['unit', app.unit]]) for (const b of $('#' + id).children) b.setAttribute('aria-pressed', b.dataset.v === String(v));
+  explain({ undo: canUndo(), redo: canRedo(), any: things(doc()).length > 0, machines: doc().nodes.length > 0, dark: app.theme === 'dark', sa: app.mode === 'sa' });
 }
 const panes = () => { showSide(); showPanel(); }, all = () => { draw(); bar(); showTabs(); panes(); }; listen(all); onPick(panes); addEventListener('resize', showPanel); onTrouble(() => say('Your browser refused to save this, so it is lost when you close the page. Use File, then Save as a file.'));
 const middle = () => { const b = stageBox(); return [b.left + b.width / 2 - 150, b.top + b.height / 3]; };
 const clear = () => { pick([]); change(d => { d.nodes = []; d.links = []; d.outposts = []; d.notes = []; }); seal(); };
 const KEYS = [['N or double-click', 'Add a recipe'], ['B', 'Auto-build'], ['S', 'Splitter, or put one into the selected link'], ['0 to 9', 'Type a limit for the selected machine'], ['M', 'Count the limit in machines or items'], ['Enter', 'Edit the limit, open an outpost, write in a note'], ['R, Shift+R', 'Round up the selection or everything, or undo it'], ['G, Shift+G', 'Group into an outpost, ungroup'], ['Esc', 'Clear the selection, then leave the outpost'], ['L, A', 'Add a note, add an area around the selection'], ['T', 'Tidy the selection or everything'], ['I', 'Open or close the stats'], ['F, +, −', 'Fit, zoom in, zoom out'], ['Right-drag, Shift+drag', 'Draw a box to select. Shift with the right button adds'], ['Ctrl+A', 'Select all'], ['Arrows, Shift+arrows', 'Move the selection'], ['Ctrl+C, X, V, D', 'Copy, cut, paste, duplicate'], ['Shift+C, Shift+V', 'Copy a loadout, paste it onto the selection'], ['Drag a link’s label', 'Bend the link there'], ['Double-click a link', 'Add a waypoint there'], ['Delete', 'Delete the selection, link or waypoint'], ['Ctrl+Z, Ctrl+Y', 'Undo, redo'], ['?', 'This list']];
-const openKeys = () => { $('#keys').replaceChildren(h('form', { method: 'dialog' }, h('h2', {}, 'Shortcuts'), h('dl', {}, KEYS.map(([k, t]) => [h('dt', {}, k), h('dd', {}, t)])), h('button', { class: 'main' }, 'Done'))); $('#keys').showModal(); };
-const act = { undo, redo, tidy, fit: () => fit(), auto: openBuild, auto2: openBuild, options: openSettings, help: openKeys, add: () => addAt(...middle()), split: () => { const [x, y] = middle(); splitHere(x + 150, y); }, note: () => addNote(false, ...middle()), area: () => addNote(true, ...middle()), theme: () => setApp({ theme: app.theme === 'dark' ? 'light' : 'dark' }),
+const openKeys = () => openHelp(KEYS);
+const act = { undo, redo, tidy, fit: () => fit(), auto: openBuild, auto2: openBuild, options: openSettings, options2: openSettings, help: openKeys, add: () => addAt(...middle()), split: () => { const [x, y] = middle(); splitHere(x + 150, y); }, note: () => addNote(false, ...middle()), area: () => addNote(true, ...middle()), theme: () => setApp({ theme: app.theme === 'dark' ? 'light' : 'dark' }),
   file: () => openMenu($('#file'), [['Copy share link', shareLink], ['Save as a file', saveFile], ['Open a file', openFile], ['Save as a picture', savePicture], ['Clear this factory', clear]]), example: () => { change(d => { const e = clean(D(), app.mode, example); d.nodes = e.nodes; d.links = e.links; }); seal(); fit(); } };
-document.addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; if (b.parentElement.id === 'mode') setGame(b.dataset.v); else if (b.parentElement.id === 'unit') setApp({ unit: +b.dataset.v }); else if (act[b.id]) act[b.id](); });
+document.addEventListener('click', e => { const b = e.target.closest('button'); if (!b || b.getAttribute('aria-disabled')) return; if (b.parentElement.id === 'mode') setGame(b.dataset.v); else if (b.parentElement.id === 'unit') setApp({ unit: +b.dataset.v }); else if (act[b.id]) act[b.id](); });
 
 document.addEventListener('keydown', e => {
   if (busy() || pickerOpen() || menuOpen() || document.querySelector('dialog[open]')) return; const k = e.key.toLowerCase(), cmd = e.ctrlKey || e.metaKey, t = e.target, limit = t.classList.contains('limit'), text = t.tagName === 'TEXTAREA', typing = t.matches('input:not([type=checkbox]), select, textarea') && !limit;

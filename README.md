@@ -24,6 +24,7 @@ Draw a factory on a canvas and see how many machines each step needs, what flows
 - `src/prefs.js`: how the app looks to someone new, with no page code
 - `src/loadout.js`, `src/fitting.js`: the modules, beacons and quality on a machine, with no page code, and the part of the panel that sets them
 - `src/stats.js`, `src/raw.js`, `src/side.js`: the sums behind the stats sidebar and working back to raw items, with no page code, and the sidebar itself
+- `src/words.js`, `src/start.js`, `src/tips.js`: what the app says about itself, including the note from its maker, the start panel with the "?" sheet, and the menu bar's explanations
 - `src/icons.js`: item and machine icons, or text tiles without them
 - `tools/`: regenerates the recipe data and the icon sheet
 - `docs/DECISIONS.md`: the rules the canvas follows, with worked numbers
