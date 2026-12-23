@@ -192,7 +192,28 @@ screenshots, and the named list V2 inherits.
 
 ## Stage 4 Report
 
-_Pending._
+**Golden A's shape.** Iron plate into pipes, gears and sticks, with pipes and gears making offshore pumps, has the same shape as golden A. Two electric furnaces give 75 plates a minute, split 20.45 / 27.27 / 27.27 as the rule predicts. This is now in `tests/flow.test.js`. Side by side with the Modeler's own screenshot the anatomy, cell colours, curves and midpoint labels match. Differences left on purpose: nodes are the same size on screen but icons are a little larger, and the line does not show through the label. Fixed on the way: the limit strip was grey instead of white, and the panel cut off the number in "Assembling machine 2".
+
+**200 nodes, 238 links**, production build, headless Chromium at 1400 x 860, on a machine already busy with other work:
+
+| | median frame | 95th percentile | worst |
+|---|---|---|---|
+| pan | 16.7 ms | 16.8 ms | 16.8 ms |
+| drag one node | 16.7 ms | 16.7 ms | 33.3 ms |
+| drag all 200 | 16.7 ms | 16.7 ms | 33.4 ms |
+| zoom | 16.7 ms | 16.8 ms | 33.3 ms |
+
+One keystroke in a limit, to finished layout: median 27 ms, worst 48 ms.
+
+**Keyboard, narrow, offline.** A factory was built, linked, moved, deleted and undone by keyboard alone in a 390 x 780 window, with the bar and panel fitting. The offline page opened as a file loads the example, shows its icons, saves between visits and makes no network requests.
+
+**One engine rule changed.** Checking a claim for `NOW.md` showed that a limited kovarex machine with one unlimited user read zero: equal shares gave half its U-235 away. A node linked to itself now feeds itself first and shares only the net amount. The random-graph balance check then caught a mistake in my first version of that (a node feeding itself only partly was treated as supplied), which is fixed. `docs/DECISIONS.md` has the rule.
+
+**Before and after** are in `docs/screenshots/` (`before.png`, `after-light.png`, `after-dark.png`, `golden-a-shape.png`). Git ignores that folder because the pictures contain Wube's art.
+
+**What V2 inherits** is listed in `NOW.md`: a splitter node kind, priority in `share()` and `check()`, loops across several nodes that can run down, `clean()` for untrusted files, the old layout code for auto-build, and golden example C. The target planner has no screen until V2. `README.md` has new layout and usage sections.
+
+Verify: `npm test` (8 of 8 runs; 1,574 flow checks), `npm run build` and `npm run offline` pass. The browser runs from Stage 3 were repeated on the final build and pass, with no console errors.
 
 ---
 

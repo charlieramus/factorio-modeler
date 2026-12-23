@@ -38,6 +38,10 @@ near('circuits', r.nodes.get('ci').outs[0].spare, 3); near('cable machines', m('
 r = run('base', [node('ci', 'electronic-circuit', A2), node('ca', 'copper-cable', A2), node('fe', 'iron-plate', E, 4.8), node('cu', 'copper-plate', E, 100)], [link('ca', 'ci', 'copper-cable'), link('fe', 'ci', 'iron-plate'), link('cu', 'ca', 'copper-plate')]);
 near('pushed circuits', m('ci'), 2); near('limited node keeps running', m('cu'), 100); near('and shows spare', r.nodes.get('cu').outs[0].spare, 62.5 - 4.5);
 
+/* Golden A's shape with Factorio recipes: 75 plates a minute into pipes and gears for offshore pumps, and sticks. */
+r = run('base', [node('s', 'iron-plate', E, 2), node('p', 'pipe', A2), node('g', 'iron-gear-wheel', A2), node('t', 'iron-stick', A2), node('o', 'offshore-pump', A2)], [link('s', 'p', 'iron-plate'), link('s', 'g', 'iron-plate'), link('s', 't', 'iron-plate'), link('p', 'o', 'pipe'), link('g', 'o', 'iron-gear-wheel')]);
+near('plates to pipes', r.links.get('s>p:iron-plate') * 60, 75 * 3 / 11); near('plates to gears', r.links.get('s>g:iron-plate') * 60, 75 * 4 / 11); near('plates to sticks', r.links.get('s>t:iron-plate') * 60, 75 * 4 / 11);
+
 /* Advanced oil, everything cracked to petroleum: 5 refineries, 1.25 heavy and 4.25 light crackers, 97.5 per second. */
 const REF = 'oil-refinery', CHEM = 'chemical-plant';
 const oil = (lim, lim2) => [[node('ref', 'advanced-oil-processing', REF, lim), node('hc', 'heavy-oil-cracking', CHEM), node('lc', 'light-oil-cracking', CHEM), node('pl', 'plastic-bar', CHEM, lim2)],
@@ -50,6 +54,10 @@ const KOV = 'kovarex-enrichment-process', UP = 'uranium-processing', CEN = 'cent
 r = run('base', [node('k', KOV, CEN, 60)], [own]); near('kovarex limited', m('k'), 60); near('kovarex gains 1', r.nodes.get('k').outs.find(o => o.item === 'uranium-235').spare, 1);
 r = run('base', [node('u', UP, CEN, 10), node('k', KOV, CEN)], [...self, link('u', 'k', 'uranium-238')]); near('kovarex fed by ore', r.nodes.get('k').crafts, 10 / 12 * 0.993 / 3);
 r = run('base', [node('k', KOV, CEN), node('f', 'uranium-fuel-cell', A2, 1)], [own, link('k', 'f', 'uranium-235')]); near('kovarex sized by use', r.nodes.get('k').crafts, 0.75 / 10);
+r = run('base', [node('k', KOV, CEN, 60), node('f', 'uranium-fuel-cell', A2)], [own, link('k', 'f', 'uranium-235')]); near('kovarex feeds itself first', m('k'), 60); near('and shares only its gain', r.links.get('k>f:uranium-235'), 1);
+/* A loop that gives half its output away and has no way to be fed first does run down. */
+{ const k = (id, limit) => ({ id, limit, ins: [['u', 40]], outs: [['u', 41]] }), c = limit => ({ id: 'c', limit, ins: [['u', 1]], outs: [] }), L = [link('a', 'b', 'u'), link('b', 'a', 'u'), link('b', 'c', 'u')];
+  near('two-machine loop sized by its user', flow([k('a', null), k('b', null), c(1)], L).nodes.get('b').units, 41 / 81); near('two-machine loop drained by an open user', flow([k('a', 3), k('b', null), c(null)], L).nodes.get('a').units, 0); }
 /* Coal liquefaction feeds 25 of its 90 heavy oil back to itself. */
 r = run('base', [node('c', 'coal-liquefaction', REF, 1), node('hc', 'heavy-oil-cracking', CHEM)], [link('c', 'c', 'heavy-oil'), link('c', 'hc', 'heavy-oil')]); near('liquefaction runs', m('c'), 1); near('liquefaction heavy to cracking', r.links.get('c>hc:heavy-oil'), 13);
 /* A loop that loses material and has no other supply must stop, not coast. */

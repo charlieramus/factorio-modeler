@@ -35,7 +35,7 @@ Chosen while building `src/flow.js`; golden examples A and B hold with them.
 
 - **A limit is a cap that pushes.** A limited node runs at its limit unless a linked input falls short, and anything its links cannot use is spare. Its links do not slow it down.
 - **An unlimited node never has spare on a linked output.** It makes no more than *every* linked output can use, as in the game, where one full output stops the machine. Following the busiest output instead gave 9.75 refineries where 5 balance exactly.
-- **An output linked only to its own node** (kovarex, coal liquefaction) does not hold that node back.
+- **A node linked to itself** (kovarex, coal liquefaction) feeds itself first; only the net amount is shared. With plain equal shares, one unlimited user would take half the U-235 and stop the loop.
 - **Several links into one input** are each asked for an equal share, mirroring the output rule.
 - **A branch no limit reaches** is parked at zero and flagged "needs a limit"; the rest of the group is still sized.
 - **A link from a node that cannot run here** counts as no link, so the input shows as missing.

@@ -3,7 +3,8 @@
    The rules (docs/DECISIONS.md):
    - A limit is the most a node may run. A limited node runs at its limit unless a linked input falls short; output nobody takes is spare.
    - A node without a limit runs as fast as its linked inputs allow, but makes no more than every one of its linked outputs can use,
-     as in the game, where one full output stops the machine. An output linked only to its own node does not hold it back.
+     as in the game, where one full output stops the machine. 
+   - A node linked to itself (kovarex, coal liquefaction) feeds itself first. Only what is left over, or still needed, is shared.
    - Inputs with no link are treated as supplied. Several links into one input add together, each asked for an equal share.
    - An output offers each link an equal share. What a link cannot use is shared among the others.
 
@@ -51,7 +52,7 @@ function solveSparse(rows, n) {
 function settle(N, L) {
   const offer = new Float64Array(L.length).fill(BIG), ask = new Float64Array(L.length).fill(BIG);
   const sum = (a, ls) => { let s = 0; for (const l of ls) s += a[l]; return s; };
-  const supply = p => sum(offer, p.links) / p.per;
+  const supply = p => p.per ? sum(offer, p.links) / p.per : BIG;   // per is 0 when the node feeds itself all it needs
   /* What the linked outputs call for. */
   const demand = (n, skip) => { let d = BIG; if (!n.limited) for (const p of n.pulls) if (p !== skip) d = Math.min(d, sum(ask, p.links) / p.per); return d; };
   /* Only nodes with a changed neighbour are worked out again. */
@@ -103,7 +104,7 @@ function settle(N, L) {
     const fromSource = l => full.has(L[l].out) && atTop(l, L[l].out);
     /* Trace each node's rate back to a limit somewhere. `sure` holds the nodes where that works. */
     const sure = new Set(); N.forEach((n, i) => { n.why = same(x[i], n.cap) ? 'limit' : null; n.short = null; if (n.why) sure.add(n); });
-    const starvedAt = p => p.links.every(fromSource), heldAt = p => p.links.every(l => L[l].b === L[l].a || atTop(l, L[l].in));
+    const starvedAt = p => p.per > 0 && p.links.every(fromSource), heldAt = p => p.links.every(l => atTop(l, L[l].in));
     for (let ch = true; ch;) { ch = false; for (const n of N) { if (sure.has(n)) continue;
       const p = n.fed.find(q => starvedAt(q) && q.links.some(l => sure.has(L[l].a))), h = !p && !n.limited && n.pulls.find(q => heldAt(q) && q.links.some(l => sure.has(L[l].b)));
       if (p || h) { n.why = p ? 'input' : 'demand'; n.short = p || null; sure.add(n); ch = true; } } }
@@ -147,27 +148,28 @@ function groups(N, L) {
 /* The core. nodes: { id, limit (or null), ins: [[item, amount per unit]], outs: [[item, amount per unit]] }, where a unit is
    whatever the limit counts. links: { id, from, to, item }. Returns Maps: nodes id -> { units, why, short, problem }, links id -> rate. */
 export function flow(nodes, links) {
-  const outN = new Map(), outL = new Map(), errors = [], byId = new Map(), L = [];
+  const outN = new Map(), outL = new Map(), errors = [], byId = new Map(), L = [], own = [];
   const merge = list => { const m = new Map(); for (const [i, a] of list) if (a > 0) m.set(i, (m.get(i) || 0) + a); return m; };
   for (const n of nodes) { const limited = n.limit !== null && n.limit !== undefined && Number.isFinite(+n.limit);
     const ports = list => new Map([...merge(list)].map(([item, per]) => [item, { item, per, links: [] }]));
     byId.set(n.id, { id: n.id, limited, cap: limited ? Math.max(0, +n.limit) : BIG, ins: ports(n.ins), outs: ports(n.outs) }); }
   for (const l of links) { const a = byId.get(l.from), b = byId.get(l.to), o = a && a.outs.get(l.item), i = b && b.ins.get(l.item);
-    if (o && i) L.push({ id: l.id, a, b, out: o, in: i }); else outL.set(l.id, 0); }
+    if (o && i && a === b) { const loop = Math.min(o.per, i.per); o.per -= loop; i.per -= loop; i.looped = true; own.push([l.id, a.id, loop]); outL.set(l.id, 0); }
+    else if (o && i) L.push({ id: l.id, a, b, out: o, in: i }); else outL.set(l.id, 0); }
   for (const g of groups([...byId.values()], L)) {
     const stop = (ns, problem) => ns.forEach(n => outN.set(n.id, { units: 0, why: null, short: null, problem }));
     const zero = () => g.L.forEach(e => outL.set(e.id, 0));
     if (!g.N.some(n => n.limited)) { stop(g.N, 'needs-limit'); zero(); continue; }
     const N = order(g.N, g.L), parked = new Set(); let r;
     g.L.forEach((e, k) => { e.out.links.push(k); e.in.links.push(k); });
-    N.forEach(n => { n.fed = [...n.ins.values()].filter(p => p.links.length); n.sent = [...n.outs.values()].filter(p => p.links.length); n.pulls = n.sent.filter(p => p.links.some(k => g.L[k].b !== n)); });
+    N.forEach(n => { n.fed = [...n.ins.values()].filter(p => p.links.length || (p.looped && p.per > 0)); // fed only by itself, and not enough, still counts as fed
+      n.sent = [...n.outs.values()].filter(p => p.links.length); n.pulls = n.sent.filter(p => p.per > 0); });
     /* A branch that nothing limits has no size. Park it at zero, say so, and size the rest without it. */
     const park = free => { const useful = new Set(N.filter(n => !free.has(n) && !parked.has(n)));
       for (let ch = true; ch;) { ch = false; for (const e of g.L) if (useful.has(e.b) && !useful.has(e.a) && !parked.has(e.a)) { useful.add(e.a); ch = true; } }
       const drop = [...free].filter(n => !useful.has(n)); drop.forEach(n => { n.cap = 0; n.limited = true; parked.add(n); }); return drop.length; };
     /* Most of these show in the shape of the graph: neither everything feeding a node nor everything it feeds has a size. */
-    const fedBySized = (n, p, sized) => { const others = p.links.filter(k => g.L[k].a !== n), back = others.length < p.links.length ? n.outs.get(p.item).per : 0; return others.length > 0 && back < p.per && others.every(k => sized.has(g.L[k].a)); };
-    const open = () => { const sized = new Set(N.filter(n => n.limited)); for (let ch = true; ch;) { ch = false; for (const n of N) if (!sized.has(n) && (n.fed.some(p => fedBySized(n, p, sized)) || n.pulls.some(p => p.links.every(k => g.L[k].b === n || sized.has(g.L[k].b))))) { sized.add(n); ch = true; } } return new Set(N.filter(n => !sized.has(n))); };
+    const open = () => { const sized = new Set(N.filter(n => n.limited)); for (let ch = true; ch;) { ch = false; for (const n of N) if (!sized.has(n) && (n.fed.some(p => p.per > 0 && p.links.every(k => sized.has(g.L[k].a))) || n.pulls.some(p => p.links.every(k => sized.has(g.L[k].b))))) { sized.add(n); ch = true; } } return new Set(N.filter(n => !sized.has(n))); };
     while (park(open()));
     for (;;) {
       r = settle(N, g.L); if (!r) break;
@@ -178,6 +180,7 @@ export function flow(nodes, links) {
     N.forEach((n, i) => { const units = r.x[i] < 1e-9 ? 0 : r.x[i]; outN.set(n.id, parked.has(n) ? { units: 0, why: null, short: null, problem: 'needs-limit' } : { units, why: n.why, short: n.short && n.short.item, problem: null }); });
     g.L.forEach((e, k) => outL.set(e.id, r.f[k] < 1e-9 ? 0 : r.f[k]));
   }
+  for (const [id, n, loop] of own) outL.set(id, outN.get(n).units * loop);
   return { nodes: outN, links: outL, errors };
 }
 
@@ -186,11 +189,16 @@ export const settings = mode => { const { planet, moduleQ, machineQ, beaconQ, be
 const recipes = new WeakMap();
 export function recipe(D, id) { if (!recipes.has(D)) recipes.set(D, new Map(D.recipes.map(r => [r.id, r]))); return recipes.get(D).get(id); }
 
-/* One node's machine and rates per craft, from the planner's own rules. Null when nothing can run it here. */
+/* One node's machine and rates per craft, from the planner's own rules. Null when nothing can run it here.
+   Remembered per choice of settings, because every edit asks again for every node. Treat the result as read-only. */
+const known = new Map(), named = new WeakMap();
 export function nodeConfig(D, n, s) {
   const r = recipe(D, n.recipe); if (!r) return null;
-  return configure(D, { ...defaults(s.mode), ...s, off: {}, targets: [], fuel: n.fuel || 'coal', machine: n.machine ? { [r.id]: n.machine } : {},
+  if (!named.has(s)) named.set(s, JSON.stringify(s)); if (!known.has(D)) known.set(D, new Map());
+  const seen = known.get(D), key = [n.recipe, n.machine, n.module, n.beacon, n.beaconN, n.fuel, named.get(s)].join('|'); if (seen.has(key)) return seen.get(key);
+  const c = configure(D, { ...defaults(s.mode), ...s, off: {}, targets: [], fuel: n.fuel || 'coal', machine: n.machine ? { [r.id]: n.machine } : {},
     module: '', fallback: '', rowModule: { [r.id]: n.module || '' }, beacon: n.beacon || '', beaconN: n.beaconN || 0 }, r);
+  if (seen.size > 5000) seen.clear(); seen.set(key, c); return c;
 }
 
 /* graph: { nodes: [{ id, recipe, machine, module, beacon, beaconN, fuel, limit }], links: [{ id, from, to, item }] }.
