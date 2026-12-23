@@ -14,7 +14,7 @@ import { closePicker, openPicker, pickerOpen } from './picker.js';
 const SVG = 'http://www.w3.org/2000/svg', SPLITTER = Symbol('splitter'), AUTO = Symbol('auto-build');
 const stage = $('#stage'), world = $('#world'), lines = $('#lines'), draft = $('#draft'), band = $('#band');
 const views = new Map(), wires = new Map();
-export const picked = new Set(); export let picturedLink = null, picturedBend = null, results = null, seen = { boxes: new Map(), wires: new Map() };
+export const picked = new Set(), lit = new Set(); export let picturedLink = null, picturedBend = null, results = null, seen = { boxes: new Map(), wires: new Map() };
 const hears = []; export const onPick = f => hears.push(f); const told = () => hears.forEach(f => f());
 
 /* ---- shape ---- */
@@ -25,10 +25,10 @@ const portAt = (v, side, key) => { const l = side === 'in' ? v.p.ins : v.p.outs,
 const showView = () => { const v = seeView(); world.style.transform = `translate(${v.x}px,${v.y}px) scale(${v.k})`; stage.style.setProperty('--k', v.k); stage.style.backgroundPosition = `${v.x}px ${v.y}px`; };
 const moveView = o => { Object.assign(seeView(), o); showView(); saveSoon(); };
 const toWorld = (cx, cy) => { const v = seeView(), b = stage.getBoundingClientRect(); return [(cx - b.left - v.x) / v.k, (cy - b.top - v.y) / v.k]; };
-export function zoom(by, cx = stage.clientWidth / 2, cy = stage.clientHeight / 2 + stage.getBoundingClientRect().top) { const v = seeView(), b = stage.getBoundingClientRect(), k = Math.min(2.5, Math.max(0.1, v.k * by)), px = cx - b.left, py = cy - b.top; moveView({ k, x: px - (px - v.x) * k / v.k, y: py - (py - v.y) * k / v.k }); }
+export function zoom(by, cx = stage.getBoundingClientRect().left + stage.clientWidth / 2, cy = stage.getBoundingClientRect().top + stage.clientHeight / 2) { const v = seeView(), b = stage.getBoundingClientRect(), k = Math.min(2.5, Math.max(0.1, v.k * by)), px = cx - b.left, py = cy - b.top; moveView({ k, x: px - (px - v.x) * k / v.k, y: py - (py - v.y) * k / v.k }); }
 export function fit(ids) {
   const vs = [...views].filter(([id]) => !ids || ids.includes(id)).map(v => v[1]); if (!vs.length) return moveView({ x: 0, y: 0, k: 1 }); let a = 1 / 0, b = 1 / 0, c = -1 / 0, d = -1 / 0; for (const v of vs) { a = Math.min(a, v.x); b = Math.min(b, v.y); c = Math.max(c, v.x + v.s.w); d = Math.max(d, v.y + v.s.h); } if (!ids) for (const w of wires.values()) for (const [x, y] of w.bends) { a = Math.min(a, x); b = Math.min(b, y); c = Math.max(c, x); d = Math.max(d, y); }
-  const W = stage.clientWidth, H = stage.clientHeight, m = Math.min(70, W * 0.1), k = Math.min(1.25, Math.max(0.1, Math.min((W - 2 * m) / (c - a), (H - 2 * m) / (d - b)))); moveView({ k, x: (W - (a + c) * k) / 2, y: (H - (b + d) * k) / 2 });
+  const W = stage.clientWidth - (picked.size && stage.clientWidth > 700 ? 316 : 0), H = stage.clientHeight, m = Math.min(70, W * 0.1), k = Math.min(1.25, Math.max(0.1, Math.min((W - 2 * m) / (c - a), (H - 2 * m) / (d - b)))); moveView({ k, x: (W - (a + c) * k) / 2, y: (H - (b + d) * k) / 2 });
 }
 function reveal(id) { const v = views.get(id), s = seeView(); if (!v) return; const l = v.x * s.k + s.x, t = v.y * s.k + s.y, r = l + v.s.w * s.k, b = t + v.s.h * s.k; const dx = l < 20 ? 20 - l : r > stage.clientWidth - 20 ? stage.clientWidth - 20 - r : 0, dy = t < 20 ? 20 - t : b > stage.clientHeight - 20 ? stage.clientHeight - 20 - b : 0; if (dx || dy) moveView({ x: s.x + dx, y: s.y + dy }); }
 
@@ -128,7 +128,7 @@ let solved = null, solvedFor = null, shownTab = null, said = '', offer = null;
 export const say = (t, act = null) => { said = t; offer = act; $('#msg').replaceChildren(t || (results && results.errors[0]) || '', ...(act ? [h('button', { type: 'button', onclick: () => { say(''); act[1](); } }, act[0])] : [])); $('#msg').classList.toggle('bad', !t); };
 function crumbs(d, at) { const go = (id, name, here) => h('button', { type: 'button', 'aria-current': here && 'page', onclick: () => enter(id) }, name), path = trail(d, at); $('#crumbs').hidden = !path.length; $('#crumbs').replaceChildren(...(path.length ? [go('', 'Factory'), ...path.flatMap(g => [h('i', {}, '›'), go(g.id, g.name, g.id === at)])] : [])); }
 export function draw() {
-  const d = doc(), at = level(), moved = shownTab !== current(); if (solvedFor !== d) { solved = evaluate(D(), d, d.settings); solvedFor = d; if (!moved) { said = ''; offer = null; } } results = solved; if (moved) { shownTab = current(); picked.clear(); picturedLink = null; } seen = survey(d, results, at);
+  const d = doc(), at = level(), moved = shownTab !== current(); if (solvedFor !== d) { solved = evaluate(D(), d, d.settings); solvedFor = d; if (!moved) { said = ''; offer = null; } } results = solved; if (moved) { shownTab = current(); picked.clear(); lit.clear(); picturedLink = null; } seen = survey(d, results, at);
   const here = things(d).filter(v => v.in === at), live = new Set(here.map(n => n.id)); crumbs(d, at);
   for (const [id, v] of views) if (!live.has(id)) { v.el.remove(); views.delete(id); } for (const id of picked) if (!live.has(id)) picked.delete(id);
   for (const n of here) {
@@ -148,8 +148,8 @@ export function draw() {
     w.w = l; w.bends = l.bends; labels(w); w.g.classList.toggle('first', l.first); w.g.classList.toggle('stub', !l.from || !l.to); route(w); }
   $('#empty').hidden = here.length > 0 || !!at; say(said, offer); showPicked(); showView();
 }
-function showPicked() { for (const [id, v] of views) { const on = picked.has(id); v.el.classList.toggle('on', on); const t = on && picked.size === 1 ? 0 : -1; if (v.input) v.input.tabIndex = v.how.tabIndex = t; for (const k in v.tags) v.tags[k][0].tabIndex = t; } for (const [id, w] of wires) { w.g.classList.toggle('on', id === picturedLink); w.tags.forEach((t, k) => { t.el.classList.toggle('on', id === picturedLink); t.el.classList.toggle('held', id === picturedLink && k === picturedBend); }); } }
-export function pick(ids, link = null, bend = null) { picked.clear(); ids.forEach(i => picked.add(i)); picturedLink = link; picturedBend = bend; showPicked(); told(); }
+function showPicked() { for (const [id, v] of views) { const on = picked.has(id); v.el.classList.toggle('on', on); v.el.classList.toggle('lit', lit.has(id)); const t = on && picked.size === 1 ? 0 : -1; if (v.input) v.input.tabIndex = v.how.tabIndex = t; for (const k in v.tags) v.tags[k][0].tabIndex = t; } for (const [id, w] of wires) { w.g.classList.toggle('on', id === picturedLink); w.tags.forEach((t, k) => { t.el.classList.toggle('on', id === picturedLink); t.el.classList.toggle('held', id === picturedLink && k === picturedBend); }); } }
+export function pick(ids, link = null, bend = null) { picked.clear(); ids.forEach(i => picked.add(i)); picturedLink = link; picturedBend = bend; lit.clear(); showPicked(); told(); }
 export const focusNode = id => { const v = views.get(id); if (v) v.el.focus({ preventScroll: true }); };
 export const typeLimit = first => { const v = views.get([...picked][0]); if (!v || !v.input) return; v.input.focus({ preventScroll: true }); v.input.value = first; v.input.dispatchEvent(new Event('input')); };
 
@@ -244,16 +244,16 @@ export function nudge(dx, dy) {
 
 /* Round up some machines, or put them back. With nothing given: the selection, or everything. */
 export function roundAll(on = true, ids = picked.size ? deep(doc(), picked) : new Set(doc().nodes.map(n => n.id))) { const R = results; change(d => roundUp(d, R, ids, on)); seal(); }
-/* Point out some nodes: select them, or the outposts they are in, and bring them into view. */
-export function pointOut(ids) {
-  const here = [...new Set(ids.map(seen.rep).filter(Boolean))]; if (!here.length) return say('Those are outside this outpost.'); pick(here); const b = stage.getBoundingClientRect();
+/* Point out some nodes, or the outposts they are in, until the next click on the canvas. The selection stays, because the sidebar may be counting it. */
+export function light(ids) {
+  const here = [...new Set(ids.map(seen.rep).filter(Boolean))]; lit.clear(); here.forEach(i => lit.add(i)); showPicked(); told(); if (!ids.length) return; if (!here.length) return say('Those are outside this outpost.'); const b = stage.getBoundingClientRect();
   if (here.some(i => { const r = views.get(i).el.getBoundingClientRect(); return r.right < b.left || r.left > b.right || r.bottom < b.top || r.top > b.bottom; })) fit();
 }
 
 /* ---- pointer ---- */
 let act = null; export const busy = () => !!act;
 /* Window rectangle of a node, so the panel can keep out of its way. */
-export const nodeBox = id => views.has(id) ? views.get(id).el.getBoundingClientRect() : null;
+export const stageBox = () => stage.getBoundingClientRect(), nodeBox = id => views.has(id) ? views.get(id).el.getBoundingClientRect() : null;
 const portOf = t => { const b = t.closest && t.closest('.port'); if (!b) return null; const id = b.closest('.node').dataset.id, side = b.dataset.side, key = b.dataset.key; return { id, side, key, item: views.get(id).p[side + 's'].find(c => c.key === key).item }; };
 /* The cell of a node that would take a link from `from`: the same item, or a free slot of a splitter. */
 const takes = (v, id, from) => { const side = from.side === 'out' ? 'in' : 'out', c = v.p[side + 's'].filter(q => v.kind === 'splitter' ? !q.linked && (from.item || q.item) : q.item === from.item); return id === from.id && v.kind === 'splitter' ? [] : c; };

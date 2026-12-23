@@ -12,3 +12,7 @@ Statuses: `planned` · `in progress` · `done` · `abandoned`
 | V2 | Canvas Rebuild 2/2: splitters, outposts, auto-build, sharing | done | 2026-12-22 | Added splitters with priority and filters and nested outposts (`src/flow.js`, `src/doc.js`); auto-build from an item and a rate (`src/autobuild.js`, `src/build.js`), where all 1,584 factories tested over 7 planets match the planner; tabs with one storage key per factory, share links, files and PNGs (`src/tabs.js`, `src/share.js`, `src/picture.js`), 100 nodes making a 2,232 character link; and round-up, belts per link, totals and notes. 2 of 3,000 random graphs are still refused with an error; the shortcut sheet was broken in `stage3v2` and fixed in `stage4v2`; 200 nodes solve in 4 ms; nothing is deployed. |
 | V3 | Rate targets, movable links, stats sidebar | planned | 2026-12-22 | |
 | V4 | Machine options and a customizable sidebar | planned | 2026-12-22 | |
+| V5 | Freebuild 1/4: Read a blueprint, see it, find placement mistakes | planned | 2026-12-23 | |
+| V6 | Freebuild 2/4: Follow the belts and pipes | planned | 2026-12-23 | |
+| V7 | Freebuild 3/4: Build it yourself | planned | 2026-12-23 | |
+| V8 | Freebuild 4/4: Does the build make what the plan promised? | planned | 2026-12-23 | |

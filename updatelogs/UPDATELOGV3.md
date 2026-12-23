@@ -162,7 +162,31 @@ A's full sidebar, and a cost to build checked by hand.
 
 ## Stage 3 Report
 
-_Pending._
+**Built.** V2's totals panel is replaced by a sidebar docked at the left (`src/side.js`), with all the sums in `src/stats.js`, which has no page code. Open or close it with `I`, its × or the Stats button at the bottom left.
+
+- **Scope:** Everything, This outpost or Selection. Every section obeys it, and the selection panel now takes its numbers from the same function.
+- **Power:** Average and Full steam, in total and per machine type. Fuel is listed separately as "Burned as fuel, not electricity".
+- **Beacons** are counted now: 480 kW each, one sixth less per quality level (480, 400, 320, 240, 80 kW on the [wiki](https://wiki.factorio.com/Beacon)), always on. Each machine is counted with its own beacons, so shared ones are overcounted; the sidebar says so. A node's own power includes them too, so all places agree.
+- **Output:** All items (made and net side by side) or Net. **Inputs** are labelled "Nothing supplies this", "Linked from outside" or "Mined or pumped here". Mined items are listed there and not under All items.
+- **Machines** and **Cost to build** round up per node. Cost uses the recipe named after the machine, never recycling, one step deep, and includes modules, beacons and the modules in the beacons.
+- **Clicking a row** outlines its nodes in orange and leaves the selection alone, because the Selection scope may be counting it.
+- **Selection panel:** it is placed inside the canvas area, so it cannot reach the sidebar, and Fit leaves room for it. That also fixes the panel covering the last machine after an auto-build.
+- **800 px or narrower:** the sidebar starts closed, opens over the canvas, and closes with ×, Escape or a row click.
+
+**Golden example A, whole sidebar** (per minute, with Satisfactory's machines and building costs):
+
+| Section | Numbers |
+|---|---|
+| Power | 35.14 MW average, 43 MW full steam: constructors 14.29 / 20, assembler 12.86 / 15, smelters 8 / 8 |
+| All items, made / net | screws 85.71 / 0, ingots 60 / 0, rods 17.14 / 0, plates 14.29 / 14.29, rotors 3.43 / 3.43 |
+| Net | plates 14.29, rotors 3.43 |
+| Inputs | ore 60, nothing supplies it |
+| Machines | 5 constructors, 2 smelters, 1 assembler |
+| Cost to build | 50 cable, 18 reinforced plates, 16 wire, 10 rods, 4 rotors |
+
+**Cost checked by hand:** 1.5 assembling machines 3, each with 4 speed modules and 2 beacons of speed modules, is 2 machines, 16 modules in all and 4 beacons. That is 4 assembling machines 2, 8 speed modules (for the machines themselves), 160 green and 160 red circuits, 40 steel and 40 copper cable. The app gives the same.
+
+**Verify:** `npm test` passes, 24 runs in 19.1 s while a browser check ran beside it. In the new `tests/stats.test.js`, 15,710 item balances hold over 1,962 scopes of 400 random factories, 1,210 of them with links across the edge. Made + mined + brought in + missing = used + spare + sent out. `npm run build` passes, 313.00 kB of JS. With `/browse`: scopes, highlight, panel position, beacons, fuel, and a 480 px window; no console errors.
 
 ---
 

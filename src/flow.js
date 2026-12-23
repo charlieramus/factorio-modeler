@@ -240,6 +240,7 @@ export function capOf(n, c) {
   const l = limitFor(c, n.aim, n.rate); return l === null ? null : Math.min(1e9, n.up && c.mid ? Math.ceil(l - 1e-6) : l);
 }
 
+const NONE = { n: 0, kw: 0 };
 /* graph: { nodes: [{ id, recipe, machine, module, beacon, beaconN, fuel, limit, aim, rate }], links: [{ id, from, to, item }] },
    and splitters: { id, kind: 'splitter', inFirst, outFirst, filter } with fromSlot and toSlot on their links. Limits count machines, or crafts per second for recipes that need no machine. */
 export function evaluate(D, graph, s) {
@@ -253,16 +254,18 @@ export function evaluate(D, graph, s) {
   const taken = new Map(), given = new Map(), add = (m, k, v) => m.set(k, (m.get(k) || 0) + v), key = (n, i) => n + '\n' + i;
   for (const l of graph.links) { const v = F.links.get(l.id); if ((split.has(l.from) || cfgs.get(l.from)) && (split.has(l.to) || cfgs.get(l.to))) { add(taken, key(l.from, l.item), v); add(given, key(l.to, l.item), v); } }
   const total = { kw: 0, fuelMW: 0, machines: {}, missing: {}, spare: {} }, nodes = new Map(), bump = (o, k, v) => { if (v > 1e-9) o[k] = (o[k] || 0) + v; };
-  for (const [id, { items }] of split) { const v = { splitter: true, cfg: null, machines: 0, crafts: 0, kw: 0, fuelMW: 0, fuel: null, ins: [], outs: [], why: null, short: null, problem: null };
+  for (const [id, { items }] of split) { const v = { splitter: true, cfg: null, machines: 0, crafts: 0, kw: 0, beacons: NONE, fuelMW: 0, fuel: null, ins: [], outs: [], why: null, short: null, problem: null };
     for (const item of items) { const u = F.nodes.get(lane(id, item)), rate = u.units, k = key(id, item), sent = taken.has(k), left = rate - (taken.get(k) || 0); v.crafts += rate; v.problem ||= u.problem;
       v.ins.push({ item, rate, linked: given.has(k), missing: given.has(k) ? 0 : rate }); v.outs.push({ item, rate, linked: sent, spare: left > 1e-7 * Math.max(1e-3, rate) ? left : 0 }); }
     nodes.set(id, v); v.ins.forEach(p => bump(total.missing, p.item, p.missing)); v.outs.forEach(p => bump(total.spare, p.item, p.spare)); }
   for (const n of made) { const c = cfgs.get(n.id), u = F.nodes.get(n.id);
-    if (!c) { nodes.set(n.id, { cfg: null, machines: 0, crafts: 0, kw: 0, fuelMW: 0, fuel: null, ins: [], outs: [], why: null, short: null, problem: 'unavailable', cap: null }); continue; }
+    if (!c) { nodes.set(n.id, { cfg: null, machines: 0, crafts: 0, kw: 0, beacons: NONE, fuelMW: 0, fuel: null, ins: [], outs: [], why: null, short: null, problem: 'unavailable', cap: null }); continue; }
     const crafts = u.units * one(c), sum = list => { const m = new Map(); for (const [i, a] of list) add(m, i, a * crafts); return [...m]; }, left = v => v > 1e-7 * Math.max(1e-3, crafts) ? v : 0;
     const ins = sum(c.ins).map(([item, rate]) => { const linked = given.has(key(n.id, item)); return { item, rate, linked, missing: linked ? 0 : rate }; });
     const outs = sum(c.outs).map(([item, rate]) => ({ item, rate, linked: taken.has(key(n.id, item)), spare: left(rate - (taken.get(key(n.id, item)) || 0)) }));
-    const v = { cfg: c, machines: c.mid ? u.units : 0, crafts, kw: c.kw * (c.mid ? u.units : 0), fuelMW: c.fuelMW * (c.mid ? u.units : 0), fuel: c.fuel || null, ins, outs, why: u.why, short: u.short, problem: u.problem, cap: capOf(n, c) };
+    /* Beacons are always on, and every machine is counted with its own. */
+    const many = c.nbeacon ? Math.ceil(u.units - 1e-6) * c.nbeacon : 0, beacons = many ? { n: many, kw: many * c.beaconKw } : NONE;
+    const v = { cfg: c, machines: c.mid ? u.units : 0, crafts, kw: c.kw * (c.mid ? u.units : 0) + beacons.kw, beacons, fuelMW: c.fuelMW * (c.mid ? u.units : 0), fuel: c.fuel || null, ins, outs, why: u.why, short: u.short, problem: u.problem, cap: capOf(n, c) };
     nodes.set(n.id, v); total.kw += v.kw; total.fuelMW += v.fuelMW; if (c.mid) bump(total.machines, c.mid, v.machines);
     ins.forEach(p => bump(total.missing, p.item, p.missing)); outs.forEach(p => bump(total.spare, p.item, p.spare)); }
   return { nodes, links: F.links, total, errors: F.errors };
