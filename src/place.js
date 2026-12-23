@@ -30,6 +30,9 @@ export function ruledOut(D, r, planet) {
 /* The planets these nodes are on, or all of them when ids is null: [{ planet, s, ids }]. */
 export function shares(d, ids = null) { const here = places(d), out = new Map(); for (const n of d.nodes) { if (ids && !ids.has(n.id)) continue; const { planet, s } = here(n.in); if (!out.has(planet)) out.set(planet, { planet, s, ids: new Set() }); out.get(planet).ids.add(n.id); } return [...out.values()]; }
 
+/* The nodes on the same planet as this level: { several, ids }. several: whether the factory uses more than one. */
+export function onSite(d, at) { const here = places(d), { site } = here(at), all = new Set(['', ...d.outposts.filter(g => g.planet).map(g => g.id)].map(id => here(id).site)); return { several: all.size > 1, ids: new Set(d.nodes.filter(n => here(n.in).site === site).map(n => n.id)) }; }
+
 /* Fluids do not fly. The ids of links that would carry one from one site to another. They stay, and bring nothing. */
 export function grounded(D, d) {
   const cut = new Set(); if (!(d.outposts || []).some(g => g.planet)) return cut; const here = places(d), home = new Map(d.nodes.map(n => [n.id, here(n.in).site]));

@@ -9,8 +9,8 @@ import { boxOf, picked as chosenBuilding } from './buildview.js';
 import { about } from './buildside.js';
 import { effect, fitting } from './fitting.js';
 import { STYLES } from './paths.js';
-import { nameFor } from './side.js';
-import { stats } from './stats.js';
+import { called, nameFor } from './side.js';
+import { flown, stats } from './stats.js';
 import { WUBE } from './words.js';
 import { placeAt, ruledOut, whyGrounded } from './place.js';
 
@@ -43,10 +43,12 @@ const tally = ids => stats(D(), doc(), results, ids), some = (t, key) => t.items
 const powers = t => [t.kw > 0 && row('Power', power(t.kw)), t.mw > 0 && row('Burns', power(t.mw * 1000))], toBuild = t => t.build.length ? [h('h3', {}, 'To build'), h('ul', {}, [...t.build, ...t.fit].map(e => h('li', {}, icon(e.id, nameFor(e.id)), h('span', {}, nameFor(e.id, e.at)), h('b', {}, fmt(e.n)))))] : [];
 function many() { const t = tally(deep(doc(), picked)); return [h('h2', {}, picked.size + ' selected'), h('div', { class: 'acts' }, button('Group into an outpost', groupPicked)), ...fitting(doc().nodes.filter(n => deep(doc(), picked).has(n.id))), t.count > 0 && h('div', { class: 'acts' }, button('Round up', () => roundAll())), ...powers(t), ...toBuild(t), ...items('Missing ' + per(), some(t, 'missing')), ...items('Spare ' + per(), some(t, 'spare')), actions()]; }
 function outpost(g) {
-  const b = seen.boxes.get(g.id), t = tally(deep(doc(), [g.id])), cross = (l, word) => l.map(p => [p.item, p.rate + p.amount, p.amount > 0 && (p.rate > 0 ? rate(p.amount) + ' ' + word : p.linked ? word : 'no link')]);
+  const b = seen.boxes.get(g.id), own = deep(doc(), [g.id]), t = tally(own), { site } = placeAt(doc(), g.id), fly = flown(doc(), results, own);
+  /* What is linked to another planet says which one. */
+  const cross = (l, word, end, way) => l.map(p => { const far = fly.filter(e => e.id === p.item && e[end].site !== site).map(e => called(e[end])); return [p.item, p.rate + p.amount, [far.length > 0 && `${way} ${far.join(', ')}`, p.amount > 0 && (p.rate > 0 ? rate(p.amount) + ' ' + word : p.linked ? word : 'no link')].filter(Boolean).join(', ')]; });
   return [h('h2', {}, g.name), field('Name', h('input', { type: 'text', value: g.name, maxlength: NAME, 'aria-label': 'Outpost name', oninput: e => change(d => { d.outposts.find(x => x.id === g.id).name = e.target.value || 'Outpost'; }, 'name ' + g.id), onblur: () => seal() })),
     app.mode === 'sa' && field('Planet', select('Planet', g.planet || '', [['', `As outside, ${D().planets[placeAt(doc(), g.in).planet].n}`], ...Object.entries(D().planets).map(([id, p]) => [id, p.n])], v => setSection(g.id, v))),
-    h('div', { class: 'acts' }, button('Open', () => enter(g.id)), button('Ungroup', ungroupPicked)), b.unsized > 0 && h('p', { class: 'warn' }, `${b.unsized} inside ${b.unsized > 1 ? 'have' : 'has'} no size yet.`), ...powers(t), ...items('Takes in ' + per(), cross(b.ins, 'missing')), ...items('Sends out ' + per(), cross(b.outs, 'spare')), ...toBuild(t), actions()];
+    h('div', { class: 'acts' }, button('Open', () => enter(g.id)), button('Ungroup', ungroupPicked)), b.unsized > 0 && h('p', { class: 'warn' }, `${b.unsized} inside ${b.unsized > 1 ? 'have' : 'has'} no size yet.`), ...powers(t), ...items('Takes in ' + per(), cross(b.ins, 'missing', 'from', 'from')), ...items('Sends out ' + per(), cross(b.outs, 'spare', 'to', 'to')), ...toBuild(t), actions()];
 }
 function splitter(n) {
   const R = results.nodes.get(n.id), all = carried(n, doc().links), side = [['', 'None'], ['0', 'Top'], ['1', 'Bottom']], set = (k, f) => v => { change(d => f(d.nodes.find(x => x.id === n.id), v)); seal(); }, text = v => v === null ? '' : String(v), slot = v => v === '' ? null : +v;

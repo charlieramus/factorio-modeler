@@ -17,7 +17,8 @@ Last log of the Freebuild set. It works out what a build really makes and compar
 - **Machine speeds come from `configure()`** in `src/solver.js`, with modules and beacons as placed, so plans and builds agree.
 - **Belts are not links.** `src/flow.js` shares equally, but on a real belt the first machine takes first. Reuse its parts only where tests show the same answer.
 - **Inserter speeds are estimates** and are labelled so. Hand size bonus is a setting, as research is.
-- **A build may be linked to one plan or outpost in the same browser.** The link never changes either one.
+- **A build stands on one planet, a plan may use several** (V11, V12). So a build is linked to one planet of a plan, or to one outpost, in the same browser. With one planet that is the whole plan. The link never changes either one. `onSite()` in `src/place.js` gives the machines of one planet, `flown()` in `src/stats.js` what it sends and receives.
+- **A blueprint does not say its planet.** A linked build takes it from the plan. Otherwise the user can pick one, Nauvis at first.
 - Large feature: four stages.
 
 ---
@@ -31,7 +32,8 @@ Last log of the Freebuild set. It works out what a build really makes and compar
    splitters share as the game does, with priority and filters.
 3. Inserter speed comes from the layout data and hand size. Compare it with the wiki's
    tables for chest to chest and chest to belt, and note the difference.
-4. Entrances supply a full lane unless the user types a rate. Exits take everything.
+4. Entrances supply a full lane unless the user types a rate. Exits take everything. Goods
+   from another planet are entrances too, and goods for one are exits.
 5. Fluids are treated as unlimited within one network, unless the sources give a simple
    limit. State this in the app.
 6. Loops must finish. If an answer does not settle, say so and never show a wrong number.
@@ -74,19 +76,23 @@ _Pending._
 # Stage 3 — Plan beside build
 
 ```
-1. Link a build to a plan, or to one outpost in it. Deleting either one is safe.
-2. Compare them: machines needed and placed by recipe, planned and real rates, modules
+1. Link a build to a plan, to one planet of a plan that uses several, or to one outpost.
+   Deleting either one is safe.
+2. Compare them, counting only the plan's machines on that planet: needed and placed by recipe, planned and real rates, modules
    and beacons that differ. Say it plainly: "Your plan needs 8 assemblers, you placed 6."
 3. From the comparison, "Place" puts a missing machine in the brush with its recipe and
    modules already set.
 4. "Start a build from this" on a plan or outpost makes a linked empty build with its
-   to-place list open.
+   to-place list open. On a plan with several planets it is for the planet that is open,
+   and says so. What that planet receives and sends is listed beside it.
 5. "Make a plan from this" on a build does the reverse: matching machines become one node,
-   joined as the trace found. Name anything that could not be carried over.
+   joined as the trace found, on the build's planet. Name anything that could not be
+   carried over.
 6. Changing either one updates the comparison.
 
 Verify: npm test and npm run build pass. Test that a plan made from a build gives the
-same machine counts, and that a deleted partner breaks nothing. Report one plan built to
+same machine counts, that a deleted partner breaks nothing, and that builds for two
+planets of one plan are each compared only with their own. Report one plan built to
 completion from its to-place list.
 ```
 
@@ -106,7 +112,8 @@ _Pending._
 2. A first-time visitor should understand plans and builds without help. Fix names, empty
    tabs and the File menu until they do.
 3. Check that plan, build, comparison and sidebar never disagree on a number.
-4. Open plans, files and links made before V5. Nothing may change.
+4. Open plans, files and links made before V5, and one with several planets from V12.
+   Nothing may change.
 5. Check both themes, keyboard use, narrow windows, the offline page and the "?" sheet.
    Check the credits for borrowed code show in the app.
 6. Remove dead code and styles. Update NOW.md, README, its screenshots and

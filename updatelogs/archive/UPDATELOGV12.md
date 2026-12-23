@@ -110,7 +110,7 @@ science at 60 a minute, follow a spaceport link both ways, and undo it. Report s
 - An artillery turret on Nauvis: "Bring it from", Vulcanus, and 112.5 tungsten plates a minute arrive.
 - Dragging a machine that is wired to the spaceport, moving an item, marking one as supplied and taking that back all work.
 
-Screenshots of these were looked at in both themes and not kept in the repository, because they show the game's icons (see "Waiting on Charlie" in `NOW.md`).
+Screenshots in both themes are in `docs/screenshots/v12`, which stays out of git, because they show the game's icons (see "Waiting on Charlie" in `NOW.md`).
 
 **Tests.** `tests/across.test.js` builds all 24 items that take several planets and runs them through the flow engine: every count matches the plan, what crosses is what was planned, nothing overlaps, nothing that was there moves. The rows of the spaceport are tested in `tests/sections.test.js`.
 
@@ -141,7 +141,28 @@ factories. Report the walkthrough and what changed in V6 to V8.
 
 ## Stage 3 Report
 
-_Pending._
+**Done.** `npm test` (47 runs), `npm run build` and `npm run offline` pass. The browser steps ran on the real page in headless Chromium without console errors.
+
+**Totals**
+- The sidebar has a button with the name of the planet that is open, between "Everything" and "Selection". Inside an ordinary outpost, "This outpost" is there too.
+- A new section, **Between planets**, lists what one planet sends and receives, or for everything what flies from where to where. It shows only when a factory uses several planets.
+- The planets add up to everything. `tests/totals.test.js` splits 300 random factories over planets, some with two platforms or two sections on one planet, and compares power, machines, cost, every item and every raw item. In 210 of them goods fly. Shipped goods are in neither side of "Everything", and each planet's list matches its own totals.
+
+**Raw inputs** are worked back on the planet where each thing is made, and each row says which planet that is. For one planet, what is flown in is left out and counts where it is sent from. What nobody supplies is worked back here if it can be made here, otherwise on a planet that can: tungsten plate missing on Nauvis now gives tungsten ore on Vulcanus and not "cannot be made". "Machines and cost" in raw items does the same.
+
+**Two faults the new tests found, both older than this log.** Raw inputs "as drawn" left out crops from farms, so a Gleba factory showed no yumako, and left out what a mine digs up on a planet where the game has none. Both are fixed.
+
+**The walkthrough**, as someone who does not know the planets, by building promethium science and following it:
+- *Where am I?* The tab, the badge and the path above the canvas all name the planet. Clear.
+- *Where does this come from?* The spaceport and the dialog said so, but a section's own panel only listed "Takes in: carbon fiber". It now adds "from Gleba", and "to Space platform" for what it sends.
+- *What next?* Clicking a row for something on another planet only said it was "outside this outpost". It now offers "Go there". The start panel did not say that Auto-build can use several planets. It does now.
+- Moving through a spaceport left the side panel lying over the machine it had led to. Fixed.
+
+**V6 to V8.** V6 and V7 assume nothing about planets and are unchanged. V8 assumed one planet per plan. There a build is now linked to one planet of a plan, compared only with that planet's machines, "Start a build from this" is for the planet that is open, goods from other planets count as entrances and exits, and its last stage also opens a plan with several planets.
+
+**For Charlie.** Players to ask before publishing, also in `NOW.md`: one who has been to every planet, one who is on their second, and one who has only played the base game. No Space Age player has used it yet. Screenshots are in `docs/screenshots/v12`, outside git.
+
+`NOW.md`, `README.md` and `docs/DECISIONS.md` are updated. The slowest tests were split, so they run side by side.
 
 ---
 

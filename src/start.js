@@ -10,7 +10,7 @@ $('#tabs').after(h('span', { id: 'maker' }, link(site, site[0] + ' ↗')));
 const button = (id, t) => h('button', { type: 'button', id }, t);
 $('#empty').append(h('div', { class: 'start' }, h('h2', {}, 'Double-click to place a recipe'), h('p', { class: 'or' }, 'Or', button('auto2', 'Name an item'), button('example', 'Load an example')),
   h('ul', {}, h('li', {}, 'Drag an icon to another machine to link them, or to empty space to pick a recipe.'), h('li', {}, 'Type a number under a machine to set how many, or click the × there to set items per minute.'),
-    h('li', {}, h('b', { class: 'red' }, 'Red'), ' is missing, ', h('b', { class: 'green' }, 'green'), ' is spare.'), h('li', {}, 'Press ', h('kbd', {}, '?'), ' or ', button('help2', 'Shortcuts'), ' for every key.'), h('li', {}, 'Auto-build makes a whole factory from an item and a rate.'), h('li', {}, button('options2', 'Settings'), ' has more: belt tier, link style, and planet and quality in Space Age.')),
+    h('li', {}, h('b', { class: 'red' }, 'Red'), ' is missing, ', h('b', { class: 'green' }, 'green'), ' is spare.'), h('li', {}, 'Press ', h('kbd', {}, '?'), ' or ', button('help2', 'Shortcuts'), ' for every key.'), h('li', {}, 'Auto-build makes a whole factory from an item and a rate. In Space Age that can take several planets, and each gets a tab.'), h('li', {}, button('options2', 'Settings'), ' has more: belt tier, link style, and planet and quality in Space Age.')),
   h('div', { class: 'about' }, about(), h('p', { class: 'wube' }, WUBE))));
 
 /* keys: [[keys, what they do]] */

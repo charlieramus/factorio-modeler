@@ -7,6 +7,8 @@ import { grounded, places } from '../src/place.js';
 import { buildOver, seatOf } from '../src/across.js';
 import { autobuild } from '../src/autobuild.js';
 import { makers, spread } from '../src/spread.js';
+import { stats } from '../src/stats.js';
+import { perPlanet, workOut } from '../src/raw.js';
 const D = JSON.parse(readFileSync(new URL('../src/data/sa.json', import.meta.url), 'utf8')), fresh = (planet = 'nauvis') => { const d = blank(D, 'sa'); d.settings.planet = planet; return d; };
 let fail = 0, n = 0; const ok = (name, good, extra = '') => { n++; if (!good) { fail++; console.log('FAIL', name, extra); } }, near = (a, b, tol = 1e-5) => Math.abs(a - b) <= tol * Math.max(1e-6, Math.abs(a), Math.abs(b));
 const canon = v => JSON.stringify(v, (k, o) => o && typeof o === 'object' && !Array.isArray(o) ? Object.fromEntries(Object.entries(o).sort(([a], [b]) => a < b ? -1 : 1)) : o);
@@ -22,9 +24,13 @@ function check(name, S, doc, B, before = doc) {
   for (const lvl of new Set([...Object.values(B.seats), ''])) { const seen = survey(d, R, lvl), l = things(d).filter(v => v.in === lvl && v.id[0] !== 't').map(v => ({ id: v.id, x: v.x, y: v.y, ...(v.id[0] === 'g' ? size(seen.boxes.get(v.id), 'section') : { w: 140, h: 114 }) })); for (const a of l) for (const b of l) if (a.id < b.id && !(B.crowded && things(before).some(v => v.id === a.id) && things(before).some(v => v.id === b.id)) && a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h) ok(`${name}: ${a.id} and ${b.id} overlap in ${lvl || 'the main factory'}`, false); }
   return R;
 }
+/* The planner's own mines, planet by planet, against what the sidebar says the drawn factory needs. */
+const rawsOf = (S, doc, R, name) => { const all = perPlanet(D, doc, R); for (const p of S.parts) { const want = {}; for (const r of p.plan.rows) if (['mine', 'gather', 'farm'].includes(r.kind)) for (const [i, a] of r.outs) want[i] = (want[i] || 0) + a; const e = all.get(p.planet), got = Object.fromEntries(e.drawn.map(v => [v.id, v.rate])); ok(`${name}: raw items of ${p.planet}`, [...new Set([...Object.keys(want), ...Object.keys(got)])].every(i => near(want[i] || 0, got[i] || 0, 1e-4) || Math.abs((want[i] || 0) - (got[i] || 0)) < 1e-6), JSON.stringify([want, got])); ok(`${name}: nothing else on ${p.planet}`, Object.values(e.need).every(v => v < 1e-5), JSON.stringify(e.need)); } };
+/* An argument from 1 to 3 takes a third of the items, so that they can run side by side. The rest runs with the first. */
+const share = +process.argv[2] || 0, mine = k => !share || k % 3 === share - 1; let turn = 0;
 let slow = 0, many = 0; const run = (doc, ask, o = {}) => { const S = spread(D, { ...doc.settings, planet: ask.home || doc.settings.planet }, { rate: 1, ...ask }); if (S.error) return { S }; const t = performance.now(), B = buildOver(D, doc, S, o); slow = Math.max(slow, performance.now() - t); return { S, B }; };
 /* Every item that takes several planets, from an empty factory. */
-for (const item in D.items) { if (D.items[item].h || item === 'fluid-unknown') continue; const doc = fresh(), was = JSON.stringify(doc), S = spread(D, doc.settings, { item, rate: 1 }); if (S.error || S.parts.length < 2) continue; many++; const { B } = run(doc, { item }), R = check(item, S, doc, B); ok(item + ' comes out', near(R.total.spare[item] || 0, 1, 1e-4), R.total.spare[item]); ok(item + ' lacks nothing', !Object.keys(R.total.missing).length, JSON.stringify(R.total.missing)); ok('source untouched', JSON.stringify(doc) === was);
+for (const item in D.items) { if (D.items[item].h || item === 'fluid-unknown') continue; const doc = fresh(), was = JSON.stringify(doc), S = mine(turn++) ? spread(D, doc.settings, { item, rate: 1 }) : { error: 'not in this share' }; if (S.error || S.parts.length < 2) continue; many++; const { B } = run(doc, { item }), R = check(item, S, doc, B); ok(item + ' comes out', near(R.total.spare[item] || 0, 1, 1e-4), R.total.spare[item]); ok(item + ' lacks nothing', !Object.keys(R.total.missing).length, JSON.stringify(R.total.missing)); ok('source untouched', JSON.stringify(doc) === was); rawsOf(S, B.doc, R, item);
   ok(item + ': the main factory is not left empty', B.rows.some(v => v.n.in === '') && B.fresh.length === S.parts.length - 1); }
 
 /* Sections that are there are used, and what is in them stays. */
