@@ -4,6 +4,7 @@ import { GRID, clean, things } from './doc.js';
 import { addAt, addNote, busy, copy, draw, duplicate, enter, fit, flipCount, focusNode, groupPicked, leave, nudge, onPick, paste, pick, picked, picturedBend, picturedLink, remove, roundAll, say, splitHere, tidy, typeLimit, ungroupPicked, writeNote, zoom } from './canvas.js';
 import { openBuild } from './build.js';
 import { openSettings, showPanel } from './panel.js';
+import { copyLoad, pasteLoad } from './fitting.js';
 import { showSide, sideOver, toggleSide } from './side.js';
 import { pickerOpen } from './picker.js';
 import { menuOpen, openFile, openMenu, readAddress, saveFile, savePicture, shareLink, showTabs } from './tabs.js';
@@ -29,7 +30,7 @@ document.addEventListener('keydown', e => {
   if (typing || limit) return;
   const go = { arrowleft: [-1, 0], arrowright: [1, 0], arrowup: [0, -1], arrowdown: [0, 1] }[k];
   if (cmd && k === 'a') pick(things(doc()).filter(n => n.in === level()).map(n => n.id)); else if (cmd && k === 'c') { if (!picked.size || String(getSelection())) return; copy(); } else if (cmd && k === 'x') { copy(); if (picked.size) remove(); } else if (cmd && k === 'v') paste(); else if (cmd && k === 'd') duplicate();
-  else if (cmd || e.altKey) return; else if (k === 'delete' || k === 'backspace') { if (!picked.size && !picturedLink) return; remove(); } else if (k === 'i') toggleSide(); else if (k === 'escape') { if (sideOver()) toggleSide(false); else if (picked.size || picturedLink) pick([]); else leave(); } else if (k === 'g') e.shiftKey ? ungroupPicked() : groupPicked(); else if (k === 's') act.split(); else if (k === 'b') openBuild(); else if (k === 'r') roundAll(!e.shiftKey); else if (k === 'm') flipCount(); else if (k === 'l') act.note(); else if (k === 'a') act.area(); else if (k === '?') openKeys(); else if (k === 't') tidy(); else if (go && (picked.size || picturedBend !== null)) nudge(go[0] * GRID * (e.shiftKey ? 5 : 1), go[1] * GRID * (e.shiftKey ? 5 : 1));
+  else if (cmd || e.altKey) return; else if (k === 'delete' || k === 'backspace') { if (!picked.size && !picturedLink) return; remove(); } else if (k === 'i') toggleSide(); else if (k === 'escape') { if (sideOver()) toggleSide(false); else if (picked.size || picturedLink) pick([]); else leave(); } else if (k === 'g') e.shiftKey ? ungroupPicked() : groupPicked(); else if (k === 's') act.split(); else if (k === 'b') openBuild(); else if (k === 'r') roundAll(!e.shiftKey); else if (k === 'm') flipCount(); else if (k === 'c' && e.shiftKey) copyLoad(); else if (k === 'v' && e.shiftKey) pasteLoad(); else if (k === 'l') act.note(); else if (k === 'a') act.area(); else if (k === '?') openKeys(); else if (k === 't') tidy(); else if (go && (picked.size || picturedBend !== null)) nudge(go[0] * GRID * (e.shiftKey ? 5 : 1), go[1] * GRID * (e.shiftKey ? 5 : 1));
   else if (/^[0-9.]$/.test(k) && picked.size === 1) typeLimit(k); else if (k === 'enter' && t.classList.contains('node')) { if (t.dataset.id[0] === 'g') enter(t.dataset.id); else if (t.dataset.id[0] === 't') writeNote(t.dataset.id); else if (t.querySelector('.limit')) t.querySelector('.limit').focus(); else return; } else if (k === 'n' || k === '/') act.add(); else if (k === 'f') fit(); else if (k === '+' || k === '=') zoom(1.2); else if (k === '-') zoom(1 / 1.2); else return;
   e.preventDefault();
 });

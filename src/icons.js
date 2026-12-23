@@ -15,6 +15,10 @@ export function icon(id, name = id) {
   e.className = 'icon tile'; e.style.setProperty('--h', h); e.textContent = initials(name); return e;
 }
 
+/* A quality level as a small letter, or nothing for normal. */
+const GEMS = { 1: 'U', 2: 'R', 3: 'E', 4: 'E', 5: 'L' };
+export function gem(at) { if (!GEMS[at]) return null; const e = document.createElement('span'); e.className = 'gem q' + at; e.textContent = GEMS[at]; e.setAttribute('aria-hidden', 'true'); return e; }
+
 /* The same icon on a drawing canvas, for the picture. await sheetReady() first. */
 let art = null; export const sheetReady = async () => { if (ready && !art) { const i = new Image(); i.src = sheet; try { await i.decode(); art = i; } catch (e) {} } };
 export function paintIcon(c, id, name, x, y, size) {

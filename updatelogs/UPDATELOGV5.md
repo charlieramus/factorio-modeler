@@ -6,7 +6,7 @@ charlie
 ---
 
 ## Context
-**V4 must be finished and merged first.** Read `NOW.md`, then "Freebuild and FBE" in `docs/DECISIONS.md`. The app draws *plans*: machines and links with no positions on the ground. It knows recipes and speeds, but not how big a machine is or where an inserter reaches.
+**V4 and then V9 must be finished and merged first.** V9 runs before this log despite its number. Read `NOW.md`, then "Freebuild and FBE" in `docs/DECISIONS.md`. The app draws *plans*: machines and links with no positions on the ground. It knows recipes and speeds, but not how big a machine is or where an inserter reaches.
 
 **A Build = real buildings on the game's tile grid, in its own tab, as a blueprint holds them.**
 

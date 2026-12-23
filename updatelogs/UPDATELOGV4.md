@@ -103,7 +103,31 @@ and after, with screenshots in both themes.
 
 ## Stage 2 Report
 
-_Pending._
+**The panel now shows everything fitted to a machine** (new `src/fitting.js`, used by `src/panel.js`): one icon button per real slot, "Fill all", beacon groups with a count and their own modules, and in Space Age a quality for the machine, each module and each kind of beacon. Slots, module choices and beacons come from the game data, so an assembling machine 1 shows no module or beacon section. Delete empties a slot. Before this fix it deleted the machine.
+
+**The result sits next to "Nothing fitted"**, and a plain line says when the game's lowest speed, lowest power or most productivity is reached.
+
+**Checked with `/browse`,** all in assembling machine 3 unless said. Electronic circuit was given productivity 3, a rare speed 3, efficiency 3 and quality 2, with 5 beacons of speed modules and 3 epic beacons of speed and efficiency 2, in an uncommon machine:
+
+| | Nothing fitted | Fitted |
+|---|---|---|
+| Machines needed for the same rate | 16.15 | 4 |
+| Speed | ×1.25 | ×5.05 |
+| Productivity | 0% | +10% |
+| Power each | 387.5 kW | 1.84 MW, and 3.12 MW of beacons |
+| Circuits each, a minute | 150 | 666.22 |
+
+Then copied and pasted over a right-dragged selection of three: "Changed 2 machines, 1 without the parts that do not fit. 1 already had it." Copper cable went from 24.23 machines to 5.45, and iron plate, which has two slots, from 64.6 furnaces to 14.32. One undo put all of it back.
+
+**Right-drag** draws the box from anywhere: tested from on top of a furnace and from a limit box. Shift adds. Dragging one of the three then moved all three and the waypoint between them by the same 70, 50, and one undo put them back. Waypoints that will move along are outlined. The browser's menu stays away on the canvas and still opens on a limit box that is clicked and not dragged. These were simulated pointer events, not a hand on a mouse.
+
+**On the node:** module icons with counts, the number of beacons, and the machine's quality as a letter. Up to three kinds of module show, more become "+2", and the tooltip and screen reader text list everything. The saved picture draws the same.
+
+**Several selected** edit what they share, with "Mix" or "Mixed" where they differ. When their beacons differ they can only be removed together, or replaced by pasting.
+
+**Also:** Shift+C and Shift+V copy and paste a loadout. Slots, menus and quality work from the keyboard, focus stays on the button used, and at 420 px the panel is a sheet at the bottom with nothing running off the page. Screenshots in both themes are in `.gstack/v4/`, which git ignores because they show the icons.
+
+**Verify:** `npm test` passes, 25 runs in 16.3 s. `npm run build` passes at 327.25 kB of JS. No console errors.
 
 ---
 

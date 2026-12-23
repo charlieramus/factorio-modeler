@@ -11,20 +11,23 @@ export function store(n, load) {
   if (load.beacons.length === 1 && g.q === null && alike(g.mods) && g.mods[0].q === null) { n.beacon = g.mods[0].id; n.beaconN = g.n; } else if (g) n.beacons = load.beacons.map(b => ({ n: b.n, q: b.q, mods: b.mods.map(tidy) }));
   if (load.q !== null) n.quality = load.q; return n;
 }
-/* Fit a loadout to a machine and recipe it may not suit. Returns { load, dropped: [[module id or 'beacon', how many]] }.
+/* Fit a loadout to a machine and recipe it may not suit. Returns { load, dropped: [[module id or 'beacon', how many]], unfit }, where unfit means more was lost than spare copies.
    One module in every slot stays one module in every slot; anything else keeps its place, or moves to a free slot when its own is gone. */
 export function refit(D, M, r, load) {
-  const lost = new Map(), drop = (id, k = 1) => lost.set(id, (lost.get(id) || 0) + k), mods = Array(M.m).fill(null), fits = m => moduleFits(D, M, r, m.id);
-  if (alike(load.mods) && fits(load.mods[0])) { mods.fill(load.mods[0]); if (load.mods.length > M.m) drop(load.mods[0].id, load.mods.length - M.m); }
+  const lost = new Map(); let unfit = false; const drop = (id, k = 1) => { unfit = true; lost.set(id, (lost.get(id) || 0) + k); }, mods = Array(M.m).fill(null), fits = m => moduleFits(D, M, r, m.id);
+  if (alike(load.mods) && fits(load.mods[0])) { mods.fill(load.mods[0]); if (load.mods.length > M.m) { drop(load.mods[0].id, load.mods.length - M.m); unfit = false; } }
   else { const late = []; load.mods.forEach((m, k) => { if (!m) return; if (!fits(m)) drop(m.id); else if (k < M.m) mods[k] = m; else late.push(m); }); for (const m of late) { const k = mods.indexOf(null); if (k < 0) drop(m.id); else mods[k] = m; } }
-  const ok = takesBeacons(M, r); if (!ok) load.beacons.forEach(g => drop('beacon', g.n)); return { load: { q: load.q, mods, beacons: ok ? load.beacons : [] }, dropped: [...lost] };
+  const ok = takesBeacons(M, r); if (!ok) load.beacons.forEach(g => drop('beacon', g.n)); return { load: { q: load.q, mods, beacons: ok ? load.beacons : [] }, dropped: [...lost], unfit };
 }
-const machineOf = (D, n, s) => { const r = recipe(D, n.recipe), own = D.machines[n.machine], c = own && own.c.some(k => r.c.includes(k)) ? null : nodeConfig(D, n, s); return own && !c ? own : c && c.mid ? D.machines[c.mid] : null; };
+/* The machine a node really runs in here, which its loadout is edited for. */
+export const workedAs = (D, n, s) => { const c = nodeConfig(D, n, s); return c && c.mid ? D.machines[c.mid] : null; };
+/* The machine that was chosen, even when this planet rules it out, so that looking at another planet loses nothing. */
+const chosen = (D, n, s) => { const r = recipe(D, n.recipe), own = D.machines[n.machine], c = own && own.c.some(k => r.c.includes(k)) ? null : nodeConfig(D, n, s); return own && !c ? own : c && c.mid ? D.machines[c.mid] : null; };
 /* What a node carries now, or null when it has no machine. */
-export const loadOf = (D, n, s) => { const M = machineOf(D, n, s); return M && loadout(D, M, recipe(D, n.recipe), n); };
+export const loadOf = (D, n, s, M = workedAs(D, n, s)) => M && loadout(D, M, recipe(D, n.recipe), n);
 export const emptyLoad = { q: null, mods: [], beacons: [] };
 /* Give a node a loadout, leaving out what does not fit. Returns what was dropped, or null when it has no machine. */
-export function fit(D, n, s, load) { const M = machineOf(D, n, s); if (!M) return null; const f = refit(D, M, recipe(D, n.recipe), load); store(n, f.load); return f.dropped; }
+export function fit(D, n, s, load) { const M = workedAs(D, n, s); if (!M) return null; const f = refit(D, M, recipe(D, n.recipe), load); store(n, f.load); return f.dropped; }
 /* Change something else about a node, such as its machine or recipe, and keep what still fits. */
 export function keepLoad(D, n, s, edit) { const load = loadOf(D, n, s) || emptyLoad; edit(n); return fit(D, n, s, load) || []; }
 
@@ -34,5 +37,5 @@ export function readLoad(D, n, raw, s) {
   const r = recipe(D, n.recipe), known = id => Object.hasOwn(D.modules, id); if (Array.isArray(raw.mods)) { n.mods = raw.mods.slice(0, 20).map(v => slot(v, known)); n.module = ''; }
   if (Array.isArray(raw.beacons)) { let left = MOST_BEACONS; n.beacons = []; n.beacon = ''; n.beaconN = 0; for (const v of raw.beacons.slice(0, MOST_BEACONS)) { const many = v && Number.isFinite(v.n) ? Math.min(left, Math.max(0, Math.round(v.n))) : 0; if (!many) continue; left -= many; n.beacons.push({ n: many, q: level(v.q), mods: Array.from({ length: D.beacon.slots }, (_, k) => slot(list(v.mods)[k], id => beaconFits(D, id))) }); } }
   const q = level(raw.quality); if (q !== null) n.quality = q; if (!n.mods && !n.beacons && q === null) return n;   // the short form is stored as it is: configure() leaves out what does not fit
-  const load = loadOf(D, n, s); if (load) return store(n, load); if (n.mods && !n.mods.some(Boolean)) delete n.mods; if (n.beacons && !n.beacons.length) delete n.beacons; return n;
+  const load = loadOf(D, n, s, chosen(D, n, s)); if (load) return store(n, load); if (n.mods && !n.mods.some(Boolean)) delete n.mods; if (n.beacons && !n.beacons.length) delete n.beacons; return n;
 }

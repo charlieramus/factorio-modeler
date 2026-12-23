@@ -16,3 +16,4 @@ Statuses: `planned` · `in progress` · `done` · `abandoned`
 | V6 | Freebuild 2/4: Follow the belts and pipes | planned | 2026-12-23 | |
 | V7 | Freebuild 3/4: Build it yourself | planned | 2026-12-23 | |
 | V8 | Freebuild 4/4: Does the build make what the plan promised? | planned | 2026-12-23 | |
+| V9 | First impressions: a clear start, better defaults, a dev note (runs before V5) | planned | 2026-12-23 | |
