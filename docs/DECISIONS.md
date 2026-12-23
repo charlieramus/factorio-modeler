@@ -201,4 +201,12 @@ Source: the developer's release notes: [1.3.1 summary panel](https://store.steam
 - **We trace what can arrive.** A machine always counts as making its product, so one that lacks something does not make everything after it look wrong too.
 - **A belt that starts at open ground may bring anything**, on each lane where nothing is dropped before something is taken. A belt that starts right behind another, or in line with one up to three tiles back, brings nothing.
 - **What the user says comes in** is stored by spot, as x,y of the tile or building, for each lane. Null is not said, an empty list is nothing.
-- **Real blueprints to test with** are the public books of deniszholob and raynquist on GitHub. They have no licence that lets us copy them, so they stay out of the repository: give the folder to a test as an argument.
+- **Real blueprints to test with** are the public books of deniszholob and raynquist on GitHub. The first is GPL-3.0 and the second has no licence, so they stay out of the repository: give the folder to a test as an argument. The 2.x ones are the MIT-licensed test set of FactoryGameFan/factorio-blueprint-editor, which could be added with its notice.
+
+## 2026-12-23: Fluids
+
+- **Mirrored buildings** are flipped left to right before they are turned: `mirror` negates x. A developer describes it so on the [forum](https://forums.factorio.com/viewtopic.php?p=681024), and of 283 mirrored buildings in real 2.x blueprints none then joins two fluids. Without flipping, 26 networks do.
+- **Slots:** a recipe's fluids take a machine's slots in order. Some recipes name the slot (`fluidbox_index` in [the game's recipes](https://github.com/wube/factorio-data), 2.1.28): basic oil takes crude in the second and gives gas in the third, simple coal liquefaction gives heavy oil in the first.
+- **A fluid alone on its side can use any slot there.** Not written down that we found, but real plastic plants take gas on the first slot in 43 cases and on the second in 41. Two fluids over three slots use the outer ones, going by three cryogenic plants.
+- **A pump splits a network in two** and carries fluid one way. Valves too.
+- **A line of pipes comes from outside only at its end.** When the same line goes on after a gap of up to three tiles, the gap is a mistake.

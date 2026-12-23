@@ -128,7 +128,27 @@ accident. Report one real oil blueprint, checked by eye.
 
 ## Stage 3 Report
 
-_Pending._
+**`plumb()` in `src/trace.js`** joins every fluid slot into networks: pipes, undergrounds, tanks, pumps, valves, machines, boilers, engines, fusion. A pump or valve has a network on each side and passes fluid one way. `endsOf()` gives a building's ends on the ground, mirrored or not, and the Pipe connections layer now shows mirrored buildings too.
+
+**Which slot:** a recipe's fluids take the slots in order, except where the game's recipes name one. My first version also gave a lone fluid only the first slot, and called working plastic plants broken. Real blueprints showed that a lone fluid may use any slot on its side, so now it does. The counts are in `docs/DECISIONS.md`.
+
+**Mirroring** was not certain from the documentation. Tried three ways on 283 mirrored machines from real 2.x blueprints: flipped left to right, no network holds two fluids; not flipped 26 do, flipped the other way 24.
+
+**Naming:** from what makes it, through pumps, or said by the user on any pipe of the network. Otherwise a guess from what the machines on it want, in the same "Comes in from outside" list as belts.
+
+**Problems:** two fluids in the same pipes (marked where they meet), a fluid that cannot get in or out, and a pipe end that points at a building with no connection there. A pipe that stops one to three tiles short of the next one is an error when nothing else fills it. Ends at open ground are only worth a look.
+
+**Selecting a pipe** fills in its whole network and names the fluid. A machine lists each of its fluids and whether it comes in.
+
+**Tests** (`tests/fluid.test.js`, 269, all facing four ways and mirrored): refinery with cracking plants, pumps both ways, two pipes that touch by accident, a missing pipe, undergrounds, steam, and more.
+
+**One by eye:** "Starter-Oil-Refining" from deniszholob's book, 70 buildings. The refinery's three oils and the lubricant plant are read as the picture shows. The app reports one error, that the right cracking plant gets no light oil, and it is right: the pipe to ground below it is turned the wrong way, so its open end points away from the plant.
+
+**All real ones:** 135 blueprints with fluids, 2,770 networks. The 2.x set gives no errors. The rest gives 11: the one above, and 10 in speed-run books whose parts are laid over each other and are not complete alone.
+
+**5,760 buildings** take about 80 ms.
+
+**Left out:** temperatures, how much flows, and fluid wagons, which count as unknown.
 
 ---
 

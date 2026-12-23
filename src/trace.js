@@ -181,3 +181,60 @@ export function origins(c, p, i) {
   const seen = new Set(), todo = [[p, i]], make = new Set(), src = new Set(); while (todo.length) { const [q, j] = todo.pop(), k = q + ' ' + j; if (seen.has(k)) continue; seen.add(k); for (const w of c.has[q].get(j)) { if (w.p < 0) { if (w.make !== undefined) make.add(w.make); else src.add(w.src); } else if (c.part[q] === 'out') make.add(c.who[q]); else todo.push([w.p, w.i]); } }
   return { make: [...make], src: [...src] };
 }
+
+/* ---- pipes ----
+   plumb() joins everything that holds fluid into networks. A box is one of a building's fluid slots; a pump has one on each side. */
+const VALVE = new Set(['pump', 'valve']), PASSIVE = new Set(['pipe', 'pipe-to-ground', 'storage-tank']);
+/* Which slot a fluid goes to is its place in the recipe. A fluid alone on its side can use any slot there, and two over three slots use the outer ones: neither is written down anywhere, but it is how real blueprints are joined up. Some recipes name the slot themselves (fluidbox_index in the game's base/prototypes/recipe.lua and space-age/prototypes/recipe.lua, 2.1.28). */
+const SLOT = { 'basic-oil-processing': { in: [1], out: [2] }, 'simple-coal-liquefaction': { out: [0] } };
+/* A building's ends on the ground, as [{ slot, x, y, d, f, u, cat }]: the tile the end is on, and the way it points. A mirrored building is flipped left to right before it is turned. */
+export function endsOf(v) {
+  if (!v.b || !v.b.pipes || v.d % 4) return []; const flip = v.e.mirror === true;
+  return v.b.pipes.flatMap((p, slot) => p.c.map(c => { const [x, y] = turn([flip ? -c.at[0] : c.at[0], c.at[1]], v.d); return { slot, x: Math.floor(v.x + x), y: Math.floor(v.y + y), d: ((flip ? 16 - c.d : c.d) + v.d) % 16, f: c.f, u: c.u || 0, cat: c.cat || null }; }));
+}
+/* Which fluid a recipe puts in each slot of a building, by slot. A slot it does not use is left out. */
+export function slotsOf(v, r, wet) {
+  const out = new Map(); if (!r || !v.b.pipes) return out;
+  for (const [k, l] of [['in', r.i], ['out', r.o]]) { const slots = v.b.pipes.map((p, i) => [p, i]).filter(([p]) => p.k === k).map(q => q[1]), named = SLOT[r.id]?.[k], fluids = l.map(e => e[0]).filter(wet); if (fluids.length === 1 && !named) slots.forEach(s => out.set(s, fluids[0])); else fluids.forEach((i, n) => { const s = slots[named?.[n] ?? (fluids.length > 1 && fluids.length < slots.length ? Math.round(n * (slots.length - 1) / (fluids.length - 1)) : n)]; if (s !== undefined) out.set(s, i); }); }
+  return out;
+}
+/* Gives { boxes, nets, at, sources }. A box is { k, slot, make, want, ends, joined, net }: its building, the fluid it makes or wants if any, and the boxes it is joined to.
+   A net is { boxes, has, wants, open, key }: `has` a Map from each fluid in it to the box where it comes in, `wants` a Map from each fluid to the boxes that ask for it, `open` whether pipes may go on outside. `at` gives a building's boxes. `sources` are as in carry(), one for each network whose fluid nothing here tells. */
+export function plumb(L, DATA, seen, said = {}, mode = 'sa') {
+  const F = factsOf(DATA, mode), list = seen.list, boxes = [], at = new Map(), spots = new Map(), on = new Map(), pushes = [], key = (x, y, d) => x + ',' + y + ',' + d;
+  list.forEach((v, k) => { for (let x = Math.floor(v.box[0]); x < v.box[2]; x++) for (let y = Math.floor(v.box[1]); y < v.box[3]; y++) on.set(x + ',' + y, k); });
+  list.forEach((v, k) => {
+    const ends = endsOf(v); if (!ends.length) return; const t = v.b.t, r = F.recipes.get(v.recipe || F.machine(v.name)?.fr), use = t === 'assembling-machine' || t === 'furnace' ? slotsOf(v, r, F.wet) : null, mine = []; at.set(k, mine);
+    const box = (slot, l, more) => { const b = { n: boxes.length, k, slot, make: '', want: '', ends: l, joined: [], net: -1, ...more }; boxes.push(b); mine.push(b); for (const e of l) { e.box = b; const q = key(e.x, e.y, e.d); if (!spots.has(q)) spots.set(q, []); spots.get(q).push(e); } return b; };
+    if (VALVE.has(t)) { const [a, b] = [false, true].map(f => box(0, ends.filter(e => (e.f === 'out') === f))); pushes.push([a, b]); return; }
+    v.b.pipes.forEach((p, slot) => { const fluid = use ? use.get(slot) : p.fl; if (use && !fluid && v.b.po) return; box(slot, ends.filter(e => e.slot === slot), { make: fluid && p.k === 'out' ? fluid : '', want: fluid && p.k !== 'out' ? fluid : '', idle: !!use && !fluid, well: t === 'mining-drill' && p.c.every(c => c.f === 'out') || t === 'offshore-pump' }); });
+  });
+  /* An end meets one that points back at it from the next tile, or for a pipe going under, from the nearest tile within reach. */
+  const meets = (a, b) => !a.cat && !b.cat || (a.cat || ['default']).some(c => (b.cat || ['default']).includes(c)), across = e => { const [dx, dy] = AHEAD[e.d]; for (let n = 1; n <= e.u; n++) { const o = (spots.get(key(e.x + dx * n, e.y + dy * n, (e.d + 8) % 16)) || []).find(q => q.u && n <= q.u); if (o) return o; } return null; };
+  for (const b of boxes) for (const e of b.ends) { const [dx, dy] = AHEAD[e.d]; let o; if (e.u) { o = across(e); if (o && across(o) !== e) o = null; } else o = (spots.get(key(e.x + dx, e.y + dy, (e.d + 8) % 16)) || []).find(q => !q.u && meets(e, q)); if (o) { e.met = true; b.joined.push(o.box); } }
+
+  const nets = []; for (const b of boxes) if (b.net < 0) { const net = { n: nets.length, boxes: [], has: new Map(), wants: new Map(), makes: [], wells: [], open: false, odd: false, key: '' }, todo = [b]; nets.push(net); b.net = net.n; while (todo.length) { const c = todo.pop(); net.boxes.push(c); for (const o of c.joined) if (o.net < 0) { o.net = net.n; todo.push(o); } } net.boxes.sort((a, c) => a.n - c.n); }
+  /* Whether an end points at open ground, so that it may go on outside the build. */
+  const clear = (x, y, d) => { const [dx, dy] = AHEAD[d]; for (let n = 1; n <= 4; n++) if (on.has((x + dx * n) + ',' + (y + dy * n))) return false; return true; };
+  const facing = e => { const [dx, dy] = AHEAD[e.d]; return on.get((e.x + dx) + ',' + (e.y + dy)) ?? -1; };
+  /* A line of pipes comes from outside at its end, not at its sides. When the line goes on after a gap it was meant to be joined, and `gap` is the building beyond. */
+  const goesOut = b => {
+    if (list[b.k].b.t !== 'pipe') return b.ends.some(e => e.free) && (b.want ? b.joined.length > 0 : true); const met = b.ends.filter(e => e.met); if (met.length > 1) return false;
+    for (const m of met) { const d = (m.d + 8) % 16, e = b.ends.find(q => q.d === d); if (!e) continue; const [dx, dy] = AHEAD[d]; for (let n = 2; n <= 4; n++) { const k = on.get((e.x + dx * n) + ',' + (e.y + dy * n)); if (k === undefined) { if (n === 2 && on.has((e.x + dx) + ',' + (e.y + dy))) break; continue; } if (on.has((e.x + dx) + ',' + (e.y + dy))) break; if ((spots.get(key(e.x + dx * n, e.y + dy * n, m.d)) || []).some(q => !q.u)) { b.gap = k; return false; } break; } }
+    return b.ends.some(e => e.free);
+  };
+  for (const net of nets) for (const b of net.boxes) { const v = list[b.k]; if (b.make) net.makes.push(b); if (b.well) net.wells.push(b); if (b.want) net.wants.has(b.want) ? net.wants.get(b.want).push(b) : net.wants.set(b.want, [b]); if (v.b.t === 'infinity-pipe') net.odd = true;
+    for (const e of b.ends) if (!e.met && !b.idle) { const f = facing(e); if (f >= 0 && !list[f].b) net.odd = true; else if (e.u ? true : clear(e.x, e.y, e.d)) e.free = true; else if (VALVE.has(v.b.t) && f >= 0 && RAIL.test(list[f].b.t)) net.odd = true; } if (!b.idle && !b.make && !b.well && goesOut(b)) net.open = true; }
+  const spot = b => spotOf(list[b.k].x, list[b.k].y), told = net => { const l = net.boxes.filter(b => list[b.k].b.t !== 'mining-drill' || b.well), b = l.find(b => Object.hasOwn(said, spot(b)) && Array.isArray(said[spot(b)]?.[0])); return [b ? spot(b) : spot(net.wells[0] || l.find(b => PASSIVE.has(list[b.k].b.t)) || l[0] || net.boxes[0]), b ? said[spot(b)][0] : null, b]; };
+  for (const net of nets) { const [k, l, b] = told(net); net.key = k; net.said = l; for (const m of net.makes) if (!net.has.has(m.make)) net.has.set(m.make, m); for (const i of l || []) if (!net.has.has(i)) net.has.set(i, b); }
+  /* Pumps carry on what is before them, and an unknown before one is an unknown after it. */
+  const hazy = net => !net.said && !net.has.size && (net.open || net.odd || net.wells.length > 0), dim = new Set(nets.filter(hazy)); for (let more = true; more;) { more = false; for (const [a, b] of pushes) { const p = nets[a.net], q = nets[b.net]; for (const i of p.has.keys()) if (!q.has.has(i)) { q.has.set(i, b); more = true; } if (dim.has(p) && !dim.has(q)) { dim.add(q); more = true; } } }
+  const sources = []; const asked = net => { const seenNets = new Set([net]), todo = [net], votes = new Map(); while (todo.length) { const q = todo.pop(); for (const [i, l] of q.wants) votes.set(i, (votes.get(i) || 0) + l.length); for (const [a, b] of pushes) if (nets[a.net] === q && !seenNets.has(nets[b.net])) { seenNets.add(nets[b.net]); todo.push(nets[b.net]); } } return [...votes].sort((a, b) => b[1] - a[1]).map(v => v[0]); };
+  for (const net of nets) { net.dim = dim.has(net); if (!net.said && (net.has.size || !hazy(net))) continue; const wants = asked(net), first = net.wells[0] && list[net.wells[0].k].b.t === 'offshore-pump' ? 'water' : net.wells.length ? 'crude-oil' : ''; const pick = wants[0] || first; sources.push({ n: net.n, kind: 'pipes', net, list: [...new Set((net.wells.length ? net.wells : net.boxes).map(b => b.k))], key: net.key, lanes: [0], said: [net.said], guess: pick ? [[pick]] : null, idle: false, wants: new Set(wants) }); }
+  return { boxes, nets, at, sources, facing, pushes };
+}
+/* Both, worked out once for a reading of a build. */
+const kept = new WeakMap(), flows = (L, DATA, seen, doc, mode) => { let f = kept.get(seen); if (!f || f.mode !== mode) kept.set(seen, f = { mode }); return f; };
+export const carryOf = (L, DATA, seen, doc, mode) => flows(L, DATA, seen, doc, mode).belts ||= carry(L, DATA, seen, doc.said, mode), plumbOf = (L, DATA, seen, doc, mode) => flows(L, DATA, seen, doc, mode).pipes ||= plumb(L, DATA, seen, doc.said, mode);
+/* The boxes on the shortest way from one to another in the same network. */
+export function between(from, to) { const back = new Map([[from, null]]), todo = [from]; for (let n = 0; n < todo.length && !back.has(to); n++) for (const o of todo[n].joined) if (!back.has(o)) { back.set(o, todo[n]); todo.push(o); } const l = []; if (back.has(to)) for (let b = to; b; b = back.get(b)) l.push(b); return l.reverse(); }

@@ -3,11 +3,11 @@ import L from './data/layout-sa.json';
 import { DATA, app, doc, setApp } from './store.js';
 import { see, tally } from './builddoc.js';
 import { RULES, check } from './check.js';
-import { around, beltsOf } from './trace.js';
+import { around, beltsOf, plumbOf } from './trace.js';
 import { gem, icon } from './icons.js';
 import { h } from './format.js';
 
-export const seen = () => see(L, doc()), problems = () => check(L, DATA, seen(), doc());
+export const seen = () => see(L, doc()), problems = () => check(L, DATA, seen(), doc(), app.mode), plumbed = () => plumbOf(L, DATA, seen(), doc(), app.mode);
 const n = v => v.toLocaleString('en-US');
 export const nameOf = k => Object.hasOwn(L.buildings, k) ? L.buildings[k].n : k;
 /* The icon for a building: that of the item that places it. */
@@ -29,13 +29,14 @@ export function buildSections(faults, outside) {
 }
 
 /* ---- one building ---- */
-/* What comes before and after a belt, as buildings, or null for anything else. */
+/* What comes before and after a belt, as buildings, or for a pipe everything it is joined to, as `net`. Null for anything else. */
+const PIPES = new Set(['pipe', 'pipe-to-ground', 'storage-tank', 'infinity-pipe', 'pump', 'valve']); export const isPipe = v => !!v.b && PIPES.has(v.b.t);
 const lines = new WeakMap();
-export function lineOf(v) { if (lines.has(v)) return lines.get(v); const s = seen(), t = beltsOf(L, s), k = s.list.indexOf(v); let r = null; if (t.nodes.has(k)) { const { up, down } = around(t, k), of = l => [...l].map(i => s.list[i]); r = { up: of(up), down: of(down) }; } lines.set(v, r); return r; }
+export function lineOf(v) { if (lines.has(v)) return lines.get(v); const s = seen(), t = beltsOf(L, s), k = s.list.indexOf(v); let r = null; if (t.nodes.has(k)) { const { up, down } = around(t, k), of = l => [...l].map(i => s.list[i]); r = { up: of(up), down: of(down) }; } else if (isPipe(v) && plumbed().at.has(k)) { const p = plumbed(), all = new Set(p.at.get(k).flatMap(b => p.nets[b.net].boxes.map(o => o.k))); all.delete(k); r = { up: [], down: [...all].map(i => s.list[i]), net: true }; } lines.set(v, r); return r; }
 const key = (c, t) => [h('i', { class: 'key ' + c, 'aria-hidden': 'true' }), t], count = (l, none) => l.length ? `${n(l.length)} piece${l.length > 1 ? 's' : ''}` : none;
-const line = v => { const l = lineOf(v); return l ? [row(key('up', 'Before it'), count(l.up, 'Starts here')), row(key('down', 'After it'), count(l.down, 'Ends here'))] : []; };
+const line = v => { const l = lineOf(v); return l && l.net ? [row(key('down', 'Joined to'), l.down.length ? `${n(l.down.length)} building${l.down.length > 1 ? 's' : ''}` : 'Nothing')] : l ? [row(key('up', 'Before it'), count(l.up, 'Starts here')), row(key('down', 'After it'), count(l.down, 'Ends here'))] : []; };
 const WAYS = ['North', 'North-northeast', 'Northeast', 'East-northeast', 'East', 'East-southeast', 'Southeast', 'South-southeast', 'South', 'South-southwest', 'Southwest', 'West-southwest', 'West', 'West-northwest', 'Northwest', 'North-northwest'];
-export const row = (label, v) => h('div', { class: 'kv' }, h('span', {}, label), h('span', {}, v)), grade = q => q === 'normal' ? '' : q[0].toUpperCase() + q.slice(1), LEVEL = new Map(DATA.sa.quality.map(([k, at]) => [k.toLowerCase(), at]));
+const row = (label, v) => h('div', { class: 'kv' }, h('span', {}, label), h('span', {}, v)), grade = q => q === 'normal' ? '' : q[0].toUpperCase() + q.slice(1), LEVEL = new Map(DATA.sa.quality.map(([k, at]) => [k.toLowerCase(), at]));
 const things = (title, l, name) => l.length ? [h('h3', {}, title), h('ul', {}, l.map(m => h('li', {}, h('span', { class: 'pic' }, icon(m.name, name(m.name)), gem(LEVEL.get(m.q))), h('span', {}, [grade(m.q), name(m.name)].filter(Boolean).join(' ')), h('b', {}, n(m.n)))))] : [];
 /* What the panel says about a building. Everything here comes from the blueprint and is only ever set as text. */
 export function about(v) {

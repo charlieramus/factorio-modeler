@@ -2,7 +2,7 @@
 import { bounds } from './builddoc.js';
 import { moduleFits } from './solver.js';
 import { turn } from './tiles.js';
-import { trace } from './trace.js';
+import { between, plumbOf, trace } from './trace.js';
 
 /* Each rule in the order it is shown: what it is called, and why it matters. */
 export const RULES = {
@@ -12,6 +12,10 @@ export const RULES = {
   power: ['No power', 'Outside the area of every pole here.'],
   recipe: ['Recipe it cannot make', 'This machine does not do that kind of recipe.'],
   module: ['Module it cannot use', 'The game does not allow it in this building.'],
+  fluids: ['Two fluids in the same pipes', 'Fluids do not mix, and the wrong one blocks the way.'],
+  dry: ['Fluid that cannot get in', 'The machine waits for it and never starts.'],
+  full: ['Fluid that cannot get out', 'Once the machine is full of it, it stops.'],
+  faces: ['Pipe end that meets nothing', 'What it points at has no pipe connection there.'],
   network: ['Poles not joined', 'Power in one group of poles does not reach the others.'],
   empty: ['No recipe set', 'It does nothing until it has one.'],
   poles: ['No poles', 'So power was not checked.'],
@@ -96,18 +100,38 @@ function settings(c) {
   }
 }
 
+/* Fluids. A slot joined to nothing, and networks where two fluids meet. What a network without a source holds is not known, which is no mistake. */
+const FLUIDS = new Set(['pipe', 'pipe-to-ground', 'storage-tank', 'pump', 'valve']);
+function plumbing(c) {
+  const p = plumbOf(c.L, c.DATA, c.seen, c.doc, c.mode), at = b => c.list[b.k], fluid = i => (c.DATA.sa.items[i] || c.DATA.base.items[i] || { n: i }).n.toLowerCase(), many = (l, one) => l.length > 1 ? `${l.length} machines` : one;
+  for (const net of p.nets) {
+    /* Where they meet: the shortest way between a building with one fluid and a building with another. */
+    const ends = new Map(net.has); for (const [i, l] of net.wants) if (!ends.has(i)) ends.set(i, l[0]);
+    if (ends.size > 1) { const [[i, a], [j, b]] = ends, way = between(a, b).map(at), both = net.has.has(i) && net.has.has(j), out = [i, j].map(fluid); c.say('fluids', 'error', both ? `${out[0][0].toUpperCase() + out[0].slice(1)} and ${out[1]} meet${ends.size > 2 ? `, with ${ends.size - 2} more` : ''}` : net.has.size ? `${fluid(i)[0].toUpperCase() + fluid(i).slice(1)} runs to ${at(b).b.n.toLowerCase()}, which wants ${out[1]}` : `The same pipes go to a machine that wants ${out[0]} and one that wants ${out[1]}`, [way[Math.floor(way.length / 2)], ...way.filter((_, k) => k !== Math.floor(way.length / 2))]); continue; }
+    /* Pipes that stop short of the next one, with nothing else to fill them. */
+    const gap = net.boxes.find(b => b.gap !== undefined); if (gap && net.wants.size && !net.has.size && !net.dim) { const [[i, l]] = net.wants; c.say('dry', 'error', `No ${fluid(i)} for ${many(l, at(l[0]).b.n.toLowerCase())}: the pipe stops short of the next one`, [at(gap), c.list[gap.gap], ...l.map(at)]); }
+    if (gap && net.makes.length && !net.wants.size && !net.open && !net.boxes.some(b => at(b).b.t === 'storage-tank' || VALVES.has(at(b).b.t))) c.say('full', 'error', `Nowhere for ${fluid(net.makes[0].make)} to go: the pipe stops short of the next one`, [at(gap), c.list[gap.gap], ...net.makes.map(at)]);
+  }
+  for (const b of p.boxes) {
+    const v = at(b), i = b.make || b.want; if (v.b.t.startsWith('fusion')) continue; const same = p.at.get(b.k).filter(o => o.make === b.make && o.want === b.want); if (b.idle || same[0] !== b || same.some(o => o.joined.length)) continue; const ends = same.flatMap(o => o.ends), faced = ends.map(p.facing).filter(k => k >= 0).map(k => c.list[k]), out = ends.some(e => e.free) || faced.some(o => !o.b); if (ends.some(e => e.cat)) continue;
+    if (i) c.say(b.make ? 'full' : 'dry', out ? 'look' : 'error', `${v.b.n} ${b.make ? 'has nowhere to put' : 'gets no'} ${fluid(i)}${faced[0]?.b?.pipes ? `: ${faced[0].b.n.toLowerCase()} beside it has no connection there` : ''}${out ? ', unless it goes on outside this blueprint' : ''}`, [v]);
+  }
+  for (const [k] of p.at) { const v = c.list[k]; if (v.b.t !== 'pipe-to-ground' && v.b.t !== 'pump') continue; for (const b of p.at.get(k)) for (const e of b.ends) { if (e.met || e.u) continue; const o = c.list[p.facing(e)]; if (o && o.b && o.b.pipes && !FLUIDS.has(o.b.t)) c.say('faces', 'look', `${v.b.n} points at ${o.b.n.toLowerCase()}, which has no connection there`, [v, o]); } }
+}
+const VALVES = new Set(['pump', 'valve']);
+
 const books = new WeakMap(), bookOf = DATA => { if (!books.has(DATA)) books.set(DATA, Object.fromEntries(DATASETS.map(m => [m, new Map(DATA[m].recipes.map(r => [r.id, r]))]))); return books.get(DATA); };
 const done = new WeakMap();
 /* Every problem in a build, as [{ rule, level, text, of }]: a key of RULES, 'error' or 'look' (worth a look), plain words, and the buildings, as see() gives them. Errors come first, then in the order of RULES. */
-export function check(L, DATA, seen, doc) {
+export function check(L, DATA, seen, doc, mode = 'sa') {
   if (done.has(seen)) return done.get(seen); const out = [], on = new Map(); if (!seen.list.length) return out;
   for (const v of seen.list) for (let x = Math.floor(v.box[0]); x < v.box[2]; x++) for (let y = Math.floor(v.box[1]); y < v.box[3]; y++) { const k = x + ',' + y, l = on.get(k); l ? l.push(v) : on.set(k, [v]); }
-  const c = { L, DATA, list: seen.list, on, edge: bounds(seen.list), blueprint: doc.blueprint, books: bookOf(DATA), say: (rule, level, text, of) => out.push({ rule, level, text, of }) };
-  for (const f of [overlaps, undergrounds, inserters, powered, networks, settings]) f(c); const order = Object.keys(RULES);
+  const c = { L, DATA, seen, doc, mode, list: seen.list, on, edge: bounds(seen.list), blueprint: doc.blueprint, books: bookOf(DATA), say: (rule, level, text, of) => out.push({ rule, level, text, of }) };
+  for (const f of [overlaps, undergrounds, inserters, plumbing, powered, networks, settings]) f(c); const order = Object.keys(RULES);
   out.sort((a, b) => (a.level === b.level ? 0 : a.level === 'error' ? -1 : 1) || order.indexOf(a.rule) - order.indexOf(b.rule)); done.set(seen, out); return out;
 }
 /* What was not looked at in this build, in plain words. */
 export function unchecked(seen, doc) {
   const c = { list: seen.list, blueprint: doc.blueprint }, has = f => seen.list.some(f), wired = v => v.e.control_behavior || v.e.connections;
-  return ['What belts and pipes carry, or how fast anything runs.', has(v => v.b && (RAIL.test(v.b.t) || TRAIN.test(v.b.t) || v.b.t === 'train-stop')) && 'Rails, signals and trains.', has(v => v.b && (/combinator/.test(v.b.t) || wired(v))) && 'Circuit wires and what they switch.', seen.unknown.size > 0 && 'Anything about buildings that are not in the game’s own data.', (platform(c) || oddPole(c)) && (platform(c) ? 'Power, because a space platform needs no poles.' : 'Power, because one of the unknown buildings may be a pole.')].filter(Boolean);
+  return ['What belts bring to each machine, or how fast anything runs.', has(v => v.b && (RAIL.test(v.b.t) || TRAIN.test(v.b.t) || v.b.t === 'train-stop')) && 'Rails, signals and trains.', has(v => v.b && (/combinator/.test(v.b.t) || wired(v))) && 'Circuit wires and what they switch.', seen.unknown.size > 0 && 'Anything about buildings that are not in the game’s own data.', (platform(c) || oddPole(c)) && (platform(c) ? 'Power, because a space platform needs no poles.' : 'Power, because one of the unknown buildings may be a pole.')].filter(Boolean);
 }

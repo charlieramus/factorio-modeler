@@ -7,6 +7,7 @@ import { inset, say, stageBox } from './canvas.js';
 import { paintIcon, sheetReady } from './icons.js';
 import { $, h } from './format.js';
 import { rail, turn } from './tiles.js';
+import { endsOf } from './trace.js';
 import { fitted, wheelBy, zoomed } from './view.js';
 
 export const TILE = 32;
@@ -69,10 +70,10 @@ function paint(c, s, { x, y, t, w, h: high, dpr = 1, lines = true, marks = null 
   if (app.over.pipes && t >= 5) { c.fillStyle = ink('first'); c.strokeStyle = ink('ground'); c.lineWidth = 1; c.beginPath(); for (const { v } of some) for (const e of pipeEnds(v)) { const [dx, dy] = turn([0, -1], e.d), cx = e.x + dx * 0.5, cy = e.y + dy * 0.5, s = e.f === 'in' ? -1 : 1, z = 0.24; if (e.f === 'both') { c.rect(X(cx) - z * 0.7 * t, Y(cy) - z * 0.7 * t, z * 1.4 * t, z * 1.4 * t); continue; } c.moveTo(X(cx + dx * z * s), Y(cy + dy * z * s)); c.lineTo(X(cx - dx * z * s + dy * z), Y(cy - dy * z * s + dx * z)); c.lineTo(X(cx - dx * z * s - dy * z), Y(cy - dy * z * s - dx * z)); c.closePath(); } c.fill(); c.stroke(); }
   if (marks) marks(c, X, Y, t);
 }
-/* Where a building joins pipes, on the ground, as { x, y, d, f }. Not for mirrored ones, whose ends we cannot place yet, and only the ends its recipe uses where the others go away. */
+/* Where a building joins pipes, on the ground, as { x, y, d, f }: only the ends its recipe uses where the others go away. */
 export function pipeEnds(v) {
-  if (!v.b || !v.b.pipes || v.e.mirror) return []; const uses = v.b.po ? recipeOf(v.recipe).fluids : null;
-  return v.b.pipes.filter(p => !uses || uses[p.k]).flatMap(p => p.c.filter(c => !c.u).map(c => { const [x, y] = turn(c.at, v.d); return { x: v.x + x, y: v.y + y, d: (c.d + v.d) % 16, f: c.f }; }));
+  if (!v.b || !v.b.pipes) return []; const uses = v.b.po ? recipeOf(v.recipe).fluids : null;
+  return endsOf(v).filter(e => !e.u && (!uses || uses[v.b.pipes[e.slot].k])).map(e => ({ x: e.x + 0.5, y: e.y + 0.5, d: e.d, f: e.f }));
 }
 
 /* ---- the open build ---- */
@@ -94,7 +95,7 @@ function signs(c, X, Y, t, w, high) {
     const at = l.map(v => [X(v.box[2]) - s * 0.2, Y(v.box[1]) + s * 0.2]); c.beginPath(); for (const [x, y] of at) if (k === 'look') { c.moveTo(x + s / 2, y); c.arc(x, y, s / 2, 0, 7); } else { c.moveTo(x, y - s * 0.62); c.lineTo(x + s * 0.68, y + s * 0.5); c.lineTo(x - s * 0.68, y + s * 0.5); c.closePath(); }
     c.strokeStyle = ink('ground'); c.stroke(); c.fill(); if (s >= 11) { c.fillStyle = ink('ground'); for (const [x, y] of at) c.fillText(k === 'look' ? '?' : '!', x, y + s * (k === 'look' ? 0.04 : 0.08)); } }
 }
-/* The belts before a selected one have a dashed outline and nothing inside; those after it are filled in with a solid outline. A belt in both is in a loop, and gets both. */
+/* The belts before a selected one have a dashed outline and nothing inside; those after it are filled in with a solid outline. A belt in both is in a loop, and gets both. Everything a pipe is joined to is filled in. */
 function trail(c, X, Y, t, w, high, v) {
   const l = lineOf(v); if (!l) return; const near = l => l.filter(({ box: b }) => X(b[2]) > 0 && X(b[0]) < w && Y(b[3]) > 0 && Y(b[1]) < high), rect = ({ box: b }, d) => c.rect(X(b[0]) + d, Y(b[1]) + d, (b[2] - b[0]) * t - 2 * d, (b[3] - b[1]) * t - 2 * d);
   c.strokeStyle = c.fillStyle = ink('sel'); c.lineWidth = Math.max(1, Math.min(2, t * 0.1)); c.beginPath(); for (const v of near(l.down)) rect(v, c.lineWidth / 2); c.globalAlpha = 0.4; c.fill(); c.globalAlpha = 1; c.stroke();

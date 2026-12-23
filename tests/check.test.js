@@ -53,6 +53,13 @@ expect('productivity on a building', 'module', 'error', [am({ recipe: 'transport
 /* Every recipe is allowed in every machine the recipe data gives it, in both games. */
 for (const m of ['base', 'sa']) for (const [k, M] of Object.entries(DATA[m].machines)) if (L.buildings[k]?.t === 'assembling-machine') { const l = DATA[m].recipes.filter(r => M.c.some(c => r.c.includes(c))); ok(`${m} ${k} makes its recipes`, l.length > 0 && !run(made(l.map((r, i) => [k, i * 12 + 0.5, 0.5, 0, { recipe: r.id }]))).some(p => p.rule === 'recipe' || p.rule === 'empty')); }
 
+/* Fluids. The layouts themselves are in fluid.test.js. A plant facing north has its inputs at its top corners, and its outputs at the bottom ones. */
+const cp = (x, y, recipe) => ['chemical-plant', x, y, 0, { recipe }], pipe = (x, y) => ['pipe', x, y];
+expect('oil and gas meet', 'fluids', 'error', [cp(0.5, 0.5, 'heavy-oil-cracking'), cp(4.5, 0.5, 'light-oil-cracking'), pipe(1.5, 2.5), pipe(2.5, 2.5), pipe(3.5, 2.5)]); expect('the same oil', 'fluids', '', [cp(0.5, 0.5, 'heavy-oil-cracking'), cp(4.5, 0.5, 'heavy-oil-cracking'), pipe(1.5, 2.5), pipe(2.5, 2.5), pipe(3.5, 2.5)]);
+expect('inputs walled in', 'dry', 'error', [cp(0.5, 0.5, 'plastic-bar'), chest(-0.5, -1.5), chest(1.5, -1.5)]); expect('one input is enough', 'dry', '', [cp(0.5, 0.5, 'plastic-bar'), chest(-0.5, -1.5), pipe(1.5, -1.5)]); expect('input at the edge', 'dry', 'look', [cp(0.5, 0.5, 'plastic-bar')]);
+expect('outputs walled in', 'full', 'error', [cp(0.5, 0.5, 'lubricant'), chest(-0.5, 2.5), chest(1.5, 2.5)]); expect('one output is enough', 'full', '', [cp(0.5, 0.5, 'lubricant'), chest(-0.5, 2.5), pipe(1.5, 2.5)]);
+expect('beside the end', 'faces', 'look', [cp(0.5, 0.5, 'plastic-bar'), ['pipe-to-ground', -1.5, 0.5, 4]]); expect('at the end', 'faces', '', [cp(0.5, 0.5, 'plastic-bar'), ['pipe-to-ground', -0.5, -1.5, 8]]);
+
 /* A row of machines that works, and what is said to be left out. */
 const row = []; for (let x = 0; x < 30; x++) { row.push(['transport-belt', x + 0.5, 0.5, 4], ['transport-belt', x + 0.5, 6.5, 12]); if (x % 3 === 1) row.push(['assembling-machine-2', x + 0.5, 3.5, 0, { recipe: 'iron-gear-wheel', ...mods([['speed-module', 2]]) }], ['inserter', x + 0.5, 1.5], ['inserter', x + 0.5, 5.5]); if (x % 6 === 3) row.push(pole(x + 0.5, 1.5), pole(x + 0.5, 5.5)); }
 same('a row that works', run(made(row)), []); for (const r in RULES) ok(`${r} is tested both ways`, caught.has(r) && quiet.has(r)); same('nothing in nothing', run(made([])), []);
