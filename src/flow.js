@@ -212,6 +212,8 @@ export function flow(nodes, links) {
 export const settings = mode => { const { planet, moduleQ, machineQ, beaconQ, beaconModQ, mining, research, yield: y } = defaults(mode); return { mode, planet, moduleQ, machineQ, beaconQ, beaconModQ, mining, research, yield: y }; };
 
 const recipes = new WeakMap();
+/* The item that stands for a recipe: what it makes, or what it gets rid of. */
+export const mainItem = r => (r.o[0] || r.i[0])[0];
 export function recipe(D, id) { if (!recipes.has(D)) recipes.set(D, new Map(D.recipes.map(r => [r.id, r]))); return recipes.get(D).get(id); }
 
 /* One node's machine and rates per craft, from the planner's own rules. Null when nothing can run it here.

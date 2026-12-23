@@ -158,7 +158,7 @@ Source: the developer's release notes: [1.3.1 summary panel](https://store.steam
 - **The strip asks "how many?"** when nothing sets a machine's size, because newcomers have not met the word "limit".
 - **The share picture and the README's picture use text tiles** until the artwork is decided.
 - **Paths in the build are relative**, so the site works from any folder.
-- **Mod packs:** suggestions are collected with an issue form on GitHub and not mentioned in the app.
+- **Mod packs:** suggestions are collected with an issue form on GitHub and not mentioned in the app. Two are supported since V13, see "Mod packs" below.
 
 ## 2026-12-23: Checking a build
 
@@ -271,3 +271,13 @@ Source: the developer's release notes: [1.3.1 summary panel](https://store.steam
 - **Research is offered as a cure.** A build starts with no inserter research, and most published blueprints expect all of it. So where an inserter limits a build and research would help, the app says so beside it and opens the setting.
 - **A plan that is met is met.** What is slower than it could be is still listed under Problems, and the comparison says that it only matters if you want more.
 - **The post for r/factorio** is a draft in `docs/REDDIT-POST.md`. It must not say that exports work in the game before someone has tried one.
+
+## 2026-12-23: Mod packs
+
+- **AAI Industry and Krastorio 2, on the canvas only.** No builds or blueprints, no pack together with Space Age.
+- **The data is FactorioLab's** (MIT), numbers and names only. Five matter recipes of Krastorio 2 were corrected from the mod's own files. AAI Industry's files are not public, so its numbers could not be checked that way.
+- **No icons in a pack, ever,** not even for things from the base game. Text tiles, with the full name on hover or focus.
+- **A pack is loaded only when it is used.** Until then its tab is shown but not touched.
+- **Auto-build goes the ordinary way.** The planner saves ore, and in Krastorio 2 that meant plates made from matter. What comes late is worked out from the tech tree when the data is made: another way to the same thing at least two science packs earlier, machines from after the first rocket, crushing something back into its parts, and enriching ore first. Late recipes stay in the picker, and a late machine is used where no other can do the job.
+- **Disposal** (flare stacks and the like) is never in a plan, and is in the picker only when searched for.
+- **The app says that the packs are new and unchecked** on the start panel, in Settings and under "?", until players have tried them.
