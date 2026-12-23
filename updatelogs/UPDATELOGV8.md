@@ -97,7 +97,35 @@ make and what we work out.
 
 ## Stage 2 Report
 
-_Pending._
+**A build now says what it makes, what it takes in, what power it uses and what holds it back,** at the top of its sidebar. The sections fold and copy like those of a plan, and the per minute or second switch works on them.
+
+**The bottleneck is found by trying.** Every limit that is reached (inserters, belts, drills, machines, typed rates) is lifted in turn and the build worked out again. The one that brings the most is it, so the rate it promises comes from the same sums. When two are equally slow and only changing both helps, both are named. The one after it is found the same way. It reads "This fast inserter moves 150 copper cable a minute, the assembling machine 2 needs 180", then what would help, then "That allows up to 60/min". Clicking goes there.
+
+**How busy** is a new tick beside the others: four steps, each with its own colour and pattern, for belts, inserters and machines. Pointing at a building, or moving the keyboard's cursor to it, gives the numbers, and so does its panel.
+
+**Three new rules** in `src/check.js`: "Too little comes in", "Too little is taken out" and "Full belt". They are "worth a look", never errors. Only something whose change raises the output by 5% or more is reported, once, however many machines wait for it. A column with exactly as many furnaces as its lane feeds gets no remark.
+
+**It runs beside the page** (`src/rates.worker.js`), because a large build takes seconds. The rates come first and the bottleneck follows. An edit never waits for it. The offline page does the same.
+
+**Does it keep its promise?** `tests/results.test.js` has 53 checks. It makes the change that is named and compares: a slow inserter in, a slow one out, a full belt, too little ore, a slow machine. Every one reached the promised rate.
+
+**Three real blueprints,** by Jepakazol, with all inserter research:
+
+| Blueprint | Claims, a minute | We say |
+|---|---|---|
+| Red science, 175 buildings | 1,100 | 1,131.8 |
+| Blue science, 545 buildings | 1,000 | 1,040.2 |
+| Yellow science, 843 buildings | 1,000 | 458.2 |
+
+Green (1,100, we say 1,105.6) and black (1,000, we say 1,034.3) from the same book agree too. **Yellow does not, and we do not know who is right.** It moves two kinds of circuit on one lane past one inserter, and our rule for mixed lanes is strict. For purple we give no number at all, because it does not settle.
+
+**Found through these blueprints and fixed in the engine:** a foundry with its pipe on the second slot got nothing, and a fluid did not pass through an electromagnetic plant to the next one. Both are tested now. Of the 193 real blueprints of stage 1, 15 have a part that does not settle, where it was 18.
+
+**Not done:** inserters, pumps and lamps are not in the power, as the data has no numbers for them. The section says so. A build with many products is looked into for one at a time, the most complex at first; choosing another is under Makes.
+
+**Checks:** all 54 test runs pass in 28.7 s. The build passes: 683 kB, 208.6 kB zipped, 111 kB more than after stage 1, of which a part is the engine a second time for the background. In the browser (gstack's headless one): red science in the dark, light and narrow view, clicking a limit, pointing at a belt, the 1,100 red science, and the offline page opened as a file. No console errors.
+
+Screenshots, kept out of git in `docs/screenshots/v8/`: `bottleneck.png`, `busy.png`, `narrow-light.png`.
 
 ---
 

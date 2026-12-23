@@ -7,6 +7,7 @@ import { gem, icon } from './icons.js';
 import { openExport } from './export.js';
 import { buildSections, summary, ready } from './buildside.js';
 import { problemSection } from './problems.js';
+import { busyKey, fold, makingSections } from './making.js';
 import { outsideSection } from './carried.js';
 import { costOf, flown, stats } from './stats.js';
 import { addUp, perPlanet, workOut } from './raw.js';
@@ -82,10 +83,8 @@ const PARTS = {
   fit: ['Modules and beacons', t => ({ sum: t.fit.length > 0 && fmt(t.fit.reduce((s, e) => s + e.n, 0)), text: t.fit.map(e => [nameFor(e.id, e.at), fmt(e.n)]), body: t.fit.length ? [rows('fit', t.fit, e => [fmt(e.n)]), t.beacons > 0 && why('Each machine is counted with its own beacons. If machines share beacons in your factory, it needs fewer, and less power and parts.')] : why('No modules or beacons fitted.') })],
 };
 const titleOf = k => PARTS[k][0];
-async function copyPart(key, lines, scope) { const t = [`${titleOf(key)}${['out', 'in', 'raw'].includes(key) ? ' ' + per() : ''}${scope}`, ...lines.map(l => l.filter(v => v !== '' || l.length > 1).join('\t').trimEnd())].join('\n'); try { await navigator.clipboard.writeText(t); say(`Copied ${titleOf(key).toLowerCase()}.`); } catch (e) { say('This browser did not allow copying.'); } }
 function section(key, t, now, scope) {
-  const [title, make] = PARTS[key], open = !app.shut[key], p = open ? make(t, now) : null, sum = p ? p.sum : key === 'power' ? power(t.kw) : key === 'build' ? fmt(t.count) : '';
-  return h('section', { 'data-part': key }, h('h3', {}, h('button', { type: 'button', class: 'sum', 'aria-expanded': String(open), 'aria-label': title, onclick: () => setApp({ shut: { ...app.shut, [key]: open } }) }, h('span', {}, `${open ? '▾' : '▸'} ${title}${p && p.unit ? ' ' + p.unit : ''}`), h('b', {}, sum)), open && h('button', { type: 'button', class: 'copy', 'aria-label': 'Copy ' + title.toLowerCase(), title: 'Copy as text', disabled: !p.text || !p.text.length || p.waits, onclick: () => copyPart(key, p.text, scope) }, 'Copy')), open && p.body);
+  const [title, make] = PARTS[key], p = app.shut[key] ? { sum: key === 'power' ? power(t.kw) : key === 'build' ? fmt(t.count) : '' } : make(t, now); return fold(key, title, { text: [], ...p, sum: p.sum || '' }, scope);
 }
 
 /* ---- customizing ---- */
@@ -117,7 +116,7 @@ export function showSide() {
   clearTimeout(timer); waiting.clear();
   const open = sideOpen(), build = building(), d = doc(), R = results; side.hidden = !open; side.setAttribute('aria-label', build ? 'Build' : 'Stats'); setInset(open && !narrow.matches ? side.offsetLeft + side.offsetWidth : 0); opener.hidden = open || (!build && !d.nodes.length); opener.title = `Open the ${build ? 'build' : 'stats'} (I)`;
   if (!opener.hidden) { let l; if (build) l = summary(); else { const t = stats(D(), d, R); l = ['▸ Stats', `${fmt(t.count)} machine${t.count === 1 ? '' : 's'}, ${power(t.kw)}`]; } opener.replaceChildren(h('span', {}, l[0]), h('b', {}, l[1])); } if (!open) return side.replaceChildren();
-  if (build) return put(h('div', { class: 'top' }, h('h2', {}, 'Build'), closer('the build')), h('div', { class: 'acts' }, h('button', { type: 'button', onclick: openExport }, 'Copy blueprint')), buildSections(...checked(aside)));
+  if (build) return put(h('div', { class: 'top' }, h('h2', {}, 'Build'), closer('the build')), h('div', { class: 'acts' }, h('button', { type: 'button', onclick: openExport }, 'Copy blueprint')), buildSections(makingSections(aside), busyKey(), ...checked(aside)));
   const now = scoped(), scope = now.kind, t = stats(D(), d, R, now.ids), shown = app.parts.filter(k => !app.hide[k] && (k !== 'ship' || now.several)), here = scope === 'planet' || now.several ? called(placeAt(d, level())) : '';
   const body = !t.nodes ? [why(scope === 'picked' ? 'Select some machines to see their numbers.' : scope === 'planet' ? `Nothing on ${here} yet.` : 'Nothing here yet.')] : [t.unsized > 0 && h('p', { class: 'warn' }, `${t.unsized} here ${t.unsized > 1 ? 'have' : 'has'} no size yet and count${t.unsized > 1 ? '' : 's'} as nothing. Type a number under a machine to set how many.`),
     ...shown.map(k => section(k, t, now, { all: '', planet: ', ' + here, here: ', this outpost', picked: ', selection' }[scope])), !shown.length && why('Every section is hidden. Customize brings them back.')];

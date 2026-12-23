@@ -248,3 +248,10 @@ Source: the developer's release notes: [1.3.1 summary panel](https://store.steam
 - **A way in is a full lane** unless a rate is typed. A mixed lane whose items are not used in the proportion they come in stops, as in the game.
 - **No answer is better than a wrong one.** A part that does not settle, or where what goes in is not what is used, gets no numbers. About 9% of 193 real blueprints have such a part, nearly always belts with several things on them or belts in a ring.
 - **Format 6 is a build with a typed rate or its own settings.** Builds without them are still written as format 5, so older copies of the app can open them.
+
+## 2026-12-23: What holds a build back
+
+- **The bottleneck is what helps most when it is no limit.** It is found by working the build out again without each limit that is reached, not by following the belts back. So what it promises is always what the same sums give.
+- **A promise is the most there is to get.** A faster inserter can still be too slow, and then it is named again.
+- **Being full is not wrong.** A belt or machine at its limit is only mentioned when changing it brings 5% more.
+- **A fluid can go into any slot on its side, and passes through a machine whose pipe ends go both ways,** such as an electromagnetic plant. Real blueprints depend on it.

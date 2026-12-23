@@ -70,6 +70,10 @@ four('stacks on a belt', [chest(0, 0), arm(0, 1, 'v', 'stack-inserter'), belt(0,
 /* Plastic: 1 coal and 20 gas a second make 2 bars. Oil makes 45 gas in 5 s, so 9/s, and the plant runs at 9/20. */
 { const T = run([put('oil-refinery', 0, 0, '^', { recipe: 'basic-oil-processing' }), put('chemical-plant', 3, -4, '^', { recipe: 'plastic-bar' })], {}); ok('machines that hold fluid are read', T.machines.size === 2 && T.settled); }
 
+/* One fluid can go into any slot on its side: a foundry with its pipe on the second runs like one with it on the first. */
+for (const x of [1, 3]) four('molten iron in slot at ' + x, [put('foundry', 0, 0, '^', { recipe: 'casting-iron' }), put('pipe', x, 5), arm(2, -1, '^', 'fast-inserter'), chest(2, -2)], { said: { [`${x}.5,5.5`]: [['molten-iron']] } }, (T, s) => near(s, leaves(T, 'iron-plate'), 2.5));
+/* An electromagnetic plant lets a fluid through to the next one, which stands against its other side. */
+{ const T = run([put('electromagnetic-plant', 0, 0, '^', { recipe: 'processing-unit' }), put('electromagnetic-plant', 4, -1, '^', { recipe: 'processing-unit' }), put('pipe', -1, 2)], { said: { '-0.5,2.5': [['sulfuric-acid']] } }); same('acid passes through a plant', T.fluids.map(f => [f.i, f.uses.length, f.given]), [['sulfuric-acid', 2, true]]); }
 /* What the limits cost: with the inserter's lifted, the machine is what is left. */
 { const es = [chest(0, 0), arm(0, 1, 'v'), am(-1, 2, 'iron-gear-wheel', 'assembling-machine-3'), arm(0, 5, 'v', 'fast-inserter'), chest(0, 6)]; near('without the first limit', leaves(run(es, { said: { '0.5,0.5': [['iron-plate']] }, free: { arms: new Set([1]) } }), 'iron-gear-wheel'), 2.5); }
 same('nothing at all', (({ settled, exits, ways }) => [settled, exits, ways])(run([])), [true, [], []]);
