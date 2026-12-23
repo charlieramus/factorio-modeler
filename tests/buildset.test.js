@@ -3,7 +3,8 @@ import { readFileSync } from 'node:fs';
 import { clean, see } from '../src/builddoc.js';
 import { check } from '../src/check.js';
 import { commit, itemFrom, partner, placeable, planMove, planPut, planRemove, planTurn, snap } from '../src/buildedit.js';
-import { apply, itemsAt } from '../src/buildgroup.js';
+import { fromString, toString } from '../src/blueprint.js';
+import { apply, exportOf } from '../src/buildgroup.js';
 import { fixes, planFix } from '../src/fix.js';
 import { canFilter, filtersOf, giveSettings, modulesOf, planSet, recipesFor, setFilters, setModules, setQuality, setRecipe, setSplitter, splitterOf, takes } from '../src/buildset.js';
 import { rng } from './random.js';
@@ -37,6 +38,15 @@ same('quality', [setQuality(item(am), 'epic').more, setQuality({ ...item(am), mo
 /* ---- fixes ---- */
 const fixed = d => { const all = check(L, DATA, see(L, d), d), p = all.find(fixes); if (!p) return null; const plan = planFix(L, DATA, d, p); if (!plan) return 'no'; const c = { ...d }; apply(L, DATA, c, plan); return check(L, DATA, see(L, c), c).filter(q => q.level === 'error').length; };
 const u = (x, d, type) => ['underground-belt', x, 0.5, d, { type }], ptg = (x, d) => ['pipe-to-ground', x, 0.5, d]; same('an underground turned round', [fixed(made([u(0.5, 4, 'input'), u(4.5, 4, 'input')])), fixed(made([u(0.5, 4, 'output'), u(4.5, 4, 'output')])), fixed(made([ptg(0.5, 12), ptg(4.5, 12)]))], [0, 0, 0]); same('nothing certain about these', [fixed(made([u(0.5, 4, 'input')])), fixed(made([u(0.5, 4, 'input'), u(7.5, 4, 'output')])), fixed(made([['iron-chest', 0.5, 0.5], ['iron-chest', 0.5, 0.5]]))], [null, null, null]);
+
+/* ---- from a string, one edit, and back to a string ----
+   Only what was edited may differ, also around things the app does not know. */
+{ const paths = (a, b, at = '') => a === b || typeof a === 'number' && typeof b === 'number' && a === b ? [] : !a || !b || typeof a !== 'object' || typeof b !== 'object' ? [at] : [...new Set([...Object.keys(a), ...Object.keys(b)])].flatMap(k => paths(a[k], b[k], at + '/' + k));
+  const print = (version, more = {}) => ({ blueprint: { icons: [{ signal: { type: 'virtual', name: 'signal-A' }, index: 1 }], label: '[color=red]Odd[/color]', description: 'x', 'snap-to-grid': { x: 2, y: 2 }, entities: [{ entity_number: 7, name: 'assembling-machine-3', position: { x: 1.5, y: 1.5 }, recipe: 'iron-gear-wheel', odd: { deep: [1, null] } }, { entity_number: 9, name: 'fast-inserter', position: { x: 3.5, y: 1.5 }, direction: 2, control_behavior: { circuit_enabled: true } }, { entity_number: 12, name: 'mod-thing', position: { x: 9.25, y: 1.5 }, bits: 'AAA' }, { entity_number: 3, name: 'splitter', position: { x: 12, y: 0.5 } }], tiles: [{ position: { x: 4, y: 4 }, name: 'landfill' }], schedules: [{ locomotives: [1] }], item: 'blueprint', version, ...more } });
+  for (const [version, old, more] of [[V20, false, { wires: [[7, 1, 9, 1]] }], [V11, true, {}]]) { const first = print(version, more), text = await toString(first), open = async () => { const d = clean({ blueprint: (await fromString(text)).found[0].blueprint }); return d; }, back = async d => (await fromString(await toString({ blueprint: exportOf(L, d, d.blueprint.label) }))).data;
+    same('nothing edited, nothing changed ' + old, await back(await open()), first);
+    for (const [name, k, f, want] of [['recipe', 0, it => setRecipe(D, L, it, 'pipe', old), ['/recipe']], ['modules', 0, it => setModules(D, L, it, [m('speed-module')], old), ['/items']], ['filter', 1, it => setFilters(L, it, ['coal', null, null, null, null], false, old), old ? ['/filters', '/name'] : ['/filters', '/use_filters']], ['priority', 3, it => setSplitter(it, { in: 'left' }, old), ['/input_priority']], ['moved', 0, it => ({ ...it, y: it.y + 4 }), ['/position/y']], ['turned', 1, it => ({ ...it, d: 8 }), ['/direction']]]) same(`only the ${name} ${old}`, paths(first, await back(set(await open(), f, [k]))).sort(), want.map(w => '/blueprint/entities/' + k + w)); }
+  const bare = clean({ blueprint: { entities: [{ entity_number: 1, name: 'lab', position: { x: 1.5, y: 1.5 } }] } }), out = exportOf(L, bare, 'My lab'); same('a name and icons when there are none', [out.label, out.item, out.icons, 'icons' in bare.blueprint], ['My lab', 'blueprint', [{ signal: { name: 'lab' }, index: 1 }], false]); }
 
 /* ---- after an edit ----
    An edit reads again only the buildings it changed. Whatever the edits were, that must give what reading and checking everything anew gives. */

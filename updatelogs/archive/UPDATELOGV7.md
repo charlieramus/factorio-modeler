@@ -181,7 +181,28 @@ and timings.
 
 ## Stage 4 Report
 
-_Pending._
+**"Copy blueprint"** is in the sidebar and under File. It asks for a name and a description, shows the icons, says how many problems are left, and copies all the same. If the browser refuses the clipboard, the string is shown to copy by hand. `src/export.js` is the dialog, `exportOf()` in `src/buildgroup.js` the string.
+
+**Import, edit one thing, export:** a test does this for six kinds of edit in both 1.1 and 2.x, around parts the app does not know. Only the edited values differ. With no edit the string's contents come back identical. A build without a name or icons gets them.
+
+**Files and links:** share format 5 holds a build. A link from each of formats 1 to 4, made with the code from before this stage, is kept in `tests/old-links.json` and opens the same. Above 64,000 characters the app offers the blueprint string or a file instead. The 60-building plastic build is 1,027 characters, 5,000 buildings in regular rows 36,589.
+
+**Walkthrough:** red science at 45 a minute from an empty build, using only the app's own controls. Mouse actions were scripted events, because the test browser refuses real mouse input. I placed one inserter the wrong way and left out poles. The checker found both, "Turn it round" settled the inserter, and the export has 98 buildings and no problems. The rate is worked out by hand: five assembling machines 2 at 0.75 speed, 5 s each. The app does not work out rates until V8.
+
+What was confusing, and is fixed:
+- Typing "Inserter" offered the bulk inserter first. What was typed in full now comes first.
+- Enter did nothing useful with several machines selected. It now picks a recipe for all of them.
+- The description box was narrow and in another font.
+
+**For Charlie:** three exported strings and a checklist are in `docs/TRY-IN-GAME.md`, listed under "Waiting on Charlie" in `NOW.md`. They read back with no unknown buildings and no problems here. **None has been in Factorio, so whether they import, look right or run there is not known.**
+
+**Checked:** both themes, a 390-pixel window, and the offline page opened as a file, where a machine was placed, given a recipe and exported with real key presses only. No console errors. "?" lists the new keys. README has a build section with its own picture, made with text tiles. The unused `panBuild` is gone. Nothing was deployed.
+
+**Numbers:** all 52 test runs pass in 31.6 s. Website 568 kB, 165.7 kB zipped (564 and 165.1 after stage 3). Offline page 1,582 kB, 915 kB zipped. Timings from edit to problems are in the stage 3 report; this stage did not touch that code.
+
+**Left as it is:** splitters look much like two belts, and quality shows only in the panel. Both are under "Known gaps" in `NOW.md`.
+
+Screenshots, kept out of git, in `docs/screenshots/v7/`: `walk-1-empty`, `walk-2-mistakes`, `walk-3-fixed`, `walk-4-export`, `walk-5-done`, `try-2`, `try-3`, `light`, `export-light`, `narrow`, `narrow-panel` and `offline`.
 
 ---
 

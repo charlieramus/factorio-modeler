@@ -1,18 +1,20 @@
 /* A factory as a file or as a link. Both are read back as untrusted: sizes are checked first, then clean() rebuilds the document. No page code. */
 import { clean, object } from './doc.js';
+import { MOST as BUILDINGS, clean as cleanBuild } from './builddoc.js';
 import { settings } from './flow.js';
 import { STYLES } from './paths.js';
 
-const APP = 'factorio-modeler', VERSION = 4, MOST = 5000, LINK = 400000, FILE = 8e6;
+const APP = 'factorio-modeler', VERSION = 5, MOST = 5000, LINK = 400000, FILE = 8e6, BUILD = 64e6;
 const list = v => Array.isArray(v) ? v : [];
 export const BIG = 'This factory is too large to open.';
 const BAD = 'This is not a factory from this app, or part of it is missing.', NEW = 'This factory was made with a newer version of the app. Reload the page and try again.';
 
-/* Version 2 added targets, link styles and waypoints, version 3 full loadouts, version 4 Planet sections. A factory is written as the lowest version that can hold it, which older copies of the app can open. */
+/* Version 2 added targets, link styles and waypoints, version 3 full loadouts, version 4 Planet sections. Version 5 is a build: its blueprint as it is, and what the user said comes in. A factory is written as the lowest version that can hold it, which older copies of the app can open. */
 const full = n => !!(n.mods || n.beacons || n.quality !== undefined);
-const written = doc => doc.outposts.some(g => g.planet) ? 4 : doc.nodes.some(full) ? 3 : doc.nodes.some(n => n.aim) || doc.links.some(l => l.style || l.bends) ? 2 : 1;
+const written = doc => doc.blueprint ? 5 : doc.outposts.some(g => g.planet) ? 4 : doc.nodes.some(full) ? 3 : doc.nodes.some(n => n.aim) || doc.links.some(l => l.style || l.bends) ? 2 : 1;
 /* The short form: every name once, everything else by number, and trailing defaults dropped. */
 export function pack({ name, mode, doc }) {
+  if (doc.blueprint) return { v: 5, m: mode, n: name, b: doc.blueprint, ...(doc.said ? { s: doc.said } : {}) };
   const names = [], at = new Map(), str = s => { if (!s) return -1; if (!at.has(s)) { at.set(s, names.length); names.push(s); } return at.get(s); }, trim = (l, std, keep = 1) => { while (l.length > keep && l[l.length - 1] === std[l.length - 1]) l.pop(); return l; };
   const box = new Map(doc.outposts.map((g, k) => [g.id, k])), mods = l => l.flatMap(m => m ? [str(m[0]), m[1] ?? -1] : [-1, -1]), num = new Map(doc.nodes.map((n, k) => [n.id, k])), spot = v => [v.x / 10, v.y / 10, box.has(v.in) ? box.get(v.in) : -1], std = settings(mode), s = {}; for (const k in std) if (k !== 'mode' && JSON.stringify(doc.settings[k]) !== JSON.stringify(std[k])) s[k] = doc.settings[k];
   return { v: written(doc), m: mode, n: name, s, d: doc.nodes.map(n => n.kind === 'splitter' ? trim([-1, ...spot(n), n.inFirst, n.outFirst, str(n.filter)], [0, 0, 0, -1, null, null, -1]) : trim([str(n.recipe), ...spot(n), str(n.machine), n.limit, str(n.module), str(n.beacon), n.beaconN, n.fuel === 'coal' ? -1 : str(n.fuel), n.up ? 1 : 0, n.up ? n.was : null, str(n.aim), n.aim ? n.rate : null, full(n) ? [n.quality ?? -1, n.mods ? mods(n.mods) : 0, ...(n.beacons || []).map(g => [g.n, g.q ?? -1, ...mods(g.mods)])] : null], [0, 0, 0, -1, -1, null, -1, -1, 0, -1, 0, null, -1, null, null])),
@@ -36,11 +38,16 @@ function rebuild(DATA, name, mode, raw) {
   if (had > MOST || d.links.length > MOST * 4 || list(d.outposts).length > MOST || list(d.notes).length > MOST) return { error: BIG };
   const doc = clean(DATA[mode], mode, d); if (had && !doc.nodes.length) return { error: BAD }; return { name: typeof name === 'string' ? name.slice(0, 60) : '', mode, doc, lost: had - doc.nodes.length };
 }
+function rebuildBuild(DATA, name, mode, raw) {
+  const b = object(raw).blueprint; if (!Object.hasOwn(DATA, mode) || !b || typeof b !== 'object' || Array.isArray(b)) return { error: BAD }; if (list(b.entities).length > BUILDINGS) return { error: BIG };
+  const doc = cleanBuild(raw); return doc.blueprint === b ? { kind: 'build', name: typeof name === 'string' ? name.slice(0, 60) : '', mode, doc, lost: 0 } : { error: BAD };
+}
 export async function toLink(f) { const bytes = await through(new TextEncoder().encode(JSON.stringify(pack(f))), new CompressionStream('deflate-raw'), Infinity); let s = ''; for (let k = 0; k < bytes.length; k += 8192) s += String.fromCharCode(...bytes.subarray(k, k + 8192)); return btoa(s).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, ''); }
 export async function fromLink(DATA, text) {
   if (typeof text !== 'string' || !/^[\w-]+$/.test(text)) return { error: BAD }; if (text.length > LINK) return { error: BIG }; let p;
   try { const bytes = Uint8Array.from(atob(text.replace(/-/g, '+').replace(/_/g, '/')), c => c.charCodeAt(0)); p = object(JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(await through(bytes, new DecompressionStream('deflate-raw'), FILE)))); } catch (e) { return { error: e && e.message === BIG ? BIG : BAD }; }
-  return p.v > VERSION ? { error: NEW } : ![1, 2, 3, 4].includes(p.v) ? { error: BAD } : rebuild(DATA, p.n, p.m, unpack(p));
+  return p.v > VERSION ? { error: NEW } : p.v === 5 ? rebuildBuild(DATA, p.n, p.m, { blueprint: p.b, said: p.s }) : ![1, 2, 3, 4].includes(p.v) ? { error: BAD } : rebuild(DATA, p.n, p.m, unpack(p));
 }
-export const toFile = ({ name, mode, doc }) => JSON.stringify({ app: APP, v: written(doc), name, mode, doc }, null, 1);
-export function fromFile(DATA, text) { if (typeof text !== 'string') return { error: BAD }; if (text.length > FILE) return { error: BIG }; let p; try { p = object(JSON.parse(text)); } catch (e) { return { error: BAD }; } return p.app !== APP ? { error: BAD } : p.v > VERSION ? { error: NEW } : rebuild(DATA, p.name, p.mode, p.doc); }
+/* A build is written without line breaks, since it can be many times larger than a factory. */
+export const toFile = ({ name, mode, doc }) => JSON.stringify({ app: APP, v: written(doc), name, mode, doc }, null, doc.blueprint ? 0 : 1);
+export function fromFile(DATA, text) { if (typeof text !== 'string') return { error: BAD }; if (text.length > (text.startsWith(`{"app":"${APP}","v":5,`) ? BUILD : FILE)) return { error: BIG }; let p; try { p = object(JSON.parse(text)); } catch (e) { return { error: BAD }; } return p.app !== APP ? { error: BAD } : p.v > VERSION ? { error: NEW } : p.v === 5 ? rebuildBuild(DATA, p.name, p.mode, p.doc) : rebuild(DATA, p.name, p.mode, p.doc); }

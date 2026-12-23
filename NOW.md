@@ -4,7 +4,7 @@ The canvas rebuild (V1, V2), V3 (rate targets, movable links, stats sidebar), V4
 
 **Planets are done.** Promethium science from a fresh start takes one dialog: six planets, linked, in one undo step. Rates only: no rockets, ships or travel time.
 
-**Freebuild is half done, and V7 is next.** V5 and V6 are finished: a blueprint can be opened, looked at and checked, and the app follows its belts and pipes and says why it will not run. A build cannot be changed yet (V7), and it is not compared with a plan or timed (V8).
+**Freebuild is three quarters done, and V8 is next.** V5 to V7 are finished: a blueprint can be opened, checked and followed, and a build can be made from nothing, changed and copied back into the game. No export has been tried in Factorio yet. A build is not compared with a plan or timed (V8).
 
 ## Works
 - A first visit: dark theme, right-angle links, items per minute, stats open, and a start panel that says how to begin. charlieramus.com is the main link there and always at the end of the tab row. The menu bar explains itself.
@@ -23,7 +23,10 @@ The canvas rebuild (V1, V2), V3 (rate targets, movable links, stats sidebar), V4
 - Paste a Factorio blueprint, 1.1 or 2.x, or pick one from a book, and see it drawn to scale in its own tab, with recipes, modules, pole and beacon areas and pipe connections. 5,000 buildings pan at 60 fps.
 - Mistakes in a blueprint are listed, marked and one click away, along with what was not checked: placement, belts, inserters, fuel, labs and fluids. One mistake is shown once, where it was made, with how many machines it stops and the way it was followed.
 - Click a belt to see what is on each lane and everything before and after it, or a pipe to see its whole network and the fluid. What has to come from outside is listed with a guess, which you can accept or correct.
-- `npm test` runs everything side by side in under half a minute, and says how long each part took.
+- Build from empty ground with the game’s keys: place, drag lines, undergrounds and poles, turn, mirror, copy, paste, move, upgrade. Overlaps are refused before they happen.
+- Set recipes, modules, quality, filters and priorities, and copy settings between buildings. Problems update after each edit: 7 ms with 200 buildings, 55 ms with 5,000. A mistake with one certain answer has a button that settles it.
+- Copy a build as a blueprint string with a name, description and icons, or share it as a link or a file. Changing one thing in an opened blueprint changes only that in the string.
+- `npm test` runs everything side by side in about half a minute, and says how long each part took.
 
 ## Known gaps
 - **Moving an area** leaves the machines in it where they are.
@@ -37,7 +40,8 @@ The canvas rebuild (V1, V2), V3 (rate targets, movable links, stats sidebar), V4
 - **Two windows editing the same factory:** the last edit wins. Different factories are safe.
 - Fit stops at 10% zoom, so a factory more than about 6,000 units tall does not fit on screen at once.
 - Beacons shared between machines are counted once per machine, so their number, power and cost come out too high. The sidebar says so.
-- **Builds:** 2.x curved rails, half-diagonals and ramps are drawn as plain blocks.
+- **Builds:** 2.x curved rails, half-diagonals and ramps are drawn as plain blocks. Splitters look much like two belts, and quality shows only in the panel.
+- **Trains, circuits and landfill cannot be edited**, only kept as they are.
 - **The check stays quiet when it is unsure**: heat, spoiling, asteroids, circuits, trains, robots and modded buildings are not followed, and the sidebar says so when a build has them.
 - **A turned belt on the way out is not reported**, only one on the way in. The things on it just stop there.
 - **A belt left open on purpose** can still be called an error if it stops one to three tiles short of the next. One of 35 public 2.x blueprints has such a gap.
@@ -46,15 +50,16 @@ The canvas rebuild (V1, V2), V3 (rate targets, movable links, stats sidebar), V4
 ## For whoever is next
 1. Every total shown anywhere comes from `stats()` in `src/stats.js`; `src/side.js` only draws it. Working back to raw items is in `src/raw.js`, and takes the planner, so the sidebar does it only once typing stops. Loadouts are read and written only through `src/loadout.js`. `limitFor()` and `capOf()` are in `src/flow.js`, link shapes in `src/paths.js`, and the way right-angle links go in `src/route.js`. Everything the app says about itself is in `src/words.js`.
 2. A new field on a document must be added in three places: `clean()` in `src/doc.js`, and `pack()` and `unpack()` in `src/share.js`. The round-trip test fails if one is missed, but only if `make()` in `tests/share.test.js` sets the field.
-3. Old share links are out in the world once this is used. Never change what formats 1 to 4 mean; add a format 5. Format 4 is a factory with sections. A factory is written in the lowest format that can hold it.
+3. Old share links are out in the world once this is used. Never change what formats 1 to 5 mean; add a format 6. Format 4 is a factory with sections, format 5 a build. A factory is written in the lowest format that can hold it. `tests/old-links.json` holds a real link of each older format.
 4. The first script in `index.html` checks the preferences version from `src/prefs.js`. Change both together.
 5. A section is an outpost with a `planet`. Which planet a machine is on comes only from `src/place.js`; never read `settings.planet` for that. A link crosses planets when `places()` gives its two ends a different `site`: each space platform is a site of its own, and two sections on one planet share a site. `spread()` in `src/spread.js` decides what is made where, `buildOver()` in `src/across.js` turns that into sections, machines and links, and neither has page code. The spaceport is `docks` from `survey()` in `src/doc.js`: a view of links, never saved. `onSite()` gives one planet's machines, `flown()` in `src/stats.js` what flies, and `perPlanet()` in `src/raw.js` what each planet has to dig up. A new way to make links must refuse fluids as `linkUp()` does. Pictures and names are in `src/planets.js`, colours in `src/style.css`, the badge in `src/badge.js`, joined tabs in `src/tabs.js`. `elsewhere()` in `src/autobuild.js` picks a planet for an empty factory, and `tests/planets.test.js` names the items that no planet makes.
 6. The canvas captures the pointer only once it moves. Capturing on press sends clicks and double-clicks to the canvas and not to what was clicked.
 7. `src/trace.js` follows a build: `beltsOf()` the lanes, `carryOf()` what is in each place and how it got there, `plumbOf()` the fluid networks. All are kept for each reading of a build, and buildings are named by their place in `see().list`. V8 builds on these. `check()` in `src/check.js` gives the problems, as `of` (where to change something), `hit` (who suffers) and `trail` (the way followed). A new rule needs a line in `RULES`, and a test both ways or `tests/check.test.js` fails. What the user said comes in is in the build's `said`, by position.
-8. For V7: a build is kept exactly as it was pasted. Undo keeps up to 200 whole copies, so large builds will need something lighter once they can be changed. A changed build is read, followed and checked afresh: about 65 ms for 5,000 buildings.
+8. Editing a build: rules for one building are in `src/buildedit.js`, for groups, wires and export in `src/buildgroup.js`, for settings in `src/buildset.js`, all without page code. They make a plan first and `apply()` it inside `change()`. The hand is `src/hand.js`, the panel’s controls `src/buildfit.js`. Edits stay in the version the blueprint is in, 1.1 or 2.x. Entries are shared between undo steps, so never change one in place. `see()` keeps its reading for each document object: never call it on one still being changed. Above 800 buildings checks run just after drawing, and `ready()` in `src/buildside.js` says whether they are done.
 
 ## Waiting on Charlie
 What publishing needs. Nothing is deployed, and the repository is private.
+- **Three exported blueprints to paste into the game:** does each import, look the same and run? The strings and a short checklist are in `docs/TRY-IN-GAME.md`. Until you say so, nothing may claim that exports work in Factorio.
 - **Two or three Space Age players to try it first.** Best is one who has been to every planet, one who is on their second, and one who has only played the base game. Ask each to plan a science pack they have not made yet, and watch where they stop. The split between planets is the part most in need of a real player's eye.
 - **The artwork:** whether the icons may go into a public build. Until then the icon sheet and the screenshots with icons stay out of git. The app looks finished without them, with text tiles.
 - **Making the repository public**, so that the app's "Code on GitHub" link and the note's "open an issue" work. Until then visitors get "not found".

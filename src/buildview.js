@@ -126,7 +126,6 @@ function show() {
 let shown = null; export function drawBuild() { if (shown !== current()) { shown = current(); chosen = null; group = []; many = []; line = []; } ask(); }
 export const look = o => { Object.assign(seeView(), o); ask(); saveLater(); };
 export function zoomBuild(by, cx, cy) { const b = stageBox(); look(zoomed(seeView(), by, cx === undefined ? b.width / 2 : cx - b.left, cy === undefined ? b.height / 2 : cy - b.top, OUT.build)); }
-export const panBuild = (dx, dy) => { const v = seeView(); look({ x: v.x + dx, y: v.y + dy }); };
 /* Show these buildings, or all of them, with some tiles to spare around them. */
 export function fitBuild(list = seen().list, spare = 0) { const b = stageBox(); if (!list.length) return look({ x: b.width / 2, y: b.height / 2, k: 1 }); const wide = b.width - (picked() && b.width > 700 ? 316 : 0); look(fitted(bounds(list).map((v, k) => (v + (k < 2 ? -spare : spare)) * TILE), wide, b.height - (picked() && innerWidth <= 640 ? innerHeight * 0.42 + 8 : 0), OUT.build)); }
 /* Where a building is on screen, so the panel can keep out of its way. */

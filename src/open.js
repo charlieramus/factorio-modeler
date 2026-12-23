@@ -10,7 +10,7 @@ import { $, h } from './format.js';
 
 const dialog = $('#blueprint'), MANY = 12, SOME = 4;
 /* The game lets names hold markup, such as [color=red]Trains[/color] or [item=lab]. Shown here as plain words. */
-const plain = t => t.replace(/\[\/?(color|font)(=[^\]]*)?\]/g, '').replace(/\[[a-z-]+=([^\]]*)\]/g, '$1').trim();
+export const plain = t => t.replace(/\[\/?(color|font)(=[^\]]*)?\]/g, '').replace(/\[[a-z-]+=([^\]]*)\]/g, '$1').trim();
 const count = (n, one) => `${n.toLocaleString('en-US')} ${one}${n === 1 ? '' : 's'}`;
 /* Whether pasted text is worth trying as a blueprint: a digit and then a long run of base64, or its bare JSON. */
 export const looksLike = t => /^\s*(\d[A-Za-z0-9+/\s]{30,}={0,2}\s*$|\{\s*"(blueprint|blueprint_book|deconstruction_planner|upgrade_planner)")/.test(t);

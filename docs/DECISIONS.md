@@ -221,3 +221,19 @@ Source: the developer's release notes: [1.3.1 summary panel](https://store.steam
 - **A fluid alone on its side can use any slot there.** Not written down that we found, but real plastic plants take gas on the first slot in 43 cases and on the second in 41. Two fluids over three slots use the outer ones, going by three cryogenic plants.
 - **A pump splits a network in two** and carries fluid one way. Valves too.
 - **A line of pipes comes from outside only at its end.** When the same line goes on after a gap of up to three tiles, the gap is a mistake.
+
+## 2026-12-23: Editing a build
+
+- **Edits stay in the blueprint's own version.** A 1.1 blueprint is written back as 1.1, with its old names, directions and filter inserters. What the app does not know is never touched.
+- **Overlaps are refused, everything else is reported.** Placing over a building of the same kind replaces it and keeps its settings.
+- **Keys follow the game,** except: arrows move the keyboard's cursor, so W A S D move the view; Shift+1 to 0 fills a slot, because browsers keep Ctrl+1 to 9; Shift+C and Shift+V also copy and paste settings.
+- **Quality is the building's own.** Copying settings leaves it alone.
+- **A machine without a recipe is not a problem** until an inserter reaches it or a pipe joins it.
+- **A fix button must be certain.** It is tried out of sight first, and offered only for an underground or inserter that looks turned round. It changes nothing unless fewer errors are left.
+- **No partial check.** A full one takes about 55 ms with 5,000 buildings, so it runs right after the edit is drawn. Until then old results are dimmed and say "Checking…".
+
+## 2026-12-23: Sharing a build
+
+- **Format 5 is a build:** its blueprint as it is, and what the user said comes in. Older copies of the app say it is from a newer version.
+- **A link stops at 64,000 characters.** Browsers cut addresses at different lengths. Above it the app offers the blueprint string or a file. 5,000 buildings in regular rows take 36,589.
+- **An export changes nothing but what was edited.** It gets the tab's name, and icons only if it had none. Problems are mentioned and never stop it.

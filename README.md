@@ -22,6 +22,8 @@ Draw a factory on a canvas and see how many machines each step needs, what flows
 - `src/check.js`, `src/problems.js`: finding mistakes in a build, with no page code, and the list of them in the sidebar
 - `src/trace.js`, `src/carried.js`: following belts, inserters and pipes to see what can arrive where, with no page code, and what the panel and sidebar say about it
 - `src/open.js`, `src/buildview.js`, `src/buildside.js`: opening a blueprint, drawing it, and what the sidebar and panel say about it
+- `src/buildedit.js`, `src/buildgroup.js`, `src/buildset.js`, `src/fix.js`: changing a build, one building or many, their settings, and mistakes with one certain answer, with no page code
+- `src/hand.js`, `src/buildings.js`, `src/buildfit.js`, `src/export.js`: what you hold and every key and drag, the list of buildings and quick bar, the settings in the panel, and "Copy blueprint"
 - `src/view.js`: zooming and fitting, the same for plans and builds, with no page code
 - `src/store.js`, `src/tabs.js`: the open factories, with undo, redo and saving in the browser, and the tab strip and File menu
 - `src/share.js`, `src/picture.js`: files, share links and the PNG
@@ -33,6 +35,7 @@ Draw a factory on a canvas and see how many machines each step needs, what flows
 - `src/words.js`, `src/start.js`, `src/tips.js`: what the app says about itself, including the note from its maker, the start panel with the "?" sheet, and the menu bar's explanations
 - `src/icons.js`: item and machine icons, or text tiles without them
 - `tools/`: regenerates the recipe data and the icon sheet
+- `docs/TRY-IN-GAME.md`: exported blueprints to try in Factorio
 - `docs/DECISIONS.md`: the rules the canvas follows, with worked numbers
 
 ## Using the canvas
@@ -54,11 +57,22 @@ Draw a factory on a canvas and see how many machines each step needs, what flows
 - **Point at** anything in the menu bar to read what it does. **Shortcuts** in the menu bar, or **?**, lists every key and says who made this.
 - **Drag** pans, **scroll** zooms, **right-drag** or **Shift-drag** selects several. Ctrl+C, X, V, D, A, Z and Y do what you expect; F fits everything on screen; arrow keys move the selection.
 
+## Building it yourself
+
+Freebuild places real buildings on the ground, checks them as you go, and copies them out as a blueprint. It does not work out rates yet, and exports have not been tried in the game yet.
+
+![Red science built in the app, shown with text tiles because the icons are not in this repository](docs/screenshot-build.png)
+
+- **Start** with the + beside the tabs, for either game. Press E to pick a building, or 1 to 0 for the quick bar.
+- **Click** to place and **drag** to lay a line. Belts turn with the drag, undergrounds come in pairs and poles are spaced to reach. Drag with the right button to remove.
+- **R** turns, **H** and **V** mirror, **Q** takes up what is under the cursor, **U** upgrades. With an empty hand, drag over buildings to select them, then copy, cut, paste or move them.
+- **Select a building** to set its recipe, modules, quality, filters or priorities. Enter picks a recipe, also for several at once. Shift+right-click copies a building's settings and Shift+click pastes them.
+- **Problems** are listed after each edit. Where only one answer is certain, "Turn it round" settles it.
+- **Copy blueprint** puts the string for the game on the clipboard, with a name, a description and icons. File also makes a share link or saves a file.
+
 ## Looking at a blueprint
 
-This is the first part of Freebuild. A build can be looked at and checked, but not changed yet.
-
-- **Paste a blueprint string** anywhere (Ctrl+V), or use File. It opens in a tab of its own. A book asks which blueprint to open.
+- **Paste a blueprint string** anywhere (Ctrl+V), or use File. It opens in a tab of its own, and pasted into a build it goes in your hand. A book asks which blueprint to open. What the app does not know is kept as it is.
 - **Click a building** for its recipe, modules, direction and position. Ticks in the sidebar show the areas of poles and beacons and where pipes connect.
 - **Click a belt** to see what is on each lane, with the belts before it outlined and those after it filled in. Click a pipe for its whole network and the fluid in it.
 - **Needs from outside** lists what has to come in and where, guessed from what the machines need. Accept the guesses, or select the belt, chest or pipe and say what it is.

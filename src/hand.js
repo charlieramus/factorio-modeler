@@ -116,7 +116,7 @@ function step([dx, dy], far, wide = false) {
   hover.hidden = true; const s = seeView(), t = TILE * s.k, b = stageBox(), m = Math.max(40, t * 2), x = middle(key)[0] * t + s.x, y = middle(key)[1] * t + s.y, low = b.height - 90, by = (v, hi) => v < m ? m - v : v > hi - m ? hi - m - v : 0; const mx = by(x, b.width), my = by(y, low); if (mx || my) look({ x: s.x + mx, y: s.y + my });
   if (brush && !brush.items && (wide || act)) { act ||= { kind: 'lay', keys: true, path: [middle(from || key)], line: lineFrom(from || key), last: from || key }; extend(key); } else if (wide && !brush) { anchor ||= from || key; chooseMany(inBox(anchor, key)); } else anchor = null; refresh();
 }
-function enter() { if (!key) step([0, 0], 0); if (brush) { put(); act = null; return refresh(); } const v = under(middle(key)); if (v && v === picked() && openRecipe()) return; choose(v); }
+function enter() { if (!key && !brush && chosenAll().length && openRecipe()) return; if (!key) step([0, 0], 0); if (brush) { put(); act = null; return refresh(); } const v = under(middle(key)); if (v && v === picked() && openRecipe()) return; choose(v); }
 
 /* ---- pointers ---- */
 /* The tiles from one to the next, so that a fast pointer leaves none out. */

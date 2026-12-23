@@ -135,6 +135,8 @@ export function planPaste(L, doc, items, wires) { const p = planPut(L, doc, item
 export function blueprintOf(L, DATA, clip, label = '') {
   const d = blank(); d.blueprint = { ...(label ? { label } : {}), ...d.blueprint, version: clip.version }; apply(L, DATA, d, planPaste(L, d, clip.items, clip.wires)); return { ...d.blueprint, icons: iconsFor(L, now(L, d)) };
 }
+/* The whole build for the game: just as it is, with the given name, and icons if it has none. */
+export function exportOf(L, doc, label) { const b = doc.blueprint, had = Array.isArray(b.icons) && b.icons.length; return { ...b, item: 'blueprint', ...(label ? { label } : {}), ...(had ? {} : { icons: iconsFor(L, see(L, doc)) }) }; }
 export function iconsFor(L, s) {
   const n = new Map(), old = s.updated; for (const v of s.list) if (v.b) { const k = v.b.i || v.name; n.set(k, (n.get(k) || 0) + (/belt|pipe|pole|inserter|wall|rail/.test(v.b.t) ? 0.01 : 1)); }
   return [...n].sort((a, b) => b[1] - a[1] || (a[0] < b[0] ? -1 : 1)).slice(0, 4).map(([name], k) => ({ signal: { ...(old ? { type: 'item' } : {}), name: old ? formerly(name) : name }, index: k + 1 }));
