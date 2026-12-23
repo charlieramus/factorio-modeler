@@ -69,11 +69,12 @@ addEventListener('storage', e => {
 
 /* ---- editing ---- */
 /* Every edit goes through here. Edits sharing a tag, such as each key typed into one field, become one undo step until seal(). */
+const told = ({ blueprint, ...rest }) => rest;
 let open = null; export const seal = () => { open = null; };
 export function change(edit, tag = null) {
   /* A build can hold thousands of buildings, so its edits put new objects in place of old ones and share the rest with the undo history. */
   const b = building(), next = b ? { ...tab.doc } : structuredClone(tab.doc); edit(next); if (!b) prune(D(), next);
-  if (b ? next.blueprint === tab.doc.blueprint && JSON.stringify(next.said) === JSON.stringify(tab.doc.said) : JSON.stringify(next) === JSON.stringify(tab.doc)) return false;
+  if (b ? next.blueprint === tab.doc.blueprint && JSON.stringify(told(next)) === JSON.stringify(told(tab.doc)) : JSON.stringify(next) === JSON.stringify(tab.doc)) return false;
   if (!tag || tag !== open) { tab.past.push(tab.doc); if (tab.past.length > KEEP) tab.past.shift(); }
   open = tag; tab.future = []; tab.doc = next; saveSoon(); tell(); return true;
 }

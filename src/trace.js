@@ -85,6 +85,7 @@ const FUEL = { chemical: 'coal', nutrients: 'nutrients', food: 'bioflux', nuclea
    Gives { t, has, who, sources, machines, needs }:
    `has[place]` is a Map from each item to the ways it got there, the shortest first, as { p, i, by }: the place and item before, and the building that moved it, or { src } or { make } where it began. `who[place]` is its building, `part[place]` 'lane', 'in', 'out', 'box' or 'ground'.
    `sources` are where unknown things come in, as { kind, list, key, lanes, said, guess, idle }: 'entrance', 'chest', 'drill', 'train', or 'other' for what the user cannot say.
+   `begin` lists where things start, as [place, item, { src or make, by }]. `ways` are the ways on from each place, as { to, by, only, not }, where `by` is -1 for a belt.
    `machines` is a Map from a building to { in, out, wants, fuel, any }. `needs` is what they lack, as { m, item, from }, with the sources that might bring it. An item can also be "fuel", "smelt" or "science". */
 export function carry(L, DATA, seen, said = {}, mode = 'sa') {
   const t = beltsOf(L, seen), F = factsOf(DATA, mode), list = seen.list, N = t.own.length, has = Array.from({ length: N }, () => new Map()), who = [...t.own], part = new Array(N).fill('lane'), ways = t.out.map(l => l.map(v => ({ to: v.to, by: -1, only: v.only && nameIn(v.only) ? [nameIn(v.only)] : null, not: v.not && nameIn(v.not) ? [nameIn(v.not)] : null })));
@@ -162,7 +163,7 @@ export function carry(L, DATA, seen, said = {}, mode = 'sa') {
   for (const [k, M] of machines) { const h = has[M.in], got = [...h.keys()], real = got.filter(i => !unknown(i)); if (M.any && !M.wants.length) continue; const lack = M.wants.filter(i => !h.has(i)); if (M.fuel && !real.some(i => F.fuels.get(i)?.includes(M.fuel))) lack.push('fuel'); if (M.furnace && !real.some(i => F.turns.has(M.furnace + ' ' + i))) lack.push('smelt'); if (M.lab && !real.length) lack.push('science');
     for (const item of lack) { const from = got.filter(unknown).map(i => ({ s: sourceOf(i), is: can(i, item, M) })).filter(v => v.is), full = from.filter(v => !sources[v.s].part); needs.push({ m: k, item, from: full.length ? full : from }); } }
   guess(sources, needs, has, t); for (const s of sources) s.idle = s.kind === 'entrance' && s.part && !s.wants.size && !s.said.some(Boolean);
-  return { t, has, who, part, ways, sources, machines, needs, cuts, boxes, arms: arms.map(a => ({ k: a.k, from: on.get(tile(...a.from))?.k ?? -1, to: a.to2 })), facts: F };
+  return { t, has, who, part, ways, begin, sources, machines, needs, cuts, boxes, arms: arms.map(a => ({ k: a.k, from: on.get(tile(...a.from))?.k ?? -1, to: a.to2 })), facts: F };
 }
 /* Shares out what is wanted over the unknown sources: the most wanted first, each to the source with the least on it so far. A machine that has been given its iron no longer asks the next belt for it. */
 function guess(sources, needs) {

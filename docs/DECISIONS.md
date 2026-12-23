@@ -237,3 +237,14 @@ Source: the developer's release notes: [1.3.1 summary panel](https://store.steam
 - **Format 5 is a build:** its blueprint as it is, and what the user said comes in. Older copies of the app say it is from a newer version.
 - **A link stops at 64,000 characters.** Browsers cut addresses at different lengths. Above it the app offers the blueprint string or a file. 5,000 buildings in regular rows take 36,589.
 - **An export changes nothing but what was edited.** It gets the tab's name, and icons only if it had none. Problems are mentioned and never stop it.
+
+## 2026-12-23: How fast a build runs
+
+- **Steady running only.** What a build does once it has settled, with everything it needs. Not a tick by tick simulation.
+- **Belts are not links.** On a real belt the first machine takes first, so nothing of `src/flow.js` is used. A lane carries half of what its belt does. What goes straight on comes first, then what joins from the side, then what inserters put down.
+- **Inserter speeds are estimates.** The turning speed in the game's data gives all 30 values of [the wiki's chest to chest table](https://wiki.factorio.com/Inserters) once rounded down to whole, even ticks. Putting down on a belt is within 2.5% of its other table, except for the long-handed inserter, where the wiki has up to 4.3% less. Picking up from a belt has no table for 2.x, so we use the same rule there.
+- **Hand size and belt stacking are settings of a build,** none at first. So are mining productivity and the planet.
+- **Fluids have no limit** inside joined pipes. The pumps' own limit is left out.
+- **A way in is a full lane** unless a rate is typed. A mixed lane whose items are not used in the proportion they come in stops, as in the game.
+- **No answer is better than a wrong one.** A part that does not settle, or where what goes in is not what is used, gets no numbers. About 9% of 193 real blueprints have such a part, nearly always belts with several things on them or belts in a ring.
+- **Format 6 is a build with a typed rate or its own settings.** Builds without them are still written as format 5, so older copies of the app can open them.

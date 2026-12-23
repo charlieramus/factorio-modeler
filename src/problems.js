@@ -25,5 +25,5 @@ export function problemSection(redraw, before) {
     open && h('p', { class: 'why' }, why), open && h('ul', {}, l.slice(0, MOST).map(one)), open && l.length > MOST && h('p', { class: 'why' }, `And ${n(l.length - MOST)} more, marked on the build.`)); };
   const part = (title, level) => { const l = [...groups].filter(([k]) => k.startsWith(level)); return l.length > 0 && [h('h4', {}, title), l.map(group)]; };
   return h('section', {}, h('h3', {}, h('div', { class: 'sum' }, h('span', {}, 'Problems'), h('b', {}, all.length ? n(all.length) : 'None'))), !errors && h('p', { class: 'why' }, seen().list.length ? 'No errors in what was checked.' : 'Nothing to check.'), part('Errors', 'error'), part('Worth a look', 'look'), quiet > 0 && h('p', { class: 'why' }, quiet > 1 ? `${n(quiet)} machines have no recipe yet.` : 'One machine has no recipe yet.'),
-    h('h4', {}, 'Not checked'), h('ul', { class: 'notyet' }, left.map(t => h('li', {}, t))));
+    left.length > 0 && [h('h4', {}, 'Not checked'), h('ul', { class: 'notyet' }, left.map(t => h('li', {}, t)))]);
 }

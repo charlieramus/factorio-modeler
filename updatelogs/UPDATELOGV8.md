@@ -45,7 +45,35 @@ little ore. Report the working, and three small builds for Charlie to time in th
 
 ## Stage 1 Report
 
-_Pending._
+**The app can now work out how fast a build runs.** Nothing shows the numbers yet, that is stage 2. The rules are in `src/throughput.js`, with no page code: the steady rate of every machine, inserter, belt lane, way in and way out, and why each machine is not running faster.
+
+**How it works:** every place where two things join holds an offer (the most that could come) and an ask (the most that could be taken), and the smaller one flows. These are swept over the build until they stop changing. A belt serves whoever comes first, so nothing of `src/flow.js` could be reused.
+
+**Worked by hand, all in `tests/throughput.test.js`:**
+
+| Build | Working | Result |
+|---|---|---|
+| Smelting column, one full belt | A stone furnace makes 1 plate in 3.2 s, 0.3125 a second. A lane of ore is 7.5 a second, enough for 24 furnaces | 24 of 26 run, 7.5 plates a second |
+| Red science | 5 s a pack in five assembling machines 2 is 0.75 a second. The gear machine makes 1.5 a second, so it is half busy | 45 a minute |
+| One slow inserter | 70 ticks a swing, one plate each: 0.857 a second. A gear takes two | 0.4286 gears a second |
+| Beaconed row | 1.25 × (1 + 4 × 0.5 + 4 beacons × 1.5 × 0.5 × 2 modules × 0.5) = 7.5 times the speed, a gear is 0.5 s. A beacon further off adds nothing | 15 gears a second |
+| Too little ore | 1 ore a second typed, for ten furnaces that could use 3.125 | 1 plate a second, the first furnaces full |
+
+**Inserters against the wiki:** the chest to chest table comes out exactly, all 30 values. Chest to belt is within 2.5%, except the long-handed inserter: we say up to 4.3% more. The wiki has 1.2 a second there and the game's own turning speed gives 1.25. From a belt the wiki has no table for 2.x, so that is the least certain.
+
+**On the page:** a build has its own Settings now: planet, inserter capacity, stacks on belts and mining productivity, and below them what the rates assume, with fluids moving without limit among them. A way in takes a typed rate for each lane, beside where you say what comes in. "per min / per sec" is there on builds too. A build with a typed rate or settings is saved in a new format 6; everything older opens as before.
+
+**Loops and mixed belts:** every sweep ends, at the latest after 500,000 visits. When a part has not settled, or what goes in is not what is used, that part gets no numbers and says so. Of 193 real blueprints 175 settle completely. The other 18 are mostly large bases, belts with several things on them and belts in a ring. The two largest files tried earlier were not run again.
+
+**Different from the plan:** labs have no recipe in the data, so they count 60 seconds for one of each pack. Boilers are taken to burn at full power. Both are said in Settings. New in the layout data, from the installed 2.1.28: turning speed, hand sizes and lab speed.
+
+**Time:** 5,000 buildings in about 0.1 s. The worst real one, 7,391 buildings that never settle, took 4.8 s with five others running beside it, which is too long to do on the page while editing. Stage 2 has to deal with that.
+
+**Checks:** all 53 test runs pass in 29.1 s, 357 new checks among them. The build passes: 572 kB, 166.9 kB zipped. In the browser (gstack's own headless one): opened red science, typed 30 a minute, saw 0.5 per second after switching, saw it saved, and undid it. No console errors.
+
+**For Charlie to time:** three small builds at the end of `docs/TRY-IN-GAME.md`: 25.7 gears, 50 circuits and 51.4 plates a minute. Nobody has timed them in the game yet.
+
+Screenshots, kept out of git in `docs/screenshots/v8/`: `settings.png`, `typed-rate.png`.
 
 ---
 

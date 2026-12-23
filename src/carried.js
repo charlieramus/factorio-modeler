@@ -1,11 +1,11 @@
 /* What belts, chests and machines hold in the open build, and telling the app what comes in from outside. The working out is carry() in trace.js. */
 import L from './data/layout-sa.json';
 import { DATA, app, change, doc, seal } from './store.js';
-import { tell } from './builddoc.js';
+import { tell, tellRate } from './builddoc.js';
 import { isPipe, itemOf, nameOf, plumbed, seen } from './buildside.js';
 import { choose, fitBuild } from './buildview.js';
 import { icon } from './icons.js';
-import { h } from './format.js';
+import { h, parseLimit, per, rate } from './format.js';
 import { carryOf, origins, sourceOf, unknown } from './trace.js';
 
 export const carried = () => carryOf(L, DATA, seen(), doc(), app.mode);
@@ -40,7 +40,9 @@ function sayPart(s) {
   const wet = s.kind === 'pipes'; offer(wet); const l = lanesOf(s), two = s.lanes.length > 1, set = (lane, v) => put(s, l.map((o, k) => k === lane ? v : o)), what = wet ? 'What is in these pipes' : s.kind === 'entrance' ? 'What comes in here' : s.kind === 'chest' ? 'What is in it' : s.kind === 'train' ? 'What the train brings' : s.list.length > 1 ? `What these ${n(s.list.length)} drills dig` : 'What it digs';
   const lane = (k, i) => { const said = l[k], label = two ? LANES[k] : what; return h('div', { class: 'say' }, two && h('span', { class: 'by' }, LANES[k]), said && !said.length && h('span', {}, 'Nothing'), (said || []).map(i => h('button', { type: 'button', class: 'chip', 'aria-label': `Take away ${lower(i)}, ${label.toLowerCase()}`, title: 'Take away', onclick: () => set(k, said.length > 1 ? said.filter(o => o !== i) : null) }, h('span', { class: 'pic' }, icon(i, name(i))), name(i), ' ×')),
     h('input', { type: 'text', list: 'items', autocomplete: 'off', spellcheck: 'false', placeholder: wet ? 'Fluid' : said ? 'And…' : 'Item', 'aria-label': `Add ${wet ? 'a fluid' : 'an item'}, ` + label.toLowerCase(), oninput: e => e.target.classList.remove('bad'), onchange: e => { const id = names.get(e.target.value.trim().toLowerCase()); if (!id) { e.target.classList.toggle('bad', !!e.target.value.trim()); return; } set(k, wet ? [id] : [...new Set([...(said || []), id])]); } })); };
-  return [h('h3', {}, what), s.lanes.map(lane), open(s) && h('p', { class: 'why' }, wet && !s.wants.size ? `A guess: ${guessText(s)}.` : `A guess from what the machines ${wet ? 'on it' : 'after it'} need: ${guessText(s)}.`), (open(s) || !wet || s.said[0]) && h('div', { class: 'acts' }, open(s) && h('button', { type: 'button', class: 'main', onclick: () => put(s, guessed(s)) }, 'Use the guess'), !wet && s.said.some(v => !v) && h('button', { type: 'button', onclick: () => put(s, lanesOf(s).map((v, k) => v || (s.kind !== 'entrance' || s.lanes.includes(k) ? [] : null))) }, s.said.some(Boolean) ? 'Nothing else' : 'Nothing'), s.said.some(Boolean) && h('button', { type: 'button', onclick: () => put(s, null) }, 'Take back'))];
+  /* How much, for a way in: as much as fits unless a rate is typed. */
+  const much = k => { const now = doc().rates?.[s.key]?.[k] ?? null, full = L.buildings[at(s.list[0]).name].s / 2; return h('label', { class: 'say' }, h('span', { class: 'by' }, two ? 'At' : 'At a rate of'), h('input', { type: 'text', inputmode: 'decimal', autocomplete: 'off', value: now === null ? '' : String(+(now * app.unit).toPrecision(10)), placeholder: `${rate(full)}, all it can`, 'aria-label': `Rate ${per()}, ${two ? LANES[k].toLowerCase() : 'what comes in here'}`, oninput: e => e.target.classList.toggle('bad', parseLimit(e.target.value) === undefined), onchange: e => { const v = parseLimit(e.target.value); if (v === undefined) return; change(d => tellRate(d, s.key, k, v === null ? null : v / app.unit)); seal(); } }), h('span', {}, per())); };
+  return [h('h3', {}, what), s.lanes.map((k, i) => [lane(k, i), s.kind === 'entrance' && !(l[k] && !l[k].length) && much(k)]), open(s) && h('p', { class: 'why' }, wet && !s.wants.size ? `A guess: ${guessText(s)}.` : `A guess from what the machines ${wet ? 'on it' : 'after it'} need: ${guessText(s)}.`), (open(s) || !wet || s.said[0]) && h('div', { class: 'acts' }, open(s) && h('button', { type: 'button', class: 'main', onclick: () => put(s, guessed(s)) }, 'Use the guess'), !wet && s.said.some(v => !v) && h('button', { type: 'button', onclick: () => put(s, lanesOf(s).map((v, k) => v || (s.kind !== 'entrance' || s.lanes.includes(k) ? [] : null))) }, s.said.some(Boolean) ? 'Nothing else' : 'Nothing'), s.said.some(Boolean) && h('button', { type: 'button', onclick: () => put(s, null) }, 'Take back'))];
 }
 
 /* The fluids of a building: what is in a pipe, or what each of a machine's slots makes or wants. */

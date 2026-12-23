@@ -7,7 +7,7 @@ export const LINKS = [['charlieramus.com', 'https://charlieramus.com'], ['Code o
 export const MORE = 'See more of my work at';
 export const WUBE = 'Factorio item and machine art © Wube Software Ltd. Unofficial fan project, not affiliated with or endorsed by Wube.';
 
-/* The menu bar, by button. now: { undo, redo, any, machines, dark, sa }, for what there is at the moment.
+/* The menu bar, by button. now: { undo, redo, any, machines, dark, sa, build }, for what there is at the moment.
    Each gives [name, what it does, shortcut], or one sentence saying what it needs while it can do nothing. */
 export const TIPS = {
   base: () => ['Base game', 'plan a factory without the Space Age expansion'],
@@ -24,7 +24,7 @@ export const TIPS = {
   fit: now => now.any ? ['Fit', 'show the whole factory on screen', 'F'] : 'Nothing to fit yet, so place a recipe first.',
   tidy: now => now.machines ? ['Tidy', 'line up the selection or everything, and clear the waypoints in between', 'T'] : 'Nothing to tidy yet, so place a recipe first.',
   file: () => ['File', 'share, save, open or clear a factory, or save a picture of it'],
-  options: now => ['Settings', now.sa ? 'choose the belts, links, planet, quality and research' : 'choose the belts, links and research'],
+  options: now => ['Settings', now.build ? 'choose the research and planet its rates are worked out with, and see what they leave out' : now.sa ? 'choose the belts, links, planet, quality and research' : 'choose the belts, links and research'],
   theme: now => now.dark ? ['Light', 'switch to the light theme'] : ['Dark', 'switch to the dark theme'],
   help: () => ['Shortcuts', 'see every key, and who made this', '?'],
 };
