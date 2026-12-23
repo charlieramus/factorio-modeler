@@ -1,7 +1,9 @@
 /* The row of factories, the menus, and everything that moves a factory in or out of the app. */
-import { DATA, allTabs, building, current, deleteTab, doc, duplicateTab, newTab, openTab, renameTab } from './store.js';
+import { DATA, allTabs, building, current, deleteTab, doc, duplicateTab, level, moveTab, newTab, openTab, renameTab } from './store.js';
 import { NAME } from './doc.js';
-import { fit, say } from './canvas.js';
+import { enter, fit, removeSection, renameSection, say } from './canvas.js';
+import { placeAt } from './place.js';
+import { face, planetName } from './planets.js';
 import { fromFile, fromLink, toFile, toLink } from './share.js';
 import { picture } from './picture.js';
 import { buildPicture } from './buildview.js';
@@ -23,15 +25,22 @@ menu.addEventListener('keydown', e => { const l = [...menu.querySelectorAll('but
 addEventListener('pointerdown', e => { if (!menu.hidden && !menu.contains(e.target) && !(owner && owner.contains(e.target))) closeMenu(); }, true);
 
 /* ---- tabs ---- */
+/* naming: the tab whose name is being typed, a factory's id or that and a section's. */
 const row = $('#tabs'); let naming = null;
-function rename(t) { naming = t.id; showTabs(); const i = row.querySelector('input'); if (i) { i.focus(); i.select(); } }
+function rename(key) { naming = key; showTabs(); const i = row.querySelector('input'); if (i) { i.focus(); i.select(); } }
 export function remove(t) { const back = deleteTab(t.id); say(`Deleted “${t.name}”.`, back && ['Undo', back]); }
 /* While factories for both games are open, the Space Age ones say so, because opening one switches the game. */
 export function showTabs() { const both = new Set(allTabs().map(t => t.mode)).size > 1;
   if (naming && row.contains(document.activeElement) && row.querySelector('input') === document.activeElement) return;
-  const field = t => { const done = keep => { if (naming !== t.id) return; naming = null; const v = i.value; i.blur(); if (keep) renameTab(t.id, v); showTabs(); }, i = h('input', { type: 'text', value: t.name, maxlength: NAME, 'aria-label': 'Factory name', onblur: () => done(true), onkeydown: e => { e.stopPropagation(); if (e.key === 'Enter') done(true); else if (e.key === 'Escape') done(false); } }); return i; };
-  row.replaceChildren(...allTabs().map(t => { const on = t === current(); if (naming === t.id) return field(t); const b = h('button', { type: 'button', 'aria-current': on && 'page', class: 'tab', title: `${t.name} (${t.kind === 'build' ? 'build, ' : ''}${t.mode === 'sa' ? 'Space Age' : 'base game'})`, onclick: () => openTab(t.id), ondblclick: () => rename(t) }, t.kind === 'build' && h('i', { 'aria-label': 'Build: ' }, '▦'), t.name, both && t.mode === 'sa' && h('small', { title: 'Space Age' }, 'SA'));
-    return on ? h('span', { class: 'on' }, b, h('button', { type: 'button', class: 'dots', 'aria-label': 'Factory menu', 'aria-haspopup': 'menu', onclick: e => openMenu(e.currentTarget, [['Rename', () => rename(t)], ['Duplicate', () => duplicateTab(t.id)], ['Delete', () => remove(t)]]) }, '⋯')) : b; }), h('button', { type: 'button', class: 'tab', title: 'New factory', 'aria-label': 'New factory', onclick: () => { newTab(); fit(); } }, '+')); row.querySelector('.on')?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+  const field = (key, name, label, set) => { const done = keep => { if (naming !== key) return; naming = null; const v = i.value; i.blur(); if (keep) set(v); showTabs(); }, i = h('input', { type: 'text', value: name, maxlength: NAME, 'aria-label': label, onblur: () => done(true), onkeydown: e => { e.stopPropagation(); if (e.key === 'Enter') done(true); else if (e.key === 'Escape') done(false); } }); return i; };
+  const dots = (label, rows) => h('button', { type: 'button', class: 'dots', 'aria-label': label, 'aria-haspopup': 'menu', onclick: e => openMenu(e.currentTarget, rows()) }, '⋯'), count = allTabs().length;
+  row.replaceChildren(...allTabs().map((t, k) => { const on = t === current(), sections = t.kind === 'plan' && t.mode === 'sa' ? t.doc.outposts.filter(g => g.planet) : [], at = on && sections.length ? placeAt(doc(), level()).id : '', here = on && !at, own = sections.length > 0 && t.doc.settings.planet;
+    const go = id => { openTab(t.id); enter(id); }, menu = () => dots('Factory menu', () => [['Rename', () => rename(t.id)], ['Duplicate', () => duplicateTab(t.id)], ...(k > 0 ? [['Move left', () => moveTab(t.id, -1)]] : []), ...(k < count - 1 ? [['Move right', () => moveTab(t.id, 1)]] : []), ['Delete', () => remove(t)]]);
+    const kind = `${t.kind === 'build' ? 'build, ' : ''}${t.mode === 'sa' ? 'Space Age' : 'base game'}`, b = naming === t.id ? field(t.id, t.name, 'Factory name', v => renameTab(t.id, v)) : h('button', { type: 'button', 'aria-current': here && 'page', class: 'tab', title: own ? `${t.name}, main factory on ${planetName(own)} (${kind})` : `${t.name} (${kind})`, 'aria-label': own && `${t.name}, main factory on ${planetName(own)}`, onclick: () => own ? go('') : openTab(t.id), ondblclick: () => rename(t.id) },
+      own && face(own), t.kind === 'build' && h('i', { 'aria-label': 'Build: ' }, '▦'), h('span', {}, t.name), own && h('em', {}, planetName(own)), both && t.mode === 'sa' && h('small', { title: 'Space Age' }, 'SA')), main = on && naming !== t.id ? h('span', { class: here ? 'on' : 'mine' }, b, menu()) : b; if (!own) return main;
+    /* A factory on several planets is one group: its own tab and one for each section, under a line in the planets' colours. */
+    const planet = (id, e) => h('span', { class: 'part ' + id }, e); return h('span', { class: 'joined', role: 'group', 'aria-label': `${t.name}, a factory on several planets` }, planet(own, main), sections.map(g => { const key = t.id + ' ' + g.id, place = planetName(g.planet), same = g.name.startsWith(place), open = at === g.id; if (naming === key) return planet(g.planet, field(key, g.name, 'Section name', v => renameSection(g.id, v)));
+      const s = h('button', { type: 'button', class: 'tab', 'aria-current': open && 'page', title: `${g.name}, on ${place}, part of ${t.name}`, 'aria-label': `${same ? g.name : `${g.name}, on ${place}`}, part of ${t.name}`, onclick: () => go(g.id), ondblclick: () => rename(key) }, face(g.planet), h('span', {}, g.name), !same && h('em', {}, place)); return planet(g.planet, open ? h('span', { class: 'on' }, s, dots('Section menu', () => [['Rename', () => rename(key)], ['Delete', () => removeSection(g.id)]])) : s); })); }), h('button', { type: 'button', class: 'tab', title: 'New factory', 'aria-label': 'New factory', onclick: () => { newTab(); fit(); } }, '+')); row.querySelector('.on')?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
 }
 
 /* ---- in and out ---- */

@@ -1,8 +1,8 @@
 /* The canvas: draws nodes and links, and turns pointer actions into edits. Nodes are DOM elements, links are SVG. */
-import { D, OUT, app, building, change, current, doc, itemName, level, saveSoon, seal, seeView, setLevel } from './store.js';
+import { D, OUT, app, building, change, current, doc, itemName, level, saveSoon, seal, seeView, setLevel, undo } from './store.js';
 import { autobuild, elsewhere, preferred } from './autobuild.js';
 import { CELL, MID, layout, size } from './layout.js';
-import { BENDS, COLOURS, GRID, countBy, deep, drop, freshId, grab, group, newSplitter, ports, roundUp, setBends, slots, snap, survey, things, trail, ungroup } from './doc.js';
+import { BENDS, COLOURS, GRID, NAME, countBy, deep, drop, freshId, grab, group, newSplitter, ports, roundUp, setBends, slots, snap, survey, things, trail, ungroup } from './doc.js';
 import { configure, lockedFor } from './solver.js';
 import { neighbours, ruledOut, placeAt, places, settle, settled, whyGrounded } from './place.js';
 import { told as shifted } from './moves.js';
@@ -281,11 +281,19 @@ export const leave = () => { const path = trail(doc(), level()); if (path.length
 export function groupPicked() { if (!picked.size) return; let id; change(d => { id = group(d, picked, level()); }); seal(); pick([id]); reveal(id); focusNode(id); }
 export function ungroupPicked() { const boxes = [...picked].filter(i => i[0] === 'g'); if (!boxes.length) return; const out = [], tell = across(d => boxes.forEach(i => out.push(...ungroup(d, i)))); pick([...out, ...[...picked].filter(i => i[0] !== 'g')]); tell(); }
 
+/* Links to what is gone go with it, in prune(). */
+const without = (d, ids) => { for (const k of ['nodes', 'outposts', 'notes']) d[k] = d[k].filter(v => !ids.has(v.id)); };
+/* Delete a Planet section and everything in it, from its tab. */
+export function removeSection(id) {
+  const g = doc().outposts.find(v => v.id === id), ids = deep(doc(), [id]), n = doc().nodes.filter(v => ids.has(v.id)).length; if (trail(doc(), level()).some(v => v.id === id)) enter(g.in);
+  change(d => without(d, ids)); seal(); say(`Deleted “${g.name}”${n ? ` and the ${n === 1 ? 'machine' : n + ' machines'} in it` : ''}.`, ['Undo', undo]);
+}
+export const renameSection = (id, name) => { name = name.trim().slice(0, NAME); if (name) change(d => { d.outposts.find(g => g.id === id).name = name; }); seal(); };
 /* The whole selection or link. While a waypoint is selected that goes first, unless `all`. */
 export function remove(all) {
   if (all !== true && !picked.size && picturedBend !== null) return dropBend();
   const w = picturedLink && seen.wires.get(picturedLink), gone = new Set(w ? w.ids : []); if (!picked.size && !w) return; const ids = deep(doc(), picked);
-  change(d => { d.nodes = d.nodes.filter(n => !ids.has(n.id)); d.outposts = d.outposts.filter(g => !ids.has(g.id)); d.notes = d.notes.filter(t => !ids.has(t.id)); d.links = d.links.filter(l => !gone.has(l.id)); }); seal(); pick([]); stage.focus({ preventScroll: true });
+  change(d => { d.links = d.links.filter(l => !gone.has(l.id)); without(d, ids); }); seal(); pick([]); stage.focus({ preventScroll: true });
 }
 let clip = null, mouse = null, pastes = 0;
 const taken = () => ({ mode: app.mode, ...grab(doc(), picked) });

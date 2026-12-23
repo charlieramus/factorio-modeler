@@ -29,7 +29,7 @@ T.setGame('base'); ok('the game switch is for plans', T.building() && T.app.mode
 
 /* Copy, rename, delete and put back. */
 T.duplicateTab('bbb'); const copy = T.current(); ok('copy', copy.kind === 'build' && copy.id !== 'bbb' && copy.doc.blueprint.label === 'new'); same('copy name', copy.name, 'Saved copy'); T.change(d => { d.blueprint.label = 'copy'; }); same('apart', T.allTabs()[1].doc.blueprint.label, 'new');
-T.renameTab(copy.id, 'Other'); same('names', names(), ['Gears', 'Saved', 'Other']); const back = T.deleteTab(copy.id); ok('gone', !localStorage.getItem(PRE + copy.id) && names().length === 2); back(); leave(); ok('back with its history', T.current() === copy && T.canUndo() && read(copy.id).kind === 'build');
+T.renameTab(copy.id, 'Other'); same('names', names(), ['Gears', 'Saved', 'Other']); T.moveTab(copy.id, 1); T.moveTab(copy.id, -1); same('moved left, and not past the end', names(), ['Gears', 'Other', 'Saved']); T.current().id === copy.id && T.moveTab(copy.id, 1); same('and back', names(), ['Gears', 'Saved', 'Other']); const back = T.deleteTab(copy.id); ok('gone', !localStorage.getItem(PRE + copy.id) && names().length === 2); back(); leave(); ok('back with its history', T.current() === copy && T.canUndo() && read(copy.id).kind === 'build');
 for (const id of [copy.id, 'aaa']) T.deleteTab(id); const last = T.deleteTab('bbb'); ok('a plan stands in for the last tab', names().join() === 'Factory 1' && !T.building()); last(); same('and leaves again', names(), ['Saved']);
 
 /* New tabs. */

@@ -125,7 +125,17 @@ planets between two ordinary ones. Report screenshots.
 
 ## Stage 3 Report
 
-_Pending._
+**Done.** `npm test` (35 runs) and `npm run build` pass.
+
+- **A factory with sections is a group** in the tab row: its own tab, with its main planet, and one tab for each section, joined under one line in the planets' colours. Its background and the gaps around it set it apart from other factories. Clicking a planet tab opens that section, also in a factory that was not open.
+- **A section's tab** has its own small menu while it is open: rename and delete. Deleting asks nothing, says how many machines went, and offers Undo, which gave back the exact document. A link to Nauvis went with it and came back; no link was left without both ends.
+- **Reordering:** the app had no way to reorder tabs, so "Move left" and "Move right" are now in the factory menu. Renaming, moving, duplicating and closing act on the whole factory, because sections are part of its document.
+- **Keyboard and screen readers:** every planet tab says which factory it belongs to ("Vulcanus, part of Science"), the group has a name, and exactly one tab is marked as the current one. Enter on a tab opens it and puts the focus on the canvas.
+- **Many and narrow:** 17 factories with 57 tabs at 1440, 700 and 375 pixels wide: the open tab always scrolls into view, the row stays one line high, and the page never scrolls sideways.
+
+**Found by the crowded test:** with a base game factory open, drawing the tabs of a Space Age group crashed, because planet names were looked up in the base game's data. They now always come from Space Age's.
+
+**Screenshots:** `.gstack/v11/tabs.png` and `many.png`, not in git. One factory of three planets between two ordinary ones, in both themes.
 
 ---
 
