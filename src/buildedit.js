@@ -1,6 +1,6 @@
 /* The rules for changing a build: placing, removing, moving, turning and mirroring buildings. No page code.
    An item is a building that is not in a build yet, or where one is going: { name, x, y, d, out, mirror, more, no }. `d` is its direction in 16 steps, `out` whether an underground is the way out,
-   `more` everything else in its entry, understood or not, and `no` its number in the blueprint it came from.
+   `more` everything else in its entry, understood or not, `no` its number in the blueprint it came from, and `sieve` whether it was one of the filter inserters of 1.1.
    Nothing here changes what it is given. plan…() works out an edit and what is in its way, and commit() writes it on a copy. So the same plan can be shown before it is made. */
 import { formerly, isOld } from './blueprint.js';
 import { groundOf, see, stand, tilesOf } from './builddoc.js';
@@ -16,7 +16,7 @@ export const placeable = b => b.d > 0 && !b.x && !/rail|train|platform-hub|simpl
 
 /* ---- items ---- */
 export function itemFrom(v, raw) { const { entity_number: no, name, position, direction, type, mirror, ...more } = raw; return { name: v.name, x: v.x, y: v.y, d: v.d, out: v.out, mirror: v.e.mirror === true, more: ENDS.has(v.b?.t) || type === undefined ? more : { ...more, type }, no }; }
-export const standing = (L, it) => stand(L, { name: it.name, position: { x: it.x, y: it.y }, direction: it.d, type: it.out ? 'output' : 'input', mirror: it.mirror });
+export const standing = (L, it) => stand(L, { name: it.name, position: { x: it.x, y: it.y }, direction: it.d, type: it.out ? 'output' : 'input', mirror: it.mirror, ...(it.more?.quality ? { quality: it.more.quality } : {}) });
 /* Where a building goes when it is held over a point: always on whole tiles. */
 export function snap(L, it, x, y) { const [w, h] = size(L.buildings[it.name], it.d); return { ...it, x: Math.round(x - w / 2) + w / 2, y: Math.round(y - h / 2) + h / 2 }; }
 
@@ -39,14 +39,20 @@ export function mirrored(L, it, down = false) {
 
 /* ---- plans ----
    { set, drop, add, same, blocked, why }: `set` is a Map from a building's place in the blueprint to the item it becomes, `drop` the places of those that go, `add` new items,
-   `same` how many were there already, `why` a reason the whole plan is refused, and `blocked` the ones that cannot go where they are, as { v, by } with what is in the way. */
+   `same` how many were there already, `met` which of those stands for which item by its number, `why` a reason the whole plan is refused, and `blocked` the ones that cannot go where they are, as { v, by } with what is in the way. */
 const ELDER = 'A blueprint from Factorio 1.1 cannot hold a mirrored building.';
-const none = () => ({ set: new Map(), drop: new Set(), add: [], same: 0, blocked: [], why: '' });
+const none = () => ({ set: new Map(), drop: new Set(), add: [], same: 0, met: new Map(), blocked: [], why: '' });
 /* Whether one building goes straight over another, keeping its settings, as the game's fast replace does. */
 export const replaces = (v, o) => !!v.b && !!o.b && v.x === o.x && v.y === o.y && v.box[2] - v.box[0] === o.box[2] - o.box[0] && v.box[3] - v.box[1] === o.box[3] - o.box[1] && (v.name === o.name || !!v.b.over && v.b.over === o.b.over);
 /* Everything a building would stand on that the game does not allow, apart from those in `but`. */
 function inWay(L, on, v, but) { const l = new Set(); for (const k of tilesOf(v)) for (const o of on.get(k) || []) if (!but?.has(o.i) && !l.has(o) && clash(L, v, o)) l.add(o); return [...l]; }
 
+/* A machine with fewer slots keeps the modules it has room for, as when the game hands the rest back. */
+function roomFor(b, more) {
+  const { items, ...rest } = more, room = b?.m || 0, mod = k => typeof k === 'string' && /-module(-\d)?$/.test(k); if (!items || typeof items !== 'object') return more; let left = room;
+  const l = Array.isArray(items) ? items.map(v => !mod(v?.id?.name) || !Array.isArray(v.items?.in_inventory) ? v : { ...v, items: { ...v.items, in_inventory: v.items.in_inventory.filter(s => !(s?.stack >= room)) } }).filter(v => !mod(v?.id?.name) || v.items?.in_inventory?.length !== 0) : Object.entries(items).map(([k, n]) => { if (!mod(k)) return [k, n]; const c = Math.min(n, left); left -= c; return [k, c]; }).filter(([, n]) => n > 0);
+  return !l.length ? rest : JSON.stringify(Array.isArray(items) ? l : Object.fromEntries(l)) === JSON.stringify(items) ? more : { ...rest, items: Array.isArray(items) ? l : Object.fromEntries(l) };
+}
 /* Put items on the ground. */
 export function planPut(L, doc, items) {
   const s = see(L, doc), on = groundOf(s), p = none(), taken = new Set();
@@ -54,8 +60,8 @@ export function planPut(L, doc, items) {
   for (const it of items) {
     const v = standing(L, it), by = inWay(L, on, v, p.drop); if (!by.length) { p.add.push(it); continue; }
     const [o] = by; if (by.length === 1 && replaces(v, o) && !taken.has(o.i)) {
-      taken.add(o.i); const ends = ENDS.has(o.b.t); if (v.name === o.name && v.d === o.d && (!ends || v.out === o.out) && !Object.keys(it.more || {}).length) { p.same++; continue; }
-      const had = itemFrom(o, list(doc.blueprint.entities)[o.i]); p.set.set(o.i, { ...it, mirror: v.name === o.name ? it.mirror : false, more: { ...had.more, ...it.more } }); continue;
+      taken.add(o.i); const ends = ENDS.has(o.b.t); if (v.name === o.name && v.d === o.d && (!ends || v.out === o.out) && !Object.keys(it.more || {}).length) { p.same++; p.met.set(it.no, o.i); continue; }
+      const had = itemFrom(o, list(doc.blueprint.entities)[o.i]); p.set.set(o.i, { ...it, mirror: v.name === o.name ? it.mirror : false, more: v.name === o.name ? { ...had.more, ...it.more } : roomFor(v.b, { ...had.more, ...it.more }) }); continue;
     }
     /* A splitter goes over the belts it stands on. */
     if (v.b?.t === 'splitter' && by.every(b => b.b.over === BELT && b.b.w === 1 && !taken.has(b.i))) { by.forEach(b => p.drop.add(b.i)); p.add.push(it); continue; }
@@ -68,7 +74,7 @@ export function planRemove(L, doc, places) { const p = none(), byPlace = new Map
 /* Put buildings that are here somewhere else. f(item, v) gives the item it becomes, or null to leave it. */
 export function planMove(L, doc, places, f) {
   const s = see(L, doc), p = none(), on = groundOf(s), ids = new Set(places), raw = list(doc.blueprint.entities);
-  for (const v of s.list) { if (!ids.has(v.i) || locked(v)) continue; const it = itemFrom(v, raw[v.i]), to = f(it, v); if (!to) continue; if (to.x === it.x && to.y === it.y && to.d === it.d && to.out === it.out && to.mirror === it.mirror && to.more === it.more) { p.same++; continue; } p.set.set(v.i, to); if (to.mirror && !it.mirror && isOld(doc.blueprint)) return { ...none(), why: ELDER }; }
+  for (const v of s.list) { if (!ids.has(v.i) || locked(v)) continue; const it = itemFrom(v, raw[v.i]), to = f(it, v); if (!to) continue; if (to.x === it.x && to.y === it.y && to.d === it.d && to.out === it.out && to.mirror === it.mirror && to.more === it.more && to.name === it.name) { p.same++; continue; } p.set.set(v.i, to.name === it.name ? to : { ...to, more: roomFor(L.buildings[to.name], to.more) }); if (to.mirror && !it.mirror && isOld(doc.blueprint)) return { ...none(), why: ELDER }; }
   const moving = new Set(p.set.keys()); for (const to of p.set.values()) { const v = standing(L, to), by = inWay(L, on, v, moving); if (by.length) p.blocked.push({ v, by }); } return p;
 }
 /* Turn one building that stands somewhere. An underground turns round instead, together with its other end, as in the game. `pair` gives the place of that end, or undefined. */
@@ -79,7 +85,7 @@ export function planTurn(L, doc, i, by, pair) {
 /* ---- what is held at the cursor ---- */
 const AHEAD = { 0: [0, -1], 4: [1, 0], 8: [0, 1], 12: [-1, 0] }, UNDER = new Set(['underground-belt', 'pipe-to-ground']);
 /* Which way a building goes under the ground, and how far, or null. */
-const below = v => v.b?.t === 'underground-belt' ? { d: v.out ? (v.d + 8) % 16 : v.d, far: v.b.reach } : v.b?.t === 'pipe-to-ground' ? { d: (v.d + 8) % 16, far: v.b.pipes.flatMap(p => p.c).find(q => q.u).u } : null;
+export const below = v => v.b?.t === 'underground-belt' ? { d: v.out ? (v.d + 8) % 16 : v.d, far: v.b.reach } : v.b?.t === 'pipe-to-ground' ? { d: (v.d + 8) % 16, far: v.b.pipes.flatMap(p => p.c).find(q => q.u).u } : null;
 /* The other end of an underground, by place, if it has one. */
 export function partner(L, s, v) {
   const u = below(v), way = u && AHEAD[u.d]; if (!way) return undefined; const on = groundOf(s);
@@ -100,7 +106,7 @@ export const idle = p => !p.set.size && !p.drop.size && !p.add.length;
 /* An entry for an item, or the one it had with only what is different changed. In a 1.1 blueprint it is written the 1.1 way. */
 function write(L, it, no, old, raw = null, v = null) {
   const e = raw ? { ...raw } : { ...(no === undefined ? {} : { entity_number: no }), name: '' }, b = L.buildings[it.name], d = old ? it.d >> 1 : it.d;
-  if (v?.name !== it.name) e.name = !old ? it.name : /filter-/.test(raw?.name || '') && /^(fast|bulk)-inserter$/.test(it.name) ? it.name === 'fast-inserter' ? 'filter-inserter' : 'stack-filter-inserter' : formerly(it.name);
+  if (v?.name !== it.name) e.name = !old ? it.name : (it.sieve || /filter-/.test(raw?.name) || !raw && it.more?.filters?.length) && /^(fast|bulk)-inserter$/.test(it.name) ? it.name === 'fast-inserter' ? 'filter-inserter' : 'stack-filter-inserter' : formerly(it.name);
   if (v?.x !== it.x || v.y !== it.y) e.position = { x: it.x, y: it.y }; if (v?.d !== it.d) { if (d) e.direction = d; else delete e.direction; }
   if (b && ENDS.has(b.t)) { if (v?.out !== it.out || v.name !== it.name) e.type = it.out ? 'output' : 'input'; } else if (v && ENDS.has(v.b?.t)) delete e.type; if ((e.mirror === true) !== !!it.mirror) { if (it.mirror) e.mirror = true; else delete e.mirror; }
   const more = it.more || {}; for (const k in e) if (!OWN.has(k) && !Object.hasOwn(more, k)) delete e[k]; for (const k in more) if (e[k] !== more[k]) e[k] = more[k]; return e;

@@ -7,7 +7,7 @@ import { openSettings, showPanel } from './panel.js';
 import { copyLoad, pasteLoad } from './fitting.js';
 import { seen } from './buildside.js';
 import { drawBuild, fitBuild, onChoose, zoomBuild } from './buildview.js';
-import { handKey, showHand } from './hand.js';
+import { handKey, pasteHere, showHand } from './hand.js';
 import { showSide, sideOver, toggleSide } from './side.js';
 import { pickerOpen } from './picker.js';
 import { menuOpen, newBuild, openFile, openMenu, readAddress, saveFile, savePicture, shareLink, showTabs } from './tabs.js';
@@ -28,7 +28,7 @@ const middle = () => { const b = stageBox(); return [b.left + b.width / 2 - 150,
 const clear = () => { pick([]); change(d => { d.nodes = []; d.links = []; d.outposts = []; d.notes = []; }); seal(); };
 const KEYS = [['N or double-click', 'Add a recipe'], ['B', 'Auto-build'], ['S', 'Splitter, or put one into the selected link'], ['0 to 9', 'Type a limit for the selected machine'], ['M', 'Count the limit in machines or items'], ['Enter', 'Edit the limit, open an outpost, write in a note'], ['R, Shift+R', 'Round up the selection or everything, or undo it'], ['G, Shift+G', 'Group into an outpost, ungroup'], ['Esc', 'Clear the selection, then leave the outpost'], ['L, A', 'Add a note, add an area around the selection'], ['T', 'Tidy the selection or everything'], ['I', 'Open or close the stats'], ['F, +, −', 'Fit, zoom in, zoom out'], ['Right-drag, Shift+drag', 'Draw a box to select. Shift with the right button adds'], ['Ctrl+A', 'Select all'], ['Arrows, Shift+arrows', 'Move the selection'], ['Ctrl+C, X, V, D', 'Copy, cut, paste, duplicate'], ['Ctrl+V', 'Open a copied blueprint string in a new tab'], ['Shift+C, Shift+V', 'Copy a loadout, paste it onto the selection'], ['Drag a link’s label', 'Bend the link there'], ['Double-click a link', 'Add a waypoint there'], ['Delete', 'Delete the selection, link or waypoint'], ['Ctrl+Z, Ctrl+Y', 'Undo, redo'], ['?', 'This list']];
 /* What works on a build. */
-const BUILD_KEYS = [['E', 'Pick a building'], ['1 to 0', 'Take up what is in the quick bar'], ['Shift+1 to 0', 'Keep what you hold, or point at, in that slot'], ['Q', 'Take up what is under the cursor, or put away what you hold'], ['Click, Enter', 'Place what you hold, or see what a building is set to'], ['R, Shift+R', 'Turn what you hold or point at, and turn it back'], ['H, V', 'Mirror left to right, or top to bottom'], ['Right-drag', 'Remove'], ['Delete, X', 'Remove the selected building'], ['Arrows, Ctrl+arrows', 'Move the keyboard’s cursor by 1 or 5 tiles'], ['Drag, W A S D', 'Move around'], ['Middle-drag, Space+drag', 'Move around with something in your hand'], ['Scroll, +, −', 'Zoom in, zoom out'], ['F', 'Fit'], ['Esc', 'Put away what you hold, then clear the selection'], ['I', 'Open or close the list of buildings and problems'], ['Ctrl+V', 'Open a blueprint string in a new tab'], ['Ctrl+Z, Ctrl+Y', 'Undo, redo'], ['?', 'This list']];
+const BUILD_KEYS = [['E', 'Pick a building'], ['1 to 0', 'Take up what is in the quick bar'], ['Shift+1 to 0', 'Keep what you hold, or point at, in that slot'], ['Q', 'Take up what is under the cursor, or put away what you hold'], ['Click, Enter', 'Place what you hold, or select a building'], ['Drag, Shift+arrows', 'Lay a line of what you hold, or select several'], ['Ctrl+click', 'Add to the selection, or take from it'], ['Drag a selection, M', 'Move it'], ['Ctrl+C, X, V', 'Copy, cut, paste. A blueprint string works too'], ['U, Shift+U', 'One tier up, or down'], ['R, Shift+R', 'Turn what you hold or point at, and turn it back'], ['H, V', 'Mirror left to right, or top to bottom'], ['Right-drag', 'Remove'], ['Delete, X', 'Remove what is selected'], ['Arrows, Ctrl+arrows', 'Move the keyboard’s cursor by 1 or 5 tiles'], ['W A S D, middle-drag, Space+drag', 'Move around'], ['Scroll, +, −', 'Zoom in, zoom out'], ['F', 'Fit'], ['Esc', 'Put away what you hold, then clear the selection'], ['I', 'Open or close the list of buildings and problems'], ['Ctrl+Z, Ctrl+Y', 'Undo, redo'], ['?', 'This list']];
 const openKeys = () => openHelp(building() ? BUILD_KEYS : KEYS);
 const newBuilds = [['New build, base game', () => newBuild('base')], ['New build, Space Age', () => newBuild('sa')]];
 const act = { undo, redo, tidy, fit: () => building() ? fitBuild() : fit(), auto: openBuild, auto2: openBuild, options: openSettings, options2: openSettings, help: openKeys, help2: openKeys, add: () => addAt(...middle()), split: () => { const [x, y] = middle(); splitHere(x + 150, y); }, note: () => addNote(false, ...middle()), area: () => addNote(true, ...middle()), theme: () => setApp({ theme: app.theme === 'dark' ? 'light' : 'dark' }),
@@ -46,10 +46,10 @@ document.addEventListener('keydown', e => {
   else if (/^[0-9.]$/.test(k) && picked.size === 1) typeLimit(k); else if (k === 'enter' && t.classList.contains('node')) { if (t.dataset.id[0] === 'g') enter(t.dataset.id); else if (t.dataset.id[0] === 't') writeNote(t.dataset.id); else if (t.querySelector('.limit')) t.querySelector('.limit').focus(); else return; } else if (k === 'n' || k === '/') act.add(); else if (k === 'f') fit(); else if (k === '+' || k === '=') zoom(1.2); else if (k === '-') zoom(1 / 1.2); else return;
   e.preventDefault();
 });
-/* A blueprint string opens wherever it is pasted, except into a text field. Anything else pastes what was copied on the canvas. */
+/* A blueprint string opens wherever it is pasted, except into a text field, and in a build it goes in the hand. Anything else pastes what was copied. */
 document.addEventListener('paste', e => {
   if (busy() || pickerOpen() || menuOpen() || document.querySelector('dialog[open]') || (e.target.closest && e.target.closest('input, select, textarea'))) return; const text = e.clipboardData ? e.clipboardData.getData('text/plain') : '';
-  e.preventDefault(); if (looksLike(text)) openString(text); else if (!building()) paste();
+  e.preventDefault(); if (building()) pasteHere(text, looksLike(text)); else if (looksLike(text)) openString(text); else paste();
 });
 all();
 readAddress();

@@ -28,6 +28,9 @@ export function buildSections(faults, outside) {
     h('section', {}, head('Buildings', n(s.list.length - odd.reduce((t, v) => t + v[1], 0))), known.length ? rows(known) : h('p', { class: 'why' }, 'Nothing here.'))].filter(Boolean);
 }
 
+/* What the panel says about several. */
+export function aboutMany(l) { const all = tally({ list: l }), more = all.slice(12).reduce((t, v) => t + v[1], 0); return [h('h2', {}, `${n(l.length)} buildings`), h('ul', {}, all.slice(0, 12).map(([k, c]) => h('li', {}, h('span', { class: 'pic' }, icon(faceOf(k), nameOf(k))), h('span', {}, nameOf(k)), h('b', {}, n(c))))), more > 0 && h('p', { class: 'why' }, `And ${n(more)} of other kinds.`)].filter(Boolean); }
+
 /* ---- one building ---- */
 /* What comes before and after a belt, as buildings, or for a pipe everything it is joined to, as `net`. Null for anything else. */
 const PIPES = new Set(['pipe', 'pipe-to-ground', 'storage-tank', 'infinity-pipe', 'pump', 'valve']); export const isPipe = v => !!v.b && PIPES.has(v.b.t);

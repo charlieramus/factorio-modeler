@@ -81,14 +81,19 @@ export function pipeEnds(v) {
 export function ghost(c, list, view) { c.save(); c.globalAlpha = 0.72; paint(c, { list }, { ...view, bare: true }); c.restore(); }
 /* f(c, view) draws over the build. view: { x, y, t, w, h, dpr, X, Y, ink }, with X and Y from tiles to the screen. */
 const over = []; export const onPaint = f => over.push(f);
-let chosen = null, group = [], line = [], asked = false; const hears = []; export const onChoose = f => hears.push(f);
+/* chosen: the one the panel is about. many: several selected together, and then none is chosen. group: what is outlined with the chosen one because a problem is about them all. */
+let chosen = null, many = [], group = [], line = [], asked = false; const hears = []; export const onChoose = f => hears.push(f);
 /* Buildings are remembered by their place in the blueprint, because saying what comes in makes a new reading of the build. */
 /* An edit can shift those places, and then the building's number tells which one it was. */
 const byPlace = new WeakMap(), hold = v => ({ i: v.i, no: v.e.entity_number }), find = ({ i, no }) => { const s = seen(); let m = byPlace.get(s); if (!m) byPlace.set(s, m = { i: new Map(s.list.map(v => [v.i, v])), no: null }); const v = m.i.get(i); if (v && v.e.entity_number === no) return v; m.no ||= new Map(s.list.map(v => [v.e.entity_number, v])); return no !== undefined && m.no.get(no) || null; };
 /* The selected building, or null. */
 export const picked = () => chosen && building() && chosen.tab === current() ? find(chosen) : null;
 /* Select a building. `all` are the ones outlined with it, such as the others in a problem, and `route` the way something was followed, shown instead of what the building is joined to. */
-export function choose(v, all = v ? [v] : [], route = []) { line = route.map(hold); chosen = v ? { tab: current(), ...hold(v) } : null; group = all.map(hold); ask(); hears.forEach(f => f()); }
+export function choose(v, all = v ? [v] : [], route = []) { line = route.map(hold); chosen = v ? { tab: current(), ...hold(v) } : null; group = all.map(hold); many = []; ask(); hears.forEach(f => f()); }
+/* Select several. One is chosen like any other. */
+export function chooseMany(l) { if (l.length < 2) return choose(l[0] || null); chosen = null; group = []; line = []; many = l.map(hold); many.tab = current(); ask(); hears.forEach(f => f()); }
+/* Everything selected, which is what the keys and buttons work on. */
+let had = null; export function chosenAll() { const s = seen(); if (had && had.s === s && had.many === many && had.chosen === chosen) return had.l; const v = picked(), l = v ? [v] : many.tab === current() ? many.map(find).filter(Boolean) : []; had = { s, many, chosen, l }; return l; }
 /* How many buildings the followed way has, when a problem shows one. */
 export const followed = () => picked() ? line.length : 0;
 export const flagged = () => picked() ? group.map(find).filter(Boolean) : [];
@@ -112,9 +117,9 @@ export function ask() { if (!asked && building()) { asked = true; requestAnimati
 function show() {
   asked = false; if (!building()) return; const w = site.clientWidth, high = site.clientHeight, dpr = devicePixelRatio || 1, v = seeView(); if (!w || !high) return;
   if (ground.width !== Math.round(w * dpr) || ground.height !== Math.round(high * dpr)) { ground.width = Math.round(w * dpr); ground.height = Math.round(high * dpr); }
-  PEN.setTransform(dpr, 0, 0, dpr, 0, 0); const p = picked(), at = { x: v.x + inset, y: v.y, t: TILE * v.k, w, h: high, dpr }; paint(PEN, seen(), { ...at, marks: (c, X, Y, t) => { if (p) trail(c, X, Y, t, w, high, p); if (p) for (const { box: [a, b, z, o] } of flagged()) for (const [k, wide] of [['ground', 6], ['sel', 3]]) { c.strokeStyle = ink(k); c.lineWidth = wide; c.strokeRect(X(a) - 2, Y(b) - 2, (z - a) * t + 4, (o - b) * t + 4); } if (app.over.marks) signs(c, X, Y, t, w, high); } }); for (const f of over) f(PEN, { ...at, X: n => at.x + n * at.t, Y: n => at.y + n * at.t, ink });
+  PEN.setTransform(dpr, 0, 0, dpr, 0, 0); const p = picked(), at = { x: v.x + inset, y: v.y, t: TILE * v.k, w, h: high, dpr }; paint(PEN, seen(), { ...at, marks: (c, X, Y, t) => { if (many.length) for (const [k, wide] of [['ground', 4], ['sel', 2]]) { c.strokeStyle = ink(k); c.lineWidth = wide; c.beginPath(); for (const { box: [a, b, z, o] } of chosenAll()) if (X(z) > 0 && X(a) < w && Y(o) > 0 && Y(b) < high) c.rect(X(a) + 1, Y(b) + 1, (z - a) * t - 2, (o - b) * t - 2); c.stroke(); } if (p) trail(c, X, Y, t, w, high, p); if (p) for (const { box: [a, b, z, o] } of flagged()) for (const [k, wide] of [['ground', 6], ['sel', 3]]) { c.strokeStyle = ink(k); c.lineWidth = wide; c.strokeRect(X(a) - 2, Y(b) - 2, (z - a) * t + 4, (o - b) * t + 4); } if (app.over.marks) signs(c, X, Y, t, w, high); } }); for (const f of over) f(PEN, { ...at, X: n => at.x + n * at.t, Y: n => at.y + n * at.t, ink });
 }
-let shown = null; export function drawBuild() { if (shown !== current()) { shown = current(); chosen = null; group = []; line = []; } ask(); }
+let shown = null; export function drawBuild() { if (shown !== current()) { shown = current(); chosen = null; group = []; many = []; line = []; } ask(); }
 export const look = o => { Object.assign(seeView(), o); ask(); saveLater(); };
 export function zoomBuild(by, cx, cy) { const b = stageBox(); look(zoomed(seeView(), by, cx === undefined ? b.width / 2 : cx - b.left, cy === undefined ? b.height / 2 : cy - b.top, OUT.build)); }
 export const panBuild = (dx, dy) => { const v = seeView(); look({ x: v.x + dx, y: v.y + dy }); };

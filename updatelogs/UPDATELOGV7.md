@@ -88,7 +88,23 @@ in a 5,000-building build.
 
 ## Stage 2 Report
 
-_Pending._
+**Lines, groups, and copy and paste work**, by dragging or by keyboard. The rules are in a second file with no page code, `src/buildgroup.js`, because `src/buildedit.js` was already the size of one subject: one building.
+
+- **Lines:** belts, pipes, heat pipes and walls follow the cursor in straight legs. One step aside only bends the end, two make a corner, and going back undoes it. Undergrounds and pipes to ground lay pairs straight along the drag, at full reach or up to the last free tile before something in the way.
+- **Poles** go as far apart as their wire reaches, and further with better quality. A new pole joins the nearest first, five at most, and none that is already joined to one of them. The game's exact rule is not published, so this is its known behaviour, not its code. A blueprint without any copper wires stays without. A pole moved out of reach lets go of its wires.
+- **Several:** drag to select, Ctrl+click or Ctrl+drag to add. Moving, turning, mirroring, copying and deleting act on all, and the panel has the same as buttons. A group turns around one point that is remembered, so four turns bring back exactly what was there.
+- **Copy, cut and paste** work in a build and between builds, with wires, and put a blueprint string with icons on the clipboard. A pasted string goes in the hand; a book, or more than 10,000 buildings, opens in tabs as before. Between 1.1 and 2.0, names, recipes, modules and filters are carried over, circuit settings are left out, and a message says so.
+- **Tiers:** U and Shift+U, or the buttons. An underground takes its other end with it. Modules a lower tier has no room for are dropped, as the game hands them back.
+
+**Changed for people who already use builds:** dragging with an empty hand selects now, as the log asks. Moving around is W A S D, the middle button, Space and drag, or one finger.
+
+**A 4-lane bus with a splitter branch, by dragging:** four drags of 21 belts, one click for the splitter, one drag for a branch that turns a corner. Six undo steps, no problems found. **In a build of 5,040, all in view, each frame of those drags takes about 7 ms**, 10.3 ms at the slowest, and letting go 38 to 54 ms with the checks. Selecting takes 7.7 ms. Moving some thousands at once takes 21 ms, with one frame of 70 ms when they are picked up.
+
+**Tests:** `tests/buildgroup.test.js` has 206 checks. 40 random builds of up to 25 buildings, turned four times each way and mirrored twice each way, come back exactly; undergrounds stay paired through all of it. Lines always end at the cursor over 400 random walks. Wires in both ways of writing, and strings that open again with the same content. The tests found two bugs, both fixed: a filter inserter from 1.1 lost its filter when copied, and an edit could leave behind a reading of the build from before it. All 51 test runs pass in 31.0 s and the build passes: 551 kB, 160.4 kB zipped.
+
+**Not checked:** the system clipboard itself. The test browser did not allow it, so the string was caught on its way there. Mouse actions were sent from a script; the keyboard run used real key presses.
+
+Screenshots, kept out of git in `docs/screenshots/v7/`: `bus.png`, `pasted.png`, `several.png`, `five-thousand.png`.
 
 ---
 
