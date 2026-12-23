@@ -1,27 +1,28 @@
 # NOW
 
-The canvas rebuild is **half done**. V1 (engine, icons, canvas) is finished. V2 (splitters, outposts, auto-build, sharing) is not started.
+The canvas rebuild is **finished** (V1 and V2). It does what Satisfactory Modeler's store page shows, in a browser, plus auto-build and share links. V3 (rate targets, movable links, stats sidebar) is planned and not started.
 
 ## Works
-- Draw a factory by hand for either game: place recipes, link them, type limits, and see machine counts, rates, missing inputs, spare outputs and power.
-- Undo and redo, autosave, copy and paste, box select, both themes, keyboard-only use, narrow windows, and the offline page opened as a file.
-- Icons for every visible item and machine once `tools/build_icons.py` has been run; text tiles until then.
-- `npm test` runs the engine tests and a planner sweep per planet side by side, in about 6 seconds.
+- Draw a factory by hand for either game: recipes, links, limits, splitters with priority and filters, and outposts inside outposts.
+- Auto-build a whole factory from an item and a rate, or only what a red input is missing.
+- Round up, limits from a wanted rate, belts per link, totals, notes, coloured areas.
+- Several named factories in tabs, saved in the browser. Share links, files and PNG pictures.
+- Undo and redo, both themes, keyboard-only use, narrow windows, and the offline page opened as a file.
+- Icons once `tools/build_icons.py` has been run; text tiles until then.
+- `npm test` runs everything side by side in about 12 seconds.
 
-## Half done
-- **The target planner has no screen.** `solve()` in `src/solver.js` works and is tested, but nothing calls it from the page.
-- **About 1 in 1,500 random graphs is refused** as "does not settle". It shows an error, never wrong numbers. No real factory has hit it yet.
-- **A loop across several nodes can run itself down.** Only a node linked straight to itself is fed first. Two kovarex machines feeding each other work when what uses them has a limit, but an unlimited user takes an equal share and the loop reads zero, as it would in the game without a priority splitter.
-- **No pinch zoom on touch screens.** Panning and dragging work; use Fit to zoom out.
-- Beacon power is not counted, as before.
+## Known gaps
+- **About 1 in 1,500 random graphs is refused** as "does not settle". It shows an error, never wrong numbers. None of the 1,584 auto-built factories in the tests hit it.
+- **A loop across several machines can run itself down** when an unlimited user takes an equal share, as in the game. A splitter with input priority on the loop fixes it.
+- **No pinch zoom on touch screens.** Use Fit.
+- **Two windows editing the same factory:** the last edit wins. Different factories are safe.
+- Fit stops at 10% zoom, so a factory more than about 6,000 units tall does not fit on screen at once.
+- Beacon power is not counted.
 
-## What V2 inherits
-1. `src/flow.js` has no node without a recipe, so splitters need a new kind. Its core, `flow()`, already takes plain rates.
-2. Input and output priority do not exist: every link gets an equal share. The water-filling lives in `share()` and its result is verified in `check()`; both must learn priority together.
-3. A belt loop through a splitter is a loop across several nodes, so it needs input priority to keep itself going (see above).
-4. `clean()` in `src/store.js` already validates a document from anywhere. Use it for files and shared links.
-5. Auto-build needs a layout; the old diagram's layering is in git history at `src/ui/graph.js` on commit `6dd9925`.
-6. Golden example C is untested until splitters exist. A, B and the recycled plastic and rubber loop pass.
+## For whoever is next
+1. `limitFor()` and `roundUp()` are in `src/doc.js`; the totals panel is `showTotals()` in `src/panel.js`. V3 extends these.
+2. A new field on a document must be added in three places: `clean()` in `src/doc.js`, and `pack()` and `unpack()` in `src/share.js`. The round-trip test fails if one is missed, but only if `make()` in `tests/share.test.js` sets the field.
+3. Old share links are out in the world once this is used. Never change what format 1 means; add a format 2.
 
 ## Waiting on Charlie
-- Whether the icons may go into a public build. Until then the sheet and screenshots stay out of git.
+- Whether the icons may go into a public build. Until then the icon sheet and the screenshots with icons stay out of git, and nothing is deployed.

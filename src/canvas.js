@@ -27,7 +27,7 @@ function curve(x1, y1, x2, y2, under) {
 /* ---- view ---- */
 const showView = () => { const v = seeView(); world.style.transform = `translate(${v.x}px,${v.y}px) scale(${v.k})`; stage.style.setProperty('--k', v.k); stage.style.backgroundPosition = `${v.x}px ${v.y}px`; };
 const moveView = o => { Object.assign(seeView(), o); showView(); saveSoon(); };
-export const toWorld = (cx, cy) => { const v = seeView(), b = stage.getBoundingClientRect(); return [(cx - b.left - v.x) / v.k, (cy - b.top - v.y) / v.k]; };
+const toWorld = (cx, cy) => { const v = seeView(), b = stage.getBoundingClientRect(); return [(cx - b.left - v.x) / v.k, (cy - b.top - v.y) / v.k]; };
 export function zoom(by, cx = stage.clientWidth / 2, cy = stage.clientHeight / 2 + stage.getBoundingClientRect().top) { const v = seeView(), b = stage.getBoundingClientRect(), k = Math.min(2.5, Math.max(0.1, v.k * by)), px = cx - b.left, py = cy - b.top; moveView({ k, x: px - (px - v.x) * k / v.k, y: py - (py - v.y) * k / v.k }); }
 export function fit(ids) {
   const vs = [...views].filter(([id]) => !ids || ids.includes(id)).map(v => v[1]); if (!vs.length) return moveView({ x: 0, y: 0, k: 1 }); let a = 1 / 0, b = 1 / 0, c = -1 / 0, d = -1 / 0; for (const v of vs) { a = Math.min(a, v.x); b = Math.min(b, v.y); c = Math.max(c, v.x + v.s.w); d = Math.max(d, v.y + v.s.h); }
@@ -37,7 +37,7 @@ function reveal(id) { const v = views.get(id), s = seeView(); if (!v) return; co
 
 /* ---- drawing ---- */
 export const sceneParts = () => ({ views, wires });
-export const kindOf = id => id[0] === 't' ? 'note' : id[0] === 'g' ? 'outpost' : isSplitter(doc().nodes.find(n => n.id === id) || {}) ? 'splitter' : 'node';
+const kindOf = id => id[0] === 't' ? 'note' : id[0] === 'g' ? 'outpost' : isSplitter(doc().nodes.find(n => n.id === id) || {}) ? 'splitter' : 'node';
 export const nameOf = id => { const d = doc(); if (id[0] === 't') return d.notes.find(t => t.id === id).area ? 'Area' : 'Note'; if (id[0] === 'g') return d.outposts.find(g => g.id === id).name; const n = d.nodes.find(v => v.id === id); return isSplitter(n) ? 'Splitter' : recipe(D(), n.recipe).n; };
 const machineFree = n => !recipe(D(), n.recipe).c.length;
 const limitText = n => n.limit === null ? '' : String(+(n.limit * (machineFree(n) ? app.unit : 1)).toPrecision(8));
@@ -91,7 +91,7 @@ function route(w) {
 const WHY = { 'needs-limit': 'needs a limit', unavailable: 'no machine here', unsettled: 'loop does not settle' };
 let solved = null, solvedFor = null, shownTab = null, said = '', offer = null;
 /* A line at the bottom. act: [label, function] adds a button; the line then stays until something else is said or edited. */
-export const say = (t, act = null) => { said = t; offer = act; $('#msg').replaceChildren(t || (results && results.errors[0]) || '', ...(act ? [h('button', { type: 'button', onclick: () => { say(''); act[1](); } }, act[0])] : [])); };
+export const say = (t, act = null) => { said = t; offer = act; $('#msg').replaceChildren(t || (results && results.errors[0]) || '', ...(act ? [h('button', { type: 'button', onclick: () => { say(''); act[1](); } }, act[0])] : [])); $('#msg').classList.toggle('bad', !t); };
 function crumbs(d, at) { const go = (id, name, here) => h('button', { type: 'button', 'aria-current': here && 'page', onclick: () => enter(id) }, name), path = trail(d, at); $('#crumbs').hidden = !path.length; $('#crumbs').replaceChildren(...(path.length ? [go('', 'Factory'), ...path.flatMap(g => [h('i', {}, '›'), go(g.id, g.name, g.id === at)])] : [])); }
 export function draw() {
   const d = doc(), at = level(), moved = shownTab !== current(); if (solvedFor !== d) { solved = evaluate(D(), d, d.settings); solvedFor = d; if (!moved) { said = ''; offer = null; } } results = solved; if (moved) { shownTab = current(); picked.clear(); picturedLink = null; } seen = survey(d, results, at);
@@ -102,7 +102,7 @@ export function draw() {
     if (!v || v.sig !== sig) { const nv = build(kind, n, p, cfg), had = v && v.el === document.activeElement; if (v) v.el.replaceWith(nv.el); else $('#nodes').append(nv.el); nv.sig = sig; views.set(n.id, v = nv); if (had) v.el.focus({ preventScroll: true }); }
     v.p = p; v.x = n.x; v.y = n.y; place(v); const name = nameOf(n.id), box = seen.boxes.get(n.id), free = kind === 'node' && machineFree(n), flag = box ? box.unsized ? box.unsized + ' without a size' : '' : R.problem && (kind === 'node' || n.id && R.ins.length) ? WHY[R.problem] : '', shown = box ? power(box.kw) : kind === 'splitter' || free ? rate(R.crafts) : fmt(R.machines);
     v.count.textContent = shown; v.el.title = kind === 'outpost' ? name + ' (double-click to open)' : name; v.el.classList.toggle('flag', !!flag); if (v.title) v.title.textContent = name;
-    if (v.input) { v.input.placeholder = flag; if (document.activeElement !== v.input) v.input.value = limitText(n); }
+    if (v.input) { v.input.placeholder = flag; v.input.classList.toggle('under', n.limit !== null && (free ? R.crafts : R.machines) < n.limit * (1 - 1e-6)); if (document.activeElement !== v.input) v.input.value = limitText(n); }
     v.el.setAttribute('aria-label', `${name}, ${box ? 'outpost, ' : ''}${shown}${kind === 'node' && !free ? ' machines' : ''}${flag ? ', ' + flag : ''}`);
     for (const [side, l] of [['in', p.ins], ['out', p.outs]]) for (const c of l) { const [b, tag] = v.tags[side + c.key], amount = c.open && c.amount > 0 ? rate(c.amount) : '', what = c.item ? itemName(c.item) : 'Nothing yet';
       b.classList.toggle('open', c.open); b.classList.toggle('faint', !c.open && !c.linked); tag.textContent = amount; b.title = what; b.setAttribute('aria-label', `${what}, ${side === 'in' ? 'input' : 'output'}${amount ? `, ${amount} ${side === 'in' ? 'missing' : 'spare'}` : ''}`);

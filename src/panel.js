@@ -40,7 +40,7 @@ function note(n) {
   return [h('h2', {}, n.area ? 'Area' : 'Note'), h('p', { class: 'why' }, 'Double-click to write. Drag the corner to resize.'), h('div', { class: 'swatches', role: 'group', 'aria-label': 'Colour' }, Array.from({ length: COLOURS }, (_, k) => h('button', { type: 'button', class: 'c' + k, 'aria-label': 'Colour ' + (k + 1), 'aria-pressed': String(k === n.colour), onclick: () => { change(d => { d.notes.find(t => t.id === n.id).colour = k; }); seal(); } }))), actions()];
 }
 /* Totals over some nodes: power, and lists of [id, amount], largest first. */
-export function tally(ids) {
+function tally(ids) {
   const t = { kw: 0, mw: 0, machines: {}, missing: {}, spare: {} }, put = (o, k, v) => { if (v > 1e-9) o[k] = (o[k] || 0) + v; };
   for (const id of ids) { const R = results.nodes.get(id); if (!R) continue; t.kw += R.kw; t.mw += R.fuelMW; if (R.cfg && R.cfg.mid) put(t.machines, R.cfg.mid, Math.ceil(R.machines - 1e-6)); R.ins.forEach(p => put(t.missing, p.item, p.missing)); R.outs.forEach(p => put(t.spare, p.item, p.spare)); }
   for (const k of ['machines', 'missing', 'spare']) t[k] = Object.entries(t[k]).sort((a, b) => b[1] - a[1]); return t;
@@ -79,7 +79,7 @@ export function showPanel() {
 /* ---- totals ---- */
 /* The whole factory, wherever you are in it. A row selects the machines behind it. */
 const totals = $('#totals'), raw = r => ['mine', 'gather'].includes(r.k) || r.c[0] === 'pump';
-export function showTotals() {
+function showTotals() {
   const d = doc(), R = results, open = app.totals, by = { machines: new Map(), raw: new Map(), missing: new Map(), spare: new Map() }, put = (m, k, v, id) => { if (!(v > 1e-9)) return; const e = m.get(k) || [0, []]; e[0] += v; if (!e[1].includes(id)) e[1].push(id); m.set(k, e); }; totals.hidden = !d.nodes.length; if (totals.hidden) return;
   for (const n of d.nodes) { const v = R.nodes.get(n.id); if (v.cfg && v.cfg.mid) put(by.machines, v.cfg.mid, Math.ceil(v.machines - 1e-6), n.id); if (!isSplitter(n) && raw(recipe(D(), n.recipe))) v.outs.forEach(p => put(by.raw, p.item, p.rate, n.id)); v.ins.forEach(p => put(by.missing, p.item, p.missing, n.id)); v.outs.forEach(p => put(by.spare, p.item, p.spare, n.id)); }
   const count = [...by.machines.values()].reduce((s, e) => s + e[0], 0), flat = m => [...m].sort((a, b) => b[1][0] - a[1][0]), part = (title, m, name, text) => m.size ? [h('h3', {}, title), h('ul', {}, flat(m).map(([i, [v, ids]]) => h('li', {}, h('button', { type: 'button', 'aria-label': `${name(i)}, ${text(v)}, show`, onclick: () => pointOut(ids) }, icon(i, name(i)), h('span', {}, name(i)), h('b', {}, text(v))))))] : [], label = document.activeElement && totals.contains(document.activeElement) && document.activeElement.getAttribute('aria-label'), top = totals.scrollTop;

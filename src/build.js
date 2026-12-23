@@ -1,5 +1,5 @@
 /* The Auto-build dialog: an item, a rate, and what comes from elsewhere. */
-import { D, app, doc, itemName } from './store.js';
+import { D, app, doc, itemName, names } from './store.js';
 import { plan } from './autobuild.js';
 import { autoBuild } from './canvas.js';
 import { $, fmt, h, parseLimit, per } from './format.js';
@@ -12,7 +12,7 @@ export const supplied = () => chosen[app.mode].given;
 function finder(label, placeholder, onpick) {
   const res = h('div', { class: 'found', role: 'listbox', 'aria-label': label, id: 'f-' + label.replace(/\W/g, '') }); let hits = [], at = 0;
   const mark = k => { at = (k + hits.length) % hits.length; [...res.children].forEach((r, j) => r.setAttribute('aria-selected', j === at)); };
-  const fill = () => { const q = input.value.trim().toLowerCase(), all = D().items; hits = !q ? [] : Object.keys(all).filter(i => !all[i].h && i !== 'fluid-unknown' && all[i].n.toLowerCase().includes(q)).sort((a, b) => (all[a].n.toLowerCase().startsWith(q) ? 0 : 1) - (all[b].n.toLowerCase().startsWith(q) ? 0 : 1) || all[a].n.length - all[b].n.length || all[a].n.localeCompare(all[b].n)).slice(0, 6);
+  const fill = () => { const q = input.value.trim().toLowerCase(), all = D().items; hits = !q ? [] : Object.keys(all).filter(i => !all[i].h && i !== 'fluid-unknown' && names(i).some(n => n.includes(q))).sort((a, b) => (names(a).some(n => n.startsWith(q)) ? 0 : 1) - (names(b).some(n => n.startsWith(q)) ? 0 : 1) || all[a].n.length - all[b].n.length || all[a].n.localeCompare(all[b].n)).slice(0, 6);
     res.replaceChildren(...hits.map((i, k) => h('div', { class: 'row', role: 'option', onpointermove: () => mark(k), onclick: () => choose(k) }, icon(i, itemName(i)), h('span', { class: 'rn' }, itemName(i)))), ...(q && !hits.length ? [h('p', {}, 'No item has that name.')] : [])); if (hits.length) mark(0); };
   const choose = k => { const i = hits[k]; if (!i) return; hits = []; res.replaceChildren(); onpick(i, input); };
   const input = h('input', { type: 'text', autocomplete: 'off', spellcheck: 'false', role: 'combobox', 'aria-expanded': 'true', 'aria-controls': res.id, 'aria-label': label, placeholder, oninput: fill, onkeydown: e => { if (!hits.length) return; if (e.key === 'ArrowDown') mark(at + 1); else if (e.key === 'ArrowUp') mark(at - 1); else if (e.key === 'Enter') choose(at); else if (e.key === 'Escape') { hits = []; res.replaceChildren(); } else return; e.preventDefault(); e.stopPropagation(); } });

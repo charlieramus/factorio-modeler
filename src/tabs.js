@@ -9,7 +9,7 @@ import { $, h } from './format.js';
 /* ---- a small menu ---- */
 const menu = $('#menu'); let owner = null;
 export const menuOpen = () => !menu.hidden;
-export function closeMenu() { if (menu.hidden) return; menu.hidden = true; if (menu.contains(document.activeElement) && owner && owner.isConnected) owner.focus(); }
+function closeMenu() { if (menu.hidden) return; menu.hidden = true; if (menu.contains(document.activeElement) && owner && owner.isConnected) owner.focus(); }
 export function openMenu(button, rows) {
   if (!menu.hidden && owner === button) return closeMenu(); owner = button; menu.replaceChildren(...rows.map(([label, run]) => h('button', { type: 'button', role: 'menuitem', onclick: () => { closeMenu(); run(); } }, label))); menu.hidden = false;
   const b = button.getBoundingClientRect(); menu.style.left = Math.max(8, Math.min(b.left, innerWidth - menu.offsetWidth - 8)) + 'px'; menu.style.top = b.bottom + 4 + 'px'; menu.firstChild.focus();

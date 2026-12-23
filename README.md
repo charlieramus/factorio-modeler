@@ -2,7 +2,7 @@
 
 Draw a factory on a canvas and see how many machines each step needs, what flows along every link, and what is missing or spare. Covers the base game and Space Age. It is a static site: everything runs in the browser and there is no backend. The way it works follows [Satisfactory Modeler](https://store.steampowered.com/app/3187030/).
 
-This is the first half of a rebuild. The old "name a target and get a plan" screen is gone for now and comes back as auto-build; see `NOW.md`.
+![A red science factory on the canvas, shown with text tiles because the icons are not in this repository](docs/screenshot.png)
 
     npm install
     npm run dev       # local site with live reload
@@ -13,9 +13,12 @@ This is the first half of a rebuild. The old "name a target and get a plan" scre
 ## Layout
 
 - `src/flow.js`: works out a factory you drew, with no page code
-- `src/solver.js`: the target planner, with no page code. The canvas uses its machine, module and beacon maths; its planning is not on screen at the moment
+- `src/solver.js`: the target planner, with no page code. The canvas uses its machine, module and beacon maths, and auto-build uses its plans
+- `src/autobuild.js`, `src/build.js`, `src/layout.js`: turning a plan into machines on the canvas, its dialog, and where everything goes
+- `src/doc.js`: the rules for a factory document: checking, outposts, copying, rounding
 - `src/data/`: generated recipe data, one file per game
-- `src/store.js`: the factory itself, with undo, redo and saving in the browser
+- `src/store.js`, `src/tabs.js`: the open factories, with undo, redo and saving in the browser, and the tab strip and File menu
+- `src/share.js`, `src/picture.js`: files, share links and the PNG
 - `src/canvas.js`, `src/picker.js`, `src/panel.js`: the canvas, the recipe picker, and the selection panel with Settings
 - `src/icons.js`: item and machine icons, or text tiles without them
 - `tools/`: regenerates the recipe data and the icon sheet
@@ -27,6 +30,13 @@ This is the first half of a rebuild. The old "name a target and get a plan" scre
 - **Drag an icon** to another machine to link them, or to empty space to pick from the recipes that fit. Clicking an icon does the same.
 - **Type a limit** in the white strip: a number of machines, such as `2` or `1/2`. Everything linked is sized from it. For things gathered by hand it is a rate.
 - **Red** is an input nothing supplies, with the amount missing. **Green** is an output nothing takes, with the amount spare.
+- **Auto-build** (B) takes an item and a rate and places the whole factory as ordinary machines. Clicking a red icon offers to build just what is missing.
+- **Splitters** (S) take up to two links in and two out, with input priority, output priority and a filter.
+- **Outposts** (G) turn a selection into one box. Double-click to go in, Esc to come out.
+- **Links** show how many belts they need, in red above one. Settings has the belt tier.
+- **Totals**, bottom left, lists machines to build, raw materials, missing, spare and power. Click a row to select what is behind it.
+- **File** copies a share link, saves a file or a picture, and opens files. A link holds the whole factory, so nothing is uploaded. Links and files always open in a new tab.
+- Press **?** for every shortcut.
 - **Drag** pans, **scroll** zooms, **Shift-drag** selects several. Ctrl+C, X, V, D, A, Z and Y do what you expect; F fits everything on screen; arrow keys move the selection.
 
 ## Where the numbers come from
@@ -53,13 +63,14 @@ This writes `src/generated/`, which git ignores. Factorio's item and machine art
 
 ## How the target planner chooses recipes
 
-`solver.js` is a linear program that minimises raw material use, then machine count. It is not on screen at the moment.
+`solver.js` is a linear program that minimises raw material use, then machine count. Auto-build uses it.
 
 ## Not modelled
 
 - Quality of the items produced (quality modules slow machines down, but upgrade chances are ignored)
 - Spoilage losses in transit, and freshness
 - Beacon power, inserters, pipe throughput, rocket cargo
+- Belt layout: links show how many belts a flow needs, not where to put them. Splitters are assumed never to be a bottleneck
 - Agricultural tower crane speed (towers are assumed to have all 48 plots planted)
 - Space Age item names are derived from internal ids, so a few differ from the in-game name
 

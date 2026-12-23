@@ -30,7 +30,6 @@ function moduleEffect(D, id, level) {
     out[k] = good && level ? Math.trunc(v * (1 + 0.3 * level) * (k === 'quality' ? 1000 : 100) + (v > 0 ? 1e-6 : -1e-6)) / (k === 'quality' ? 1000 : 100) : v; }
   return out;
 }
-const NOFUEL = {};
 
 /* Planet-specific machines start ticked only where a player normally first has them. */
 const HOME = { foundry: 'vulcanus', 'big-mining-drill': 'vulcanus', 'electromagnetic-plant': 'fulgora', biochamber: 'gleba', 'cryogenic-plant': 'aquilo' };
@@ -149,4 +148,4 @@ function solve(D, o) {
   rows.sort((a, b) => a.depth - b.depth || b.machines - a.machines);
   return { rows, items, imports, surplus, power, fuel, wide, targets: tg };
 }
-export { lockedFor, solveLP, solve, configure, defaults, moduleEffect, machinesFor };
+export { lockedFor, solve, configure, defaults, moduleEffect, machinesFor };

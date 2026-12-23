@@ -3,7 +3,8 @@
    a way of looking at the factory: src/flow.js never sees them. */
 import { carried, isSplitter, nodeConfig, passes, recipe, settings } from './flow.js';
 
-export const GRID = 10, NAME = 60, NOTE = 2000, COLOURS = 6;
+export const GRID = 10, NAME = 60, COLOURS = 6;
+const NOTE = 2000;
 export const snap = v => Math.round(v / GRID) * GRID;
 const num = (v, lo, hi, or) => typeof v === 'number' && Number.isFinite(v) ? Math.min(hi, Math.max(lo, v)) : or;
 const list = v => Array.isArray(v) ? v : [];

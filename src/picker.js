@@ -1,5 +1,5 @@
 /* The recipe picker: type to search recipe, product and ingredient names; arrows and Enter to choose. */
-import { D, doc, itemName } from './store.js';
+import { D, doc, itemName, names } from './store.js';
 import { nodeConfig } from './flow.js';
 import { $, h } from './format.js';
 import { icon } from './icons.js';
@@ -12,9 +12,10 @@ export function search(query, ask) {
   const words = query.toLowerCase().split(/\s+/).filter(Boolean), s = doc().settings, found = [];
   for (const r of D().recipes) {
     if (ask && !(ask.side === 'in' ? r.i : r.o).some(([i]) => i === ask.item)) continue;
-    const name = r.n.toLowerCase(), makes = r.o.map(([i]) => itemName(i).toLowerCase()), uses = r.i.map(([i]) => itemName(i).toLowerCase()), all = [name, ...makes, ...uses].join('\n');
+    const name = r.n.toLowerCase(), makes = r.o.flatMap(([i]) => names(i)), uses = r.i.flatMap(([i]) => names(i)), all = [name, ...makes, ...uses].join('\n');
     if (!words.every(w => all.includes(w))) continue;
     const q = words.join(' '); let score = !q ? 3 : name === q ? 0 : name.startsWith(q) ? 1 : makes.some(n => n.startsWith(q)) ? 2 : words.every(w => name.includes(w)) ? 3 : words.every(w => makes.some(n => n.includes(w))) ? 4 : 5;
+    if (ask && ask.side === 'out' && r.id === ask.item) score -= 0.5; /* the ordinary recipe before foundry and other late ones */
     if (r.k === 'recycle' && !name.startsWith(q || '-')) score += 20; else if (r.k === 'barrel' || r.k === 'spoil' || r.k === 'burn') score += 10; if (r.k === 'recycle') score += 5;
     found.push([score, r]);
   }

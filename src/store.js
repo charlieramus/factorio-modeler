@@ -24,6 +24,9 @@ if (!tabs.length) tabs.push(blankTab(prefs.mode === 'base' ? 'base' : 'sa', 'Fac
 let tab = tabs.find(t => t.id === opened) || tabs.find(t => t.id === prefs.open) || tabs[0];
 
 export const app = { get mode() { return tab.mode; }, unit: prefs.unit === 1 ? 1 : 60, theme: prefs.theme === 'dark' ? 'dark' : 'light', last: object(prefs.last), totals: prefs.totals === true, belt: { base: num(object(prefs.belt).base, -1, base.belts.length - 1, 0), sa: num(object(prefs.belt).sa, -1, sa.belts.length - 1, 0) } };
+/* What players call things. Only used for searching. */
+const NICK = { 'automation-science-pack': 'red science', 'logistic-science-pack': 'green science', 'military-science-pack': 'black science', 'chemical-science-pack': 'blue science', 'production-science-pack': 'purple science', 'utility-science-pack': 'yellow science', 'space-science-pack': 'white science', 'electronic-circuit': 'green circuit', 'advanced-circuit': 'red circuit', 'processing-unit': 'blue circuit' };
+export const names = i => [itemName(i).toLowerCase(), ...(NICK[i] ? [NICK[i]] : [])];
 export const D = () => DATA[tab.mode], doc = () => tab.doc, seeView = () => tab.view, itemName = i => (D().items[i] || { n: i }).n;
 export const canUndo = () => tab.past.length > 0, canRedo = () => tab.future.length > 0;
 export const current = () => tab, allTabs = () => tabs;
@@ -33,7 +36,7 @@ export const level = () => trail(tab.doc, tab.at).length ? tab.at : '';
 /* ---- saving ---- */
 const hears = []; export const listen = f => hears.push(f); const tell = () => hears.forEach(f => f());
 let trouble = null; export const onTrouble = f => { trouble = f; };
-let timer = 0; export function flush() {
+let timer = 0; function flush() {
   clearTimeout(timer); timer = 0;
   try { for (const t of tabs) if (t.dirty) { localStorage.setItem(PRE + t.id, JSON.stringify({ name: t.name, mode: t.mode, order: t.order, at: t.at, view: t.view, doc: t.doc })); t.dirty = false; }
     const { mode, ...rest } = app; localStorage.setItem(PREFS, JSON.stringify({ v: 2, open: tab.id, ...rest })); } catch (e) { if (trouble) trouble(); }

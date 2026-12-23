@@ -197,7 +197,36 @@ difference list, bundle size and 200-node timings.
 
 ## Stage 4 Report
 
-_Pending._
+**1. Walkthrough** (Space Age, new profile). Red science by hand: search, pick it, then click each red icon and press Enter; six steps, one limit, 20 machines. Blue circuits: auto-built as 17 steps, grouped with G into one box, and shared as an 843 character link. No console errors. It turned up five things, all fixed:
+
+- **The first recipe offered was a trap.** Clicking a red gear or plate icon in Space Age listed foundry casting first, which a new player cannot make yet. The item's ordinary recipe now comes first.
+- **Players' names found nothing useful.** "Red science" and "blue circuit" are now searchable, with eight others (`names()` in `src/store.js`).
+- **The shortcut sheet was broken.** It showed `[object HTMLElement]` instead of the keys. This went out in Stage 3, whose report said "?" lists the shortcuts; I had only checked that it opened. The cause was in `h()`, now fixed there, and checked by reading the sheet.
+- **The totals covered the selection panel** when the panel moved to the left. They now sit beside it.
+- **Good news looked like an error.** "Link copied" was red; only real errors are now.
+
+**2. Compared with the Modeler's eight store screenshots.** The box, white strip, red and green icons with the amount outside, curves with an icon and number, dark theme and loops all match. One difference was fixed: a limit is now bold when reached and thin when not. What remains:
+
+| Difference | Deliberate? |
+|---|---|
+| Splitters take two in and two out; theirs go three ways and merge freely | Yes, that is Factorio's splitter |
+| Mines and pumps count machines; theirs count parts per minute | Yes for now; V3 adds rates |
+| No "sink" box that swallows several items; spare output stays green | Yes, Factorio has none |
+| Outposts show their name and power, not a factory symbol | Yes, several can be told apart |
+| Belts beside each rate, "needs a limit" in an empty strip, a priority link drawn thick with "1st" | Yes, additions |
+| No straight or right-angle links, and labels cannot be moved | No, planned for V3 |
+
+**3. Clean-up.** A scan of every export, import and style found one unused constant and 11 exports used only in their own file; all removed. What is left exported only for tests: `pack`, `unpack`, `moduleEffect`. Both themes, a 420 px window and the offline page opened as a file all work; the offline page loads nothing from elsewhere, and says that its share links only work on this computer. By keyboard alone: add, limit, round up, write a note, select all, group, undo, shortcuts.
+
+**4. Docs.** `NOW.md` and `README.md` rewritten where V2 changed them. README's screenshot, `docs/screenshot.png`, shows a build without the icons, because pictures with Wube's art stay out of git. "Not modelled" gained belt layout. **5.** Nothing was deployed; the icon question is still Charlie's.
+
+**Size.** 295 kB of script, 73 kB compressed; offline page 1,267 kB, icons included.
+
+**200 nodes, 311 links:** solving takes 4 ms (worst 8.5), a typed digit 24 ms (worst 34), and panning and dragging hold 60 frames a second (worst frame 16.8 ms, headless browser). As a link: 3,742 characters.
+
+**Not from this log.** The V3 plan, its ledger row and the "Modeler's rates" entry in `docs/DECISIONS.md` were written by someone else while Stage 3 was running, and `git add -A` swept them into `stage3v2`. They are planning text and were left as they are. The V4 plan arrived the same way and is not committed here.
+
+Verify: `npm test` (17 of 17 runs), `npm run build` and `npm run offline` pass.
 
 ---
 

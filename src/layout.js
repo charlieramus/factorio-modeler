@@ -1,7 +1,8 @@
 /* Where things go: the size of a node, and a left to right layout with few crossings. No page code. */
 import { snap } from './doc.js';
 
-export const CELL = 36, MID = 68, WIDE = 128, ROW = 34, COUNT = 22, STRIP = 24;
+export const CELL = 36, MID = 68, COUNT = 22;
+const WIDE = 128, ROW = 34, STRIP = 24;
 /* A side is a list of cells. body is the part with the icons. */
 export function size(p, kind = 'node') {
   const body = Math.max(MID, ROW * Math.max(p.ins.length, p.outs.length)), mid = kind === 'outpost' ? WIDE : MID;
