@@ -20,6 +20,8 @@ Draw a factory on a canvas and see how many machines each step needs, what flows
 - `src/store.js`, `src/tabs.js`: the open factories, with undo, redo and saving in the browser, and the tab strip and File menu
 - `src/share.js`, `src/picture.js`: files, share links and the PNG
 - `src/canvas.js`, `src/picker.js`, `src/panel.js`: the canvas, the recipe picker, and the selection panel with Settings
+- `src/paths.js`: how a link is drawn, with no page code
+- `src/stats.js`, `src/side.js`: the sums behind the stats sidebar, with no page code, and the sidebar itself
 - `src/icons.js`: item and machine icons, or text tiles without them
 - `tools/`: regenerates the recipe data and the icon sheet
 - `docs/DECISIONS.md`: the rules the canvas follows, with worked numbers
@@ -29,12 +31,14 @@ Draw a factory on a canvas and see how many machines each step needs, what flows
 - **Double-click** empty space (or press N) to add a recipe. It shows only what the planet in Settings allows.
 - **Drag an icon** to another machine to link them, or to empty space to pick from the recipes that fit. Clicking an icon does the same.
 - **Type a limit** in the white strip: a number of machines, such as `2` or `1/2`. Everything linked is sized from it. For things gathered by hand it is a rate.
+- **Or type the rate you want**: press M, or click the unit in the strip, to count in items instead of machines.
 - **Red** is an input nothing supplies, with the amount missing. **Green** is an output nothing takes, with the amount spare.
 - **Auto-build** (B) takes an item and a rate and places the whole factory as ordinary machines. Clicking a red icon offers to build just what is missing.
 - **Splitters** (S) take up to two links in and two out, with input priority, output priority and a filter.
 - **Outposts** (G) turn a selection into one box. Double-click to go in, Esc to come out.
 - **Links** show how many belts they need, in red above one. Settings has the belt tier.
-- **Totals**, bottom left, lists machines to build, raw materials, missing, spare and power. Click a row to select what is behind it.
+- **Bend a link** by dragging its label. Double-click a waypoint to add another. Links can be curves, straight lines or right angles, for all of them in Settings or for one in its panel.
+- **Stats** (I) is a sidebar for everything, one outpost or the selection: power on average and at full steam, what is made and what is left over, what comes in, machines to build and what they cost. Click a row to see which machines are behind it.
 - **File** copies a share link, saves a file or a picture, and opens files. A link holds the whole factory, so nothing is uploaded. Links and files always open in a new tab.
 - Press **?** for every shortcut.
 - **Drag** pans, **scroll** zooms, **Shift-drag** selects several. Ctrl+C, X, V, D, A, Z and Y do what you expect; F fits everything on screen; arrow keys move the selection.
@@ -69,7 +73,9 @@ This writes `src/generated/`, which git ignores. Factorio's item and machine art
 
 - Quality of the items produced (quality modules slow machines down, but upgrade chances are ignored)
 - Spoilage losses in transit, and freshness
-- Beacon power, inserters, pipe throughput, rocket cargo
+- Beacons shared between machines: each machine is counted with its own, so shared ones are overcounted
+- Power generation. The sidebar shows what a factory uses, not what it could produce
+- Inserters, pipe throughput, rocket cargo
 - Belt layout: links show how many belts a flow needs, not where to put them. Splitters are assumed never to be a bottleneck
 - Agricultural tower crane speed (towers are assumed to have all 48 plots planted)
 - Space Age item names are derived from internal ids, so a few differ from the in-game name

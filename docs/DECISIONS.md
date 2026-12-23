@@ -92,3 +92,14 @@ Source: the developer's release notes: [1.3.1 summary panel](https://store.steam
 - **Known bugs not to copy:** beacon area too large ([#263](https://github.com/Teoxoy/factorio-blueprint-editor/issues/263)), and a wire from a belt to a splitter failing to open ([#273](https://github.com/Teoxoy/factorio-blueprint-editor/issues/273)).
 - **Its users asked for what we are building**, all still open: unpowered buildings ([#23](https://github.com/Teoxoy/factorio-blueprint-editor/issues/23)), lone undergrounds ([#20](https://github.com/Teoxoy/factorio-blueprint-editor/issues/20)), a throughput and bottleneck finder ([#21](https://github.com/Teoxoy/factorio-blueprint-editor/issues/21)), and Space Age ([#268](https://github.com/Teoxoy/factorio-blueprint-editor/issues/268)).
 - **How to describe it in public:** "picks up where FBE left off", crediting Teoxoy. Not "we maintain FBE" or "the new FBE": this is a separate app that borrows parts.
+
+## 2026-12-23: Targets, link paths and the stats sidebar
+
+- **A target is stored as the rate**, never converted to machines. The engine works out the cap from it each time, so changing modules or machine keeps the wanted rate.
+- **Waypoints and link styles are looks only.** `src/flow.js` never sees them. Waypoints are kept per level, because the same link is drawn differently inside and outside an outpost.
+- **Share format 2** adds targets, styles and waypoints. A factory with none of these is still written as format 1, so older copies of the app can open it.
+- **Every item balances in every scope:** made + mined + brought in + missing = used + spare + sent out. Splitters count as neither making nor using. Mined and pumped items are inputs, not output.
+- **Beacons:** 480 kW, one sixth less per quality level, always on ([wiki](https://wiki.factorio.com/Beacon): 480, 400, 320, 240, 80 kW). Each machine counts its own, because the canvas does not know which ones stand close enough to share.
+- **Full steam** is each node's machines rounded up, all running flat out. **Average** is what the calculated machines use.
+- **Cost to build** takes the recipe named after the thing, one step deep, never recycling. Something without a recipe is listed as itself.
+- **Clicking a sidebar row highlights and does not select**, since the sidebar may be counting the selection.

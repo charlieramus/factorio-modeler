@@ -210,7 +210,33 @@ screenshots, bundle size and 200-node timings with the sidebar open.
 
 ## Stage 4 Report
 
-_Pending._
+**Walkthrough** with `/browse`, once on the dev site and once on the offline page opened as a file: Auto-build, "automation sci", Enter, 60, Enter. Six nodes appear with the product's limit held as 60 /min. Dragging the iron plate label bends the link, double-clicking the waypoint adds a second, and Settings switches the lines to right angles. The sidebar reads 3.16 MW average, 3.61 MW at full steam, net output 60 red science, 17 machines, and a cost to build led by 60 iron plates, 60 steel and 60 stone bricks.
+
+**Fixed:** the power total was shown twice, in the heading and right below it. The heading now shows it only when the section is collapsed.
+
+**Old files and links:** 200 random factories (4,022 nodes, 5,164 links) were written as links and as files by the code on `main` before this log. All open here with the same document and the same numbers for every node and link. One such link was also opened in the browser.
+
+**Numbers agree:** 65 comparisons of power and machine count between the selection panel and the sidebar, over every node and outpost of three auto-built factories with a beacon and an outpost added. None disagree. Both read the same results the nodes are drawn from.
+
+**Also checked:** both themes; Tab, Enter and `I` in the sidebar; Escape at 480 px; 375 px wide with nothing running off the page; the offline page. No console errors. The "?" sheet lists `M`, `I` and dragging a link's label.
+
+**200 nodes, 289 links, sidebar open,** time per frame while dragging:
+
+| | One machine | All 200 |
+|---|---|---|
+| Curves | 16.5 ms | 16.7 ms |
+| Right angles | 16.6 ms | 16.7 ms |
+| Right angles, 2 waypoints on every link | 16.7 ms | 16.8 ms |
+
+These are medians; the slowest 5% take up to 19.5 ms. Letting go takes 29 to 40 ms, or 105 ms in the last case.
+
+**Size:** 313.01 kB of JS (79.69 kB gzipped), from 295.28 kB before this log. The offline page is 1,286.79 kB.
+
+**Clean-up:** the old totals panel and its styles went in Stage 3. A search for unused imports, exports and styles found none. `NOW.md`, `README.md` with a new screenshot, and `docs/DECISIONS.md` are updated.
+
+**Verify:** `npm test` passes, 24 runs in 16.5 s. `npm run build` and `npm run offline` pass. Nothing is deployed.
+
+**Note on `stage3v3`:** it also holds V5 to V8, their ledger rows and the "Freebuild and FBE" decisions. They were written to the folder while Stage 3 was being built and were picked up by `git add -A`, unchanged. They are not part of this log's work.
 
 ---
 
