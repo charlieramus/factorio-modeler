@@ -209,7 +209,33 @@ bundle size.
 
 ## Stage 4 Report
 
-_Pending._
+Done. The app is ready to publish once Charlie settles what `NOW.md` lists. Nothing was deployed and the repository is still private.
+
+**Walkthrough**, on a build without the icons, served from a sub-folder, following only what is on screen:
+
+- By hand: double-click, "gear", Enter; drag its red icon to empty space, Enter, twice; type 2 under the gears. Result: 2 assemblers, 16 furnaces, 20 drills. The × turned 2 machines into 300 a minute.
+- Auto-build: "Name an item", "blue sci", Enter, Enter. Result: 20 kinds of machine, no link under a machine, no labels overlapping.
+- **Fixed on the way:** "gear" offered the foundry's recipe first, now the ordinary one leads. The strip said "needs a limit", cut off on small machines, and now asks "how many?". The stats and the panel say where to type the number. In narrow windows, Fit no longer puts a selected machine behind the panel.
+
+**Without the icons** the text tiles look intended, in both the canvas and the lists.
+
+**A posted link** has a title, a description and a 1200 by 630 picture with text tiles, `public/share.png`. The favicon is our own drawing and stays. The picture needs a full address, so the build takes `SITE_URL`; this was checked in the built page, not with a real preview.
+
+**Any folder:** the same build ran from `/apps/modeler/` and from `/`. A share link of 809 characters opened in both with the same numbers.
+
+**What should not be public**, searched in all branches and past commits:
+
+- No keys, passwords or private paths. No artwork, now or before: all three past versions of `docs/screenshot.png` use text tiles.
+- **Charlie's Gmail address is on all 28 commits** made before this one, and would become public. No history was changed. Also in the open would be these build logs, `docs/DECISIONS.md` and `NOW.md`, which hold planning notes but nothing private.
+- The branch `freebuild-spike` exists only on this computer.
+
+**Issue form:** `.github/ISSUE_TEMPLATE/mod-pack.yml`, with the existing "enhancement" label, and blank issues allowed. GitHub shows it only once it is on `main`, so it has not been seen there yet.
+
+Verify: `npm test` 27 of 27 runs in 18.0 s; `npm run build` and `npm run offline` pass. 300 factories written by the code before this log, as links, files and saved data, open with the same contents and numbers and are written back as the same links (2,100 checks). Checked too: the offline page opened as a file, keyboard only, 480 px wide, and both themes. Double-clicks and drags were sent by script, while clicks and typing were real input.
+
+Size: 347 kB of JS (93 kB gzipped) and 19 kB of CSS, plus 718 kB of icons when they are included. JS was 336 kB after V4. The offline page is 1.3 MB.
+
+Screenshots: `docs/screenshots/v9-s4-*.png`.
 
 ---
 

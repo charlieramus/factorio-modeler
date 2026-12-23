@@ -2,7 +2,7 @@
 
 Draw a factory on a canvas and see how many machines each step needs, what flows along every link, and what is missing or spare. Covers the base game and Space Age. It is a static site: everything runs in the browser and there is no backend. The way it works follows [Satisfactory Modeler](https://store.steampowered.com/app/3187030/).
 
-![A red science factory on the canvas, shown with text tiles because the icons are not in this repository](docs/screenshot.png)
+![A green circuit factory on the canvas, shown with text tiles because the icons are not in this repository](docs/screenshot.png)
 
     npm install
     npm run dev       # local site with live reload
@@ -33,8 +33,8 @@ Draw a factory on a canvas and see how many machines each step needs, what flows
 
 - **Double-click** empty space (or press N) to add a recipe. It shows only what the planet in Settings allows.
 - **Drag an icon** to another machine to link them, or to empty space to pick from the recipes that fit. Clicking an icon does the same.
-- **Type a limit** in the white strip: a number of machines, such as `2` or `1/2`. Everything linked is sized from it. For things gathered by hand it is a rate.
-- **Or type the rate you want**: press M, or click the unit in the strip, to count in items instead of machines.
+- **Type a limit** in the strip under a machine: how many of them, such as `2` or `1/2`. Everything linked is sized from it. For things gathered by hand it is a rate.
+- **Or type the rate you want**: press M, or click the × in the strip, to count in items instead of machines.
 - **Red** is an input nothing supplies, with the amount missing. **Green** is an output nothing takes, with the amount spare.
 - **Auto-build** (B) takes an item and a rate and places the whole factory as ordinary machines. Clicking a red icon offers to build just what is missing.
 - **Splitters** (S) take up to two links in and two out, with input priority, output priority and a filter.
@@ -44,7 +44,7 @@ Draw a factory on a canvas and see how many machines each step needs, what flows
 - **Modules, beacons and quality** are set per machine, slot by slot, in its panel, which compares the result with nothing fitted. Shift+C copies a loadout, Shift+V pastes it onto the selection, and Apply to gives it to every machine that can take it.
 - **Stats** (I) is a sidebar for everything, one outpost or the selection: power, what is made and left over, what comes in, raw inputs, machines and what they cost in parts or raw items, and modules and beacons. Click a row to see which machines are behind it. Customize hides and reorders the sections.
 - **File** copies a share link, saves a file or a picture, and opens files. A link holds the whole factory, so nothing is uploaded. Links and files always open in a new tab.
-- Press **?** for every shortcut.
+- **Point at** anything in the menu bar to read what it does. Press **?** for every shortcut, and for who made this.
 - **Drag** pans, **scroll** zooms, **right-drag** or **Shift-drag** selects several. Ctrl+C, X, V, D, A, Z and Y do what you expect; F fits everything on screen; arrow keys move the selection.
 
 ## Where the numbers come from
@@ -60,6 +60,16 @@ To update for a new game version (needs [uv](https://docs.astral.sh/uv/)):
     npm test
 
 `node tests/solver.test.js sa/fulgora` checks one planet, so sweeps can run side by side.
+
+## Publishing
+
+`dist/` works from the top of a domain or from any folder. Links posted elsewhere show a title, a description and `public/share.png`; the picture needs a full address, so give the build one:
+
+    SITE_URL=https://example.com/modeler/ npm run build
+
+## Suggesting a mod pack
+
+None is supported yet. To suggest one, open an issue on GitHub and choose **Suggest a mod pack**. Search first, and give an existing suggestion a thumbs-up instead of repeating it. Bugs and other ideas can go in a blank issue.
 
 ## Icons
 

@@ -22,7 +22,7 @@ function one(n) {
   if (!c) return [...shown, h('p', { class: 'warn' }, 'No machine can make this with the planet in Settings.'), actions()];
   if (M) { shown.push(...fitting([n]));
     if (M.fuel) shown.push(field('Fuel', select('Fuel', c.fuel, D().fuels.filter(f => f[2].some(x => M.fuel.includes(x))).map(f => [f[0], itemName(f[0])]), v => { edit(n.id, x => { x.fuel = v; }); seal(); }))); }
-  const held = R.problem === 'needs-limit' ? 'Nothing here has a limit yet. Type one in the bottom of any connected machine.' : R.problem === 'unsettled' ? 'This loop does not settle. Set a limit in it or remove a link.' : R.why === 'input' ? `Held back by ${itemName(R.short).toLowerCase()}${n.aim && R.cap > 0 ? `: making ${rate(R.outs.find(p => p.item === n.aim).rate)} of ${limitText(n)}${per()}` : ''}.` : R.why === 'demand' ? 'Making only what its links can use.' : n.aim ? 'Making its target.' : 'Running at its limit.';
+  const held = R.problem === 'needs-limit' ? 'Type a number under this machine, or any linked to it, to set how many.' : R.problem === 'unsettled' ? 'This loop does not settle. Set a limit in it or remove a link.' : R.why === 'input' ? `Held back by ${itemName(R.short).toLowerCase()}${n.aim && R.cap > 0 ? `: making ${rate(R.outs.find(p => p.item === n.aim).rate)} of ${limitText(n)}${per()}` : ''}.` : R.why === 'demand' ? 'Making only what its links can use.' : n.aim ? 'Making its target.' : 'Running at its limit.';
   shown.push(h('p', { class: R.problem ? 'warn' : 'why' }, held));
   if (M) shown.push(...effect(n, R), R.machines > 0 && row('To build', fmt(Math.ceil(R.machines - 1e-6)))); shown.push(row('Crafts', rate(R.crafts) + per()));
   if (R.kw) shown.push(row('Power in all', power(R.kw))); if (R.beacons.n) shown.push(row('of which beacons', `${fmt(R.beacons.n)}, ${power(R.beacons.kw)}`)); if (R.fuelMW) shown.push(row('Burns in all', power(R.fuelMW * 1000)));
@@ -50,7 +50,7 @@ function splitter(n) {
     field(n.filter ? 'Filter side' : 'Output priority', select('Output priority', text(n.filter ? n.outFirst || 0 : n.outFirst), n.filter ? side.slice(1) : side, set(0, (x, v) => { x.outFirst = slot(v); }))),
     field('Filter', select('Filter', n.filter, [['', 'None'], ...known.map(i => [i, itemName(i)])], set(0, (x, v) => { x.filter = v; if (v && x.outFirst === null) x.outFirst = 0; }))),
     h('p', { class: 'why' }, !all.length ? 'Link something in and it carries that.' : n.filter ? `Only ${itemName(n.filter).toLowerCase()} goes out at the ${n.outFirst ? 'bottom' : 'top'}. Everything else goes the other way.` : n.outFirst === null ? 'Shares equally between its outputs.' : `Fills the ${n.outFirst ? 'bottom' : 'top'} output first and passes on the rest.`),
-    all.length > 1 && !n.filter && h('p', { class: 'warn' }, 'Two items on one splitter would mix in the game. Set a filter to sort them.'), R.problem === 'needs-limit' && h('p', { class: 'warn' }, 'Nothing here has a limit yet. Type one in the bottom of any connected machine.'),
+    all.length > 1 && !n.filter && h('p', { class: 'warn' }, 'Two items on one splitter would mix in the game. Set a filter to sort them.'), R.problem === 'needs-limit' && h('p', { class: 'warn' }, 'Type a number under any machine linked to this, to set how many.'),
     ...items('Passes ' + per(), R.outs.map(p => [p.item, p.rate, p.spare > 0 && rate(p.spare) + ' spare'])), actions()];
 }
 function link(l) {

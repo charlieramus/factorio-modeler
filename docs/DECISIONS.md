@@ -132,3 +132,13 @@ Source: the developer's release notes: [1.3.1 summary panel](https://store.steam
 - **Double-clicking a link's line adds one there.** Labels are only for selecting and dragging, unlike in Satisfactory Modeler.
 - **The first add gives two**, one of them where the label already is, because a single point can only pull the link one way.
 - **Waypoints are kept in whole units**, not on the 10-unit grid, so one placed on a right-angle line does not put a small kink in it. They still move in steps of 10. Files and links keep their format.
+
+## 2026-12-23: First visit and publishing
+
+- **The start panel is not a pop-up.** It lies on the empty canvas and lets double-clicks through.
+- **Greyed-out menu buttons use `aria-disabled`**, not `disabled`, so they can be pointed at and say what they need.
+- **The ordinary recipe comes first** in the picker when several match equally well. "gear" used to offer the foundry's version first.
+- **The strip asks "how many?"** when nothing sets a machine's size, because newcomers have not met the word "limit".
+- **The share picture and the README's picture use text tiles** until the artwork is decided.
+- **Paths in the build are relative**, so the site works from any folder.
+- **Mod packs:** suggestions are collected with an issue form on GitHub and not mentioned in the app.
