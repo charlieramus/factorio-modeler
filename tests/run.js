@@ -1,0 +1,15 @@
+/* Runs every test file at once, with the planner's sweep split into one process per planet. The planet list comes from the data, so none can be missed. */
+import { spawn } from 'node:child_process';
+import { readFileSync } from 'node:fs';
+import { cpus } from 'node:os';
+import { fileURLToPath } from 'node:url';
+const jobs = [['flow.test.js']];
+for (const mode of ['base', 'sa']) for (const planet in JSON.parse(readFileSync(new URL(`../src/data/${mode}.json`, import.meta.url), 'utf8')).planets) jobs.push(['solver.test.js', mode + '/' + planet]);
+/* The sweeps allocate a lot, so a few workers with roomy young heaps finish sooner than one per core. */
+const t0 = Date.now(), total = jobs.length; let failed = 0;
+const next = () => { const job = jobs.shift(); if (!job) return Promise.resolve();
+  return new Promise(done => { let out = ''; const p = spawn(process.execPath, ['--max-semi-space-size=64', fileURLToPath(new URL(job[0], import.meta.url)), ...job.slice(1)]);
+    p.stdout.on('data', d => out += d); p.stderr.on('data', d => out += d);
+    p.on('close', code => { if (code !== 0) failed++; console.log((code === 0 ? 'ok    ' : 'FAILED ') + job.join(' ') + '\n' + out.trimEnd().replace(/^/gm, '        ')); done(); }); }).then(next); };
+await Promise.all(Array.from({ length: Math.max(1, Math.min(total, Math.floor(cpus().length / 4))) }, next));
+console.log(failed ? `${failed} of ${total} test runs FAILED` : `all ${total} test runs passed in ${((Date.now() - t0) / 1000).toFixed(1)}s`); process.exit(failed ? 1 : 0);

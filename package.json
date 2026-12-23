@@ -8,7 +8,7 @@
     "build": "vite build",
     "offline": "vite build --mode offline",
     "preview": "vite preview",
-    "test": "node tests/solver.test.js"
+    "test": "node tests/run.js"
   },
   "devDependencies": {
     "vite": "^8.4.5",

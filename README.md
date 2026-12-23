@@ -1,6 +1,8 @@
 # Factorio Modeler
 
-Pick what you want to make and get the machines, raw materials, belts and power it takes. Covers the base game and Space Age. It is a static site: everything runs in the browser and there is no backend.
+Draw a factory on a canvas and see how many machines each step needs, what flows along every link, and what is missing or spare. Covers the base game and Space Age. It is a static site: everything runs in the browser and there is no backend. The way it works follows [Satisfactory Modeler](https://store.steampowered.com/app/3187030/).
+
+This is the first half of a rebuild. The old "name a target and get a plan" screen is gone for now and comes back as auto-build; see `NOW.md`.
 
     npm install
     npm run dev       # local site with live reload
@@ -10,11 +12,22 @@ Pick what you want to make and get the machines, raw materials, belts and power 
 
 ## Layout
 
-- `src/solver.js`: the planner itself, with no page code, so it can be tested or reused alone
+- `src/flow.js`: works out a factory you drew, with no page code
+- `src/solver.js`: the target planner, with no page code. The canvas uses its machine, module and beacon maths; its planning is not on screen at the moment
 - `src/data/`: generated recipe data, one file per game
-- `src/state.js`: the user's choices, saved in the browser
-- `src/ui/`: side panel, results table and flow diagram
-- `tools/`: regenerates the recipe data from Wube's files
+- `src/store.js`: the factory itself, with undo, redo and saving in the browser
+- `src/canvas.js`, `src/picker.js`, `src/panel.js`: the canvas, the recipe picker, and the selection panel with Settings
+- `src/icons.js`: item and machine icons, or text tiles without them
+- `tools/`: regenerates the recipe data and the icon sheet
+- `docs/DECISIONS.md`: the rules the canvas follows, with worked numbers
+
+## Using the canvas
+
+- **Double-click** empty space (or press N) to add a recipe. It shows only what the planet in Settings allows.
+- **Drag an icon** to another machine to link them, or to empty space to pick from the recipes that fit. Clicking an icon does the same.
+- **Type a limit** in the white strip: a number of machines, such as `2` or `1/2`. Everything linked is sized from it. For things gathered by hand it is a rate.
+- **Red** is an input nothing supplies, with the amount missing. **Green** is an output nothing takes, with the amount spare.
+- **Drag** pans, **scroll** zooms, **Shift-drag** selects several. Ctrl+C, X, V, D, A, Z and Y do what you expect; F fits everything on screen; arrow keys move the selection.
 
 ## Where the numbers come from
 
@@ -30,9 +43,17 @@ To update for a new game version (needs [uv](https://docs.astral.sh/uv/)):
 
 `node tests/solver.test.js sa/fulgora` checks one planet, so sweeps can run side by side.
 
-## How it chooses recipes
+## Icons
 
-`solver.js` is a linear program that minimises raw material use, then machine count. "Avoid" on a row makes it find another way. Clicking an ingredient treats it as supplied from elsewhere.
+The icons are not in this repository. Without them the app shows text tiles. To build them from your own copy of the game (needs uv; anything your copy lacks, such as Space Age items, comes from the Factorio wiki):
+
+    uv run --with pillow python tools/build_icons.py "<Factorio>"
+
+This writes `src/generated/`, which git ignores. Factorio's item and machine art is © Wube Software Ltd. and is not covered by any licence here, so check Wube's terms before publishing a build that includes it.
+
+## How the target planner chooses recipes
+
+`solver.js` is a linear program that minimises raw material use, then machine count. It is not on screen at the moment.
 
 ## Not modelled
 
@@ -42,4 +63,4 @@ To update for a new game version (needs [uv](https://docs.astral.sh/uv/)):
 - Agricultural tower crane speed (towers are assumed to have all 48 plots planted)
 - Space Age item names are derived from internal ids, so a few differ from the in-game name
 
-Unofficial fan project, not affiliated with or endorsed by Wube Software.
+Unofficial fan project, not affiliated with or endorsed by Wube Software. Factorio item and machine art © Wube Software Ltd.

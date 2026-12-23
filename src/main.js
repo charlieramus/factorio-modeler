@@ -1,18 +1,29 @@
 import './style.css';
-import { D, P, nm, ui } from './state.js';
+import { GRID, app, canRedo, canUndo, change, clean, doc, listen, redo, seal, setApp, undo } from './store.js';
+import { addAt, busy, copy, draw, duplicate, fit, focusNode, nudge, onPick, paste, pick, picked, picturedLink, remove, typeLimit, zoom } from './canvas.js';
+import { openSettings, showPanel } from './panel.js';
+import { pickerOpen } from './picker.js';
+import { example } from './example.js';
 import { $ } from './format.js';
-import { lockedFor } from './solver.js';
-import { controls } from './ui/controls.js';
-import { render } from './ui/results.js';
 
-const addTarget = i => { if (!P().targets.some(t => t.id === i)) P().targets.push({ id: i, rate: 1 }); controls(); render(); };
-const tryAdd = () => { const v = $('#add').value.trim().toLowerCase(); if (!v) return; const ids = Object.keys(D().items).filter(i => !D().items[i].h && i !== 'fluid-unknown'); const hit = ids.find(i => nm(i).toLowerCase() === v); if (hit) { $('#add').value = ''; addTarget(hit); } };
-$('#add').addEventListener('input', e => { if (!e.inputType || e.inputType === 'insertReplacementText') tryAdd(); }); $('#add').addEventListener('change', tryAdd);
-document.addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; const s = b.dataset, p = P(); const seg = b.closest('.seg');
-  if (seg) { ui[seg.id] = seg.id === 'unit' ? +s.v : s.v; } else if (s.del !== undefined) p.targets.splice(+s.del, 1); else if (s.input) p.inputs[s.input] = 1; else if (s.uninput) delete p.inputs[s.uninput]; else if (s.avoid) p.avoid[s.avoid] = 1; else if (s.unavoid) delete p.avoid[s.unavoid]; else if (s.ex) return addTarget(s.ex);
-  else if (b.id === 'reset') { p.targets = []; p.inputs = {}; p.avoid = {}; p.machine = {}; p.rowModule = {}; } else return; controls(); render(); });
-document.addEventListener('change', e => { const t = e.target, s = t.dataset, p = P(); if (t.id === 'add') return; const v = Math.max(0, +t.value || 0);
-  if (s.k !== undefined) p.targets[+s.k].rate = v / ui.unit; else if (s.m) { if (t.checked) delete p.off[s.m]; else p.off[s.m] = 1; } else if (s.r) p.research[s.r] = v; else if (s.mach) p.machine[s.mach] = t.value; else if (s.rmod) p.rowModule[s.rmod] = t.value;
-  else if (t.id === 'planet') { p.planet = t.value; p.recycle = t.value === 'fulgora'; { const all = lockedFor(''), now = lockedFor(t.value); for (const m in all) if (now[m]) p.off[m] = 1; else delete p.off[m]; } controls(); } else if (t.id === 'recycle') p.recycle = t.checked; else if (['module', 'fallback', 'beacon', 'fuel'].includes(t.id)) p[t.id] = t.value; else if (t.id === 'yield') p.yield = v || 100; else if (t.id in p) p[t.id] = v; render(); });
+function bar() {
+  document.documentElement.dataset.theme = app.theme; $('#undo').disabled = !canUndo(); $('#redo').disabled = !canRedo(); $('#clear').disabled = $('#fit').disabled = !doc().nodes.length; $('#theme').textContent = app.theme === 'dark' ? 'Light' : 'Dark';
+  for (const [id, v] of [['mode', app.mode], ['unit', app.unit]]) for (const b of $('#' + id).children) b.setAttribute('aria-pressed', b.dataset.v === String(v));
+}
+const all = () => { draw(); bar(); showPanel(); }; listen(all); onPick(showPanel);
+const middle = () => { const b = $('#stage').getBoundingClientRect(); return [b.left + b.width / 2 - 150, b.top + b.height / 3]; };
+const act = { undo, redo, fit, options: openSettings, add: () => addAt(...middle()), theme: () => setApp({ theme: app.theme === 'dark' ? 'light' : 'dark' }),
+  clear: () => { pick([]); change(d => { d.nodes = []; d.links = []; }); seal(); }, example: () => { change(d => { const e = clean('base', example); d.nodes = e.nodes; d.links = e.links; }); seal(); fit(); } };
+document.addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; if (b.parentElement.id === 'mode') { pick([]); setApp({ mode: b.dataset.v }); } else if (b.parentElement.id === 'unit') setApp({ unit: +b.dataset.v }); else if (act[b.id]) act[b.id](); });
 
-controls(); render();
+document.addEventListener('keydown', e => {
+  if (busy() || pickerOpen() || $('#settings').open) return; const k = e.key.toLowerCase(), cmd = e.ctrlKey || e.metaKey, t = e.target, limit = t.classList.contains('limit'), typing = t.matches('input, select') && !limit;
+  if (cmd && (k === 'z' || k === 'y')) { e.preventDefault(); if (limit) { const id = t.closest('.node').dataset.id; focusNode(id); } return k === 'y' || e.shiftKey ? redo() : undo(); }
+  if (typing || limit) return;
+  const go = { arrowleft: [-1, 0], arrowright: [1, 0], arrowup: [0, -1], arrowdown: [0, 1] }[k];
+  if (cmd && k === 'a') pick(doc().nodes.map(n => n.id)); else if (cmd && k === 'c') { if (!picked.size || String(getSelection())) return; copy(); } else if (cmd && k === 'x') { copy(); if (picked.size) remove(); } else if (cmd && k === 'v') paste(); else if (cmd && k === 'd') duplicate();
+  else if (cmd || e.altKey) return; else if (k === 'delete' || k === 'backspace') { if (!picked.size && !picturedLink) return; remove(); } else if (k === 'escape') pick([]); else if (go && picked.size) nudge(go[0] * GRID * (e.shiftKey ? 5 : 1), go[1] * GRID * (e.shiftKey ? 5 : 1));
+  else if (/^[0-9.]$/.test(k) && picked.size === 1) typeLimit(k); else if (k === 'enter' && t.classList.contains('node')) t.querySelector('.limit').focus(); else if (k === 'n' || k === '/') act.add(); else if (k === 'f') fit(); else if (k === '+' || k === '=') zoom(1.2); else if (k === '-') zoom(1 / 1.2); else return;
+  e.preventDefault();
+});
+all();
