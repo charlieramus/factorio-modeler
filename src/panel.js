@@ -1,8 +1,8 @@
 /* The small panel for whatever is selected, and the Settings dialog. */
-import { D, app, change, doc, itemName, saveSoon, seal, setApp } from './store.js';
-import { COLOURS, NAME, deep, limitFor } from './doc.js';
+import { D, app, change, doc, itemName, level, saveSoon, seal, setApp } from './store.js';
+import { COLOURS, NAME, deep } from './doc.js';
 import { carried, isSplitter, recipe } from './flow.js';
-import { duplicate, enter, feed, groupPicked, nameOf, nodeBox, picked, picturedLink, pointOut, remove, results, roundAll, seen, splitHere, ungroupPicked } from './canvas.js';
+import { countIn, duplicate, enter, feed, groupPicked, limitText, nameOf, nodeBox, picked, picturedLink, pointOut, remove, results, roundAll, seen, setLimit, splitHere, ungroupPicked } from './canvas.js';
 import { $, fmt, h, parseLimit, per, power, rate, select } from './format.js';
 import { icon } from './icons.js';
 
@@ -24,18 +24,16 @@ function one(n) {
     if (M.m && r.k !== 'farm') { shown.push(field(`Modules (${M.m})`, select('Modules', c.mods, modules(i => moduleFits(M, r, D().modules[i])), v => { edit(n.id, x => { x.module = v; }); seal(); })));
       if (!M.nb) { shown.push(field('Beacons', select('Beacon module', n.beacon, modules(i => ['speed', 'efficiency'].includes(D().modules[i].cat)), v => { edit(n.id, x => { x.beacon = v; if (v && !x.beaconN) x.beaconN = 1; }); seal(); }))); if (n.beacon) shown.push(field('Count', number('Beacons per machine', n.beaconN, 30, v => edit(n.id, x => { x.beaconN = Math.round(v); }, 'beacons ' + n.id)))); } }
     if (M.fuel) shown.push(field('Fuel', select('Fuel', c.fuel, D().fuels.filter(f => f[2].some(x => M.fuel.includes(x))).map(f => [f[0], itemName(f[0])]), v => { edit(n.id, x => { x.fuel = v; }); seal(); }))); }
-  const held = R.problem === 'needs-limit' ? 'Nothing here has a limit yet. Type one in the bottom of any connected machine.' : R.problem === 'unsettled' ? 'This loop does not settle. Set a limit in it or remove a link.' : R.why === 'input' ? `Held back by ${itemName(R.short).toLowerCase()}.` : R.why === 'demand' ? 'Making only what its links can use.' : 'Running at its limit.';
+  const held = R.problem === 'needs-limit' ? 'Nothing here has a limit yet. Type one in the bottom of any connected machine.' : R.problem === 'unsettled' ? 'This loop does not settle. Set a limit in it or remove a link.' : R.why === 'input' ? `Held back by ${itemName(R.short).toLowerCase()}${n.aim && R.cap > 0 ? `: making ${rate(R.outs.find(p => p.item === n.aim).rate)} of ${limitText(n)}${per()}` : ''}.` : R.why === 'demand' ? 'Making only what its links can use.' : n.aim ? 'Making its target.' : 'Running at its limit.';
   shown.push(h('p', { class: R.problem ? 'warn' : 'why' }, held));
   if (M) shown.push(row('Machines', h('b', {}, String(+R.machines.toFixed(4))), R.machines > 0 ? ` (build ${Math.ceil(R.machines - 1e-6)})` : '')); shown.push(row('Crafts', rate(R.crafts) + per()));
   if (M) shown.push(row('Speed', '×' + fmt(c.speed))); if (c.prod) shown.push(row('Productivity', '+' + fmt(c.prod * 100) + '%')); if (R.kw) shown.push(row('Power', power(R.kw))); if (R.fuelMW) shown.push(row('Burns', power(R.fuelMW * 1000)));
   const red = R.ins.filter(p => p.missing > 0); return [...shown, ...items('Uses ' + per(), R.ins.map(p => [p.item, p.rate, p.missing > 0 && 'no link'])), ...red.map(p => h('div', { class: 'acts' }, button('Auto-build ' + itemName(p.item).toLowerCase(), () => feed({ id: n.id, side: 'in', key: p.item, item: p.item })))), ...items('Makes ' + per(), R.outs.map(p => [p.item, p.rate, p.spare > 0 && rate(p.spare) + ' spare'])),
-    ...(M ? [h('h3', {}, 'Set the limit'), ...R.outs.map(p => field('To make ' + itemName(p.item).toLowerCase(), wanted(n, c, p.item))), h('label', { class: 'tick' }, h('input', { type: 'checkbox', 'aria-label': 'Round up', ...(n.up ? { checked: true } : {}), ...(R.machines > 0 || n.up ? {} : { disabled: true }), onchange: e => roundAll(e.target.checked, new Set([n.id])) }), 'Round up to whole machines')] : []), actions()];
+    h('h3', {}, 'Limit'), field('Count', select('Count', n.aim || '', [['', M ? 'Machines' : 'Crafts ' + per()], ...R.outs.map(p => [p.item, itemName(p.item) + ' ' + per()])], v => countIn(new Set([n.id]), v))), field('At most', limit(n)),
+    ...(M ? [h('label', { class: 'tick' }, h('input', { type: 'checkbox', 'aria-label': 'Round up', ...(n.up ? { checked: true } : {}), ...(R.machines > 0 || n.up ? {} : { disabled: true }), onchange: e => roundAll(e.target.checked, new Set([n.id])) }), 'Round up to whole machines')] : []), actions()];
 }
-/* A rate typed here becomes a machine limit. */
-function wanted(n, c, item) {
-  const now = n.limit === null ? '' : +(n.limit / limitFor(c, item, 1) * app.unit).toPrecision(8);
-  return h('input', { type: 'text', inputmode: 'decimal', autocomplete: 'off', placeholder: per(), value: now, 'aria-label': 'Make ' + itemName(item), onblur: () => seal(), oninput: e => { const v = parseLimit(e.target.value); e.target.classList.toggle('bad', v === undefined); if (v !== undefined) edit(n.id, x => { x.limit = v === null ? null : limitFor(c, item, v / app.unit); delete x.up; delete x.was; }, 'make ' + n.id + item); } });
-}
+/* The same number as the strip on the node. */
+const limit = n => h('input', { type: 'text', inputmode: 'decimal', autocomplete: 'off', placeholder: 'No limit', value: limitText(n), 'aria-label': 'Limit', onblur: () => seal(), oninput: e => { const v = parseLimit(e.target.value); e.target.classList.toggle('bad', v === undefined); if (v !== undefined) setLimit(n.id, v); } });
 function note(n) {
   return [h('h2', {}, n.area ? 'Area' : 'Note'), h('p', { class: 'why' }, 'Double-click to write. Drag the corner to resize.'), h('div', { class: 'swatches', role: 'group', 'aria-label': 'Colour' }, Array.from({ length: COLOURS }, (_, k) => h('button', { type: 'button', class: 'c' + k, 'aria-label': 'Colour ' + (k + 1), 'aria-pressed': String(k === n.colour), onclick: () => { change(d => { d.notes.find(t => t.id === n.id).colour = k; }); seal(); } }))), actions()];
 }
@@ -88,12 +86,17 @@ function showTotals() {
   totals.scrollTop = top; if (label) { const e = [...totals.querySelectorAll('button')].find(b => b.getAttribute('aria-label') === label); if (e) e.focus({ preventScroll: true }); }
 }
 
+/* How new machines count their limit, and a way to give the ones already there the same. */
+function counting() {
+  const said = h('p', { class: 'why', role: 'status' }), all = doc().nodes.map(n => n.id), to = (label, ids) => { const b = button(label, () => { const n = countIn(new Set(ids), app.count === 'rate' ? null : ''); said.textContent = n ? `Changed ${n} machine${n > 1 ? 's' : ''}. Undo puts ${n > 1 ? 'them' : 'it'} back.` : 'They already count that way.'; }); b.disabled = !ids.length; return b; };
+  return [h('h3', {}, 'Limits'), field('New machines use', select('New machines use', app.count, [['machines', 'Machines'], ['rate', 'Items ' + per()]], v => { setApp({ count: v }); said.textContent = ''; })), h('p', { class: 'why' }, 'Apply this to machines you already have. Nothing changes size.'), h('div', { class: 'acts' }, to('Everything', all), to('This outpost', level() ? [...deep(doc(), [level()])] : []), to('Selection', [...deep(doc(), picked)])), said];
+}
 export function openSettings() {
   const s = doc().settings, d = D(), set = (k, tag) => v => { change(x => { x.settings[k] = v; }, tag); if (!tag) seal(); }, quality = d.quality.map(q => [q[1], q[0]]), pretty = t => t.replace(/-productivity$/, '').replace(/-/g, ' ').replace(/^./, c => c.toUpperCase());
   const q = (label, k) => field(label, select(label, s[k], quality, v => set(k)(+v)));
   dialog.replaceChildren(h('form', { method: 'dialog' }, h('h2', {}, 'Settings'),
     app.mode === 'sa' && [field('Planet', select('Planet', s.planet, Object.keys(d.planets).map(i => [i, d.planets[i].n]), set('planet'))), h('p', { class: 'why' }, 'The picker offers only what this planet allows.'), h('h3', {}, 'Quality of your gear'), q('Machines', 'machineQ'), q('Modules', 'moduleQ'), q('Beacons', 'beaconQ'), q('Beacon modules', 'beaconModQ')],
-    h('h3', {}, 'Links'), field('Count belts as', select('Belt', app.belt[app.mode], [['-1', 'Do not count'], ...d.belts.map(([n, v], k) => [String(k), `${n}, ${fmt(v)}/s`])], v => setApp({ belt: { ...app.belt, [app.mode]: +v } }))), h('h3', {}, 'Research and mining'), field('Mining productivity %', number('Mining productivity', s.mining, 1e5, set('mining', 'mining'))), field('Fluid field yield %', number('Fluid field yield', s.yield, 1e6, v => { if (v >= 1) set('yield', 'yield')(v); })),
+    ...counting(), h('h3', {}, 'Links'), field('Count belts as', select('Belt', app.belt[app.mode], [['-1', 'Do not count'], ...d.belts.map(([n, v], k) => [String(k), `${n}, ${fmt(v)}/s`])], v => setApp({ belt: { ...app.belt, [app.mode]: +v } }))), h('h3', {}, 'Research and mining'), field('Mining productivity %', number('Mining productivity', s.mining, 1e5, set('mining', 'mining'))), field('Fluid field yield %', number('Fluid field yield', s.yield, 1e6, v => { if (v >= 1) set('yield', 'yield')(v); })),
     Object.keys(d.research).map(t => field(pretty(t) + ' level', number(pretty(t) + ' level', s.research[t] || 0, 1000, v => change(x => { if (v) x.settings.research[t] = v; else delete x.settings.research[t]; }, 'research ' + t)))),
     h('p', { class: 'fine' }, `Recipe data: Factorio ${d.version}. Unofficial fan project, not affiliated with or endorsed by Wube Software. Factorio item and machine art © Wube Software Ltd.`), h('button', { class: 'main', value: 'ok' }, 'Done'))); dialog.showModal();
 }

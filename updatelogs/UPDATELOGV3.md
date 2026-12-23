@@ -51,7 +51,21 @@ Report machine counts for three recipes typed as rates, checked by hand.
 
 ## Stage 1 Report
 
-_Pending._
+**Built.** A recipe node can count its limit in machines, as before, or as a rate of one output. In Rate mode the node stores `aim` (the item) and `rate` (per second) and has no `limit`; `capOf()` in `src/flow.js` turns them into a machine limit on every solve through `limitFor()`, which moved there from `src/doc.js` because the engine now needs it.
+
+- **On the node:** the strip has a button at its left end. It shows `×` for machines or the item's icon for a rate, and clicking it (or `M`) switches. The unit is at the right end. The count under a target that falls short reads "0.03 of 4", and the panel names the input holding it back.
+- **In the panel:** "Count" offers machines or any output, and "At most" is the same number as the strip. These replace V2's "Set the limit" fields, which converted a rate once and forgot it.
+- **Switching** goes through `countBy()` in `src/doc.js`: 2,314 limits in 200 random factories were switched to rates, to another output and back, with every count unchanged.
+- **Round up:** a rounded target always runs the next whole number of machines, and still does after its machine changes. Turning it off restores the typed rate.
+- **Settings:** "New machines use" and "Apply" for everything, the open outpost or the selection, one undo step each.
+- **Auto-build** puts the asked rate on the product. A product that also feeds itself (such as kovarex) gets its gross output instead, because a target counts everything made.
+- **Files and links:** factories with a target are written as version 2. Those without are still written as version 1, so older copies can open them. Both versions open here.
+
+**Checked by hand** (per minute): 60 red science = 5 s x 60 / 60 / 0.75 = 6.67 assembling machines 2; 150 iron plates / 37.5 = 4 electric furnaces; 450 copper cable / 180 = 2.5 assembling machines 2. The app gives the same.
+
+**Verify:** `npm test` passes, 18 runs in 11.4 s, with a new `tests/target.test.js` (machine, module and beacon changes, three outputs of advanced oil, old documents, eight bad values). `npm run build` passes, 298.39 kB of JS. Walked through with `/browse`: auto-build at 60, switch, held back, per second, apply to everything, undo. No console errors.
+
+**Left for stage 3:** the selection panel still covers the right-most node after an auto-build.
 
 ---
 

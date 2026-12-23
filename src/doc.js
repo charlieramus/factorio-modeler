@@ -1,7 +1,7 @@
 /* What a factory document is and how it may be edited: nodes, splitters, links, outposts, notes and areas. No page code.
    Everything lives in flat lists. `in` names the outpost a node or outpost sits in ('' for the top), so outposts are only
    a way of looking at the factory: src/flow.js never sees them. */
-import { carried, isSplitter, nodeConfig, passes, recipe, settings } from './flow.js';
+import { capOf, carried, isSplitter, limitFor, nodeConfig, passes, recipe, settings } from './flow.js';
 
 export const GRID = 10, NAME = 60, COLOURS = 6;
 const NOTE = 2000;
@@ -37,6 +37,8 @@ export function prune(D, d) {
   d.links = kept; return d;
 }
 
+/* A node counted by rate: which output, and how much per second. It then has no limit of its own. */
+const target = (D, n) => typeof n.aim === 'string' && recipe(D, n.recipe).o.some(o => o[0] === n.aim) ? { limit: null, aim: n.aim, rate: num(n.rate, 0, 1e9, null) } : {};
 export const blank = (D, mode) => clean(D, mode, null);
 /* Build a sound document out of anything. Unknown recipes, bad numbers and dangling links are left out. */
 export function clean(D, mode, raw) {
@@ -45,7 +47,7 @@ export function clean(D, mode, raw) {
   for (const v of list(d.outposts)) { const g = object(v); if (fresh(g, /^g\d{1,9}$/)) outposts.push({ id: g.id, name: text(g.name, NAME) || 'Outpost', ...spot(g) }); }
   for (const v of list(d.nodes)) { const n = object(v), split = n.kind === 'splitter'; if (!split && (typeof n.recipe !== 'string' || !recipe(D, n.recipe))) continue; if (!fresh(n, /^n\d{1,9}$/)) continue;
     nodes.push(split ? { id: n.id, kind: 'splitter', inFirst: slot(n.inFirst), outFirst: slot(n.outFirst), filter: pickKey(D.items, n.filter), ...spot(n) }
-      : { id: n.id, recipe: n.recipe, machine: pickKey(D.machines, n.machine), module: pickKey(D.modules, n.module), beacon: pickKey(D.modules, n.beacon), beaconN: Math.round(num(n.beaconN, 0, 30, 0)), fuel: D.fuels.some(f => f[0] === n.fuel) ? n.fuel : 'coal', limit: num(n.limit, 0, 1e9, null), ...(n.up === true ? { up: true, was: num(n.was, 0, 1e9, null) } : {}), ...spot(n) }); }
+      : { id: n.id, recipe: n.recipe, machine: pickKey(D.machines, n.machine), module: pickKey(D.modules, n.module), beacon: pickKey(D.modules, n.beacon), beaconN: Math.round(num(n.beaconN, 0, 30, 0)), fuel: D.fuels.some(f => f[0] === n.fuel) ? n.fuel : 'coal', limit: num(n.limit, 0, 1e9, null), ...target(D, n), ...(n.up === true ? { up: true, was: num(n.was, 0, 1e9, null) } : {}), ...spot(n) }); }
   for (const v of list(d.notes)) { const n = object(v); if (fresh(n, /^t\d{1,9}$/)) notes.push({ id: n.id, area: n.area === true, text: text(n.text, NOTE), colour: Math.round(num(n.colour, 0, COLOURS - 1, 0)), w: snap(num(n.w, 60, 1e5, 200)), h: snap(num(n.h, 30, 1e5, 80)), ...spot(n) }); }
   /* An outpost inside itself, or inside one that is not there, moves to the top. */
   const box = new Map(outposts.map(g => [g.id, g])); for (const v of [...outposts, ...nodes, ...notes]) if (!box.has(v.in)) v.in = '';
@@ -99,14 +101,19 @@ export function slots(n, links, R) {
   return { ins: side('ins', 'toSlot', 'to'), outs: side('outs', 'fromSlot', 'from') };
 }
 
-/* ---- rounding up ---- */
-/* Set limits to the next whole machine, or put back what was there before. R is the factory as it now runs. */
+/* ---- limits and targets ---- */
+const neat = v => v === null ? null : +v.toPrecision(12);
+/* Count a node's limit in machines (aim '') or as a rate of one of its outputs. Its size stays the same. c is its nodeConfig(). */
+export function countBy(n, c, aim) {
+  if (isSplitter(n) || !c || aim === (n.aim || '')) return; const one = aim ? limitFor(c, aim, 1) : 1; if (!one) return;
+  const as = v => v === null ? null : neat(v / one), now = capOf(n, c), was = n.up && n.was !== null && n.aim ? limitFor(c, n.aim, n.was) : n.was;
+  if (aim) { n.aim = aim; n.rate = as(now); n.limit = null; } else { delete n.aim; delete n.rate; n.limit = as(now); } if (n.up) n.was = as(was);
+}
+/* Run no more than the next whole machine, or put back what was there before. R is the factory as it now runs. */
 export function roundUp(d, R, ids, on = true) {
   for (const n of d.nodes) { if (!ids.has(n.id) || isSplitter(n)) continue; const v = R.nodes.get(n.id);
-    if (!on) { if (n.up) { n.limit = n.was; delete n.up; delete n.was; } } else if (!n.up && v.cfg && v.cfg.mid && v.machines > 0) { n.was = n.limit; n.up = true; n.limit = Math.ceil(v.machines - 1e-6); } }
+    if (!on) { if (n.up) { n[n.aim ? 'rate' : 'limit'] = n.was; delete n.up; delete n.was; } } else if (!n.up && v.cfg && v.cfg.mid && v.machines > 0) { n.up = true; if (n.aim) { n.was = n.rate; n.rate = neat(v.machines / limitFor(v.cfg, n.aim, 1)); } else { n.was = n.limit; n.limit = Math.ceil(v.machines - 1e-6); } } }
 }
-/* The limit that makes `rate` of an item per second. */
-export function limitFor(cfg, item, rate) { const each = cfg.outs.reduce((s, [i, a]) => s + (i === item ? a : 0), 0) * (cfg.perMachine || 1); return each > 0 ? rate / each : null; }
 
 /* ---- copy and paste ---- */
 export function grab(d, ids) { const all = deep(d, ids), has = v => all.has(v.id); return structuredClone({ top: [...ids], nodes: d.nodes.filter(has), outposts: d.outposts.filter(has), notes: d.notes.filter(has), links: d.links.filter(l => all.has(l.from) && all.has(l.to)) }); }

@@ -2,9 +2,9 @@
 import { D, app, change, current, doc, itemName, level, saveSoon, seal, seeView, setLevel } from './store.js';
 import { autobuild, preferred } from './autobuild.js';
 import { CELL, MID, layout, size } from './layout.js';
-import { COLOURS, GRID, deep, drop, freshId, grab, group, newSplitter, ports, roundUp, slots, snap, survey, things, trail, ungroup } from './doc.js';
+import { COLOURS, GRID, countBy, deep, drop, freshId, grab, group, newSplitter, ports, roundUp, slots, snap, survey, things, trail, ungroup } from './doc.js';
 import { configure, lockedFor } from './solver.js';
-import { evaluate, isSplitter, recipe, settings } from './flow.js';
+import { evaluate, isSplitter, limitFor, nodeConfig, recipe, settings } from './flow.js';
 import { $, fmt, h, parseLimit, per, power, rate } from './format.js';
 import { supplied } from './build.js';
 import { icon } from './icons.js';
@@ -40,7 +40,16 @@ export const sceneParts = () => ({ views, wires });
 const kindOf = id => id[0] === 't' ? 'note' : id[0] === 'g' ? 'outpost' : isSplitter(doc().nodes.find(n => n.id === id) || {}) ? 'splitter' : 'node';
 export const nameOf = id => { const d = doc(); if (id[0] === 't') return d.notes.find(t => t.id === id).area ? 'Area' : 'Note'; if (id[0] === 'g') return d.outposts.find(g => g.id === id).name; const n = d.nodes.find(v => v.id === id); return isSplitter(n) ? 'Splitter' : recipe(D(), n.recipe).n; };
 const machineFree = n => !recipe(D(), n.recipe).c.length;
-const limitText = n => n.limit === null ? '' : String(+(n.limit * (machineFree(n) ? app.unit : 1)).toPrecision(8));
+/* What the strip shows: the limit or the target. A rounded target shows what its whole machines make. */
+export const limitText = n => { const R = results.nodes.get(n.id), v = !n.aim ? n.limit : n.up && R.cfg ? R.cap / limitFor(R.cfg, n.aim, 1) : n.rate; return v === null ? '' : String(+(v * (n.aim || machineFree(n) ? app.unit : 1)).toPrecision(8)); };
+/* Type a limit or a target. v is as shown, or null for none. */
+export const setLimit = (id, v) => change(d => { const n = d.nodes.find(q => q.id === id), t = v === null ? null : v / (n.aim || machineFree(n) ? app.unit : 1); if (n.aim) n.rate = t; else n.limit = t; delete n.up; delete n.was; }, 'limit ' + id);
+/* Count these nodes' limits in machines (aim '') or as a rate: of `aim`, or of each one's first output when aim is null. Returns how many changed. */
+export function countIn(ids, aim) {
+  let n = 0; change(d => { for (const v of d.nodes) if (ids.has(v.id) && !isSplitter(v) && !(aim === null && v.aim)) { const was = v.aim; countBy(v, nodeConfig(D(), v, d.settings), aim === null ? recipe(D(), v.recipe).o[0][0] : aim); if (v.aim !== was) n++; } }); seal(); return n;
+}
+/* Switch the selected machines between the two, following the first. */
+export function flipCount(ids = picked.size ? deep(doc(), picked) : new Set()) { const first = doc().nodes.find(n => ids.has(n.id) && !isSplitter(n)); if (first) countIn(ids, first.aim ? '' : null); }
 /* The cells of a thing: { key, item, linked, open, amount }. Open cells are the red and green ones. */
 function cells(kind, n) {
   const d = doc(), R = results.nodes.get(n.id); if (kind === 'splitter') return slots(n, d.links, R);
@@ -49,9 +58,8 @@ function cells(kind, n) {
   return { ins: p.ins.map(i => cell(R.ins, i, q => q.missing)), outs: p.outs.map(i => cell(R.outs, i, q => q.spare)) };
 }
 function limitBox(n, v) {
-  const free = machineFree(n);
-  return h('input', { class: 'limit', type: 'text', inputmode: 'decimal', autocomplete: 'off', tabindex: -1, 'aria-label': `Limit for ${nameOf(n.id)}, ${free ? 'rate' : 'machines'}`,
-    oninput: () => { const t = parseLimit(v.input.value); v.input.classList.toggle('bad', t === undefined); if (t !== undefined) change(d => { const z = d.nodes.find(q => q.id === n.id); z.limit = t === null ? null : t / (free ? app.unit : 1); delete z.up; delete z.was; }, 'limit ' + n.id); },
+  return h('input', { class: 'limit', type: 'text', inputmode: 'decimal', autocomplete: 'off', tabindex: -1, 
+    oninput: () => { const t = parseLimit(v.input.value); v.input.classList.toggle('bad', t === undefined); if (t !== undefined) setLimit(n.id, t); },
     onfocus: () => { seal(); v.input.select(); if (!picked.has(n.id) || picked.size > 1) pick([n.id]); }, onblur: () => { seal(); v.input.classList.remove('bad'); const now = doc().nodes.find(z => z.id === n.id); if (now) v.input.value = limitText(now); },
     onkeydown: e => { if (e.key === 'Enter' || e.key === 'Escape') { e.preventDefault(); v.el.focus({ preventScroll: true }); } if (!((e.ctrlKey || e.metaKey) && /^[zy]$/i.test(e.key))) e.stopPropagation(); } });
 }
@@ -61,8 +69,8 @@ function build(kind, n, p, cfg) {
   v.count = h('div', { class: 'count' }); let mid;
   if (kind === 'outpost') { v.title = h('span', { class: 'name' }); mid = h('div', { class: 'mid' }, v.title); }
   else { const item = kind === 'splitter' ? 'splitter' : cfg && cfg.mid ? cfg.mid : recipe(D(), n.recipe).o[0][0], face = icon(item, (D().machines[item] || { n: itemName(item) }).n); face.classList.add('face'); v.face = item; v.mods = cfg && cfg.mods; mid = h('div', { class: 'mid' }, face, cfg && cfg.mods && icon(cfg.mods, D().modules[cfg.mods].n)); }
-  mid.style.cssText = `left:${p.ins.length ? CELL : 0}px;width:${s.mid}px;height:${s.body}px`; if (kind === 'node') v.input = limitBox(n, v);
-  v.el = h('div', { class: 'node ' + kind, 'data-id': n.id, tabindex: 0, role: 'group' }, p.ins.map((c, k) => cell(c, 'in', k, p.ins)), mid, p.outs.map((c, k) => cell(c, 'out', k, p.outs)), v.count, v.input);
+  mid.style.cssText = `left:${p.ins.length ? CELL : 0}px;width:${s.mid}px;height:${s.body}px`; if (kind === 'node') { v.input = limitBox(n, v); v.how = h('button', { class: 'how', type: 'button', tabindex: -1, onclick: () => { if (!picked.has(n.id) || picked.size > 1) pick([n.id]); flipCount(new Set([n.id])); } }); v.unit = h('span', { class: 'unit' }); v.strip = h('div', { class: 'strip' }, v.how, v.input, v.unit); }
+  v.el = h('div', { class: 'node ' + kind, 'data-id': n.id, tabindex: 0, role: 'group' }, p.ins.map((c, k) => cell(c, 'in', k, p.ins)), mid, p.outs.map((c, k) => cell(c, 'out', k, p.outs)), v.count, v.strip);
   v.el.style.width = s.w + 'px'; v.el.style.height = s.h + 'px'; return v;
 }
 /* A note is a card with text. An area is a coloured rectangle that lets clicks through to the canvas, all but its title. */
@@ -88,6 +96,11 @@ function route(w) {
   w.line.setAttribute('d', path); w.hit.setAttribute('d', path); w.at = [x, y]; w.tag.style.transform = `translate(${x}px,${y}px) translate(-50%,-50%)`;
 }
 
+/* The two ends of the strip: what the limit counts, on a button that switches it, and the unit. */
+function showUnit(n, v, free) {
+  const what = n.aim || '', rated = !!what || free; if (v.aim !== what) { v.aim = what; v.how.replaceChildren(what ? icon(what, itemName(what)) : '×'); } v.unit.textContent = rated ? per() : '';
+  const now = what ? `${itemName(what)} ${per()}` : free ? 'crafts ' + per() : 'machines', to = what ? free ? 'crafts' : 'machines' : 'a rate'; v.how.title = `Limit in ${now}. Click to use ${to} (M)`; v.how.setAttribute('aria-label', `Limit in ${now}, use ${to}`); v.input.setAttribute('aria-label', `Limit for ${nameOf(n.id)}, ${now}`);
+}
 const WHY = { 'needs-limit': 'needs a limit', unavailable: 'no machine here', unsettled: 'loop does not settle' };
 let solved = null, solvedFor = null, shownTab = null, said = '', offer = null;
 /* A line at the bottom. act: [label, function] adds a button; the line then stays until something else is said or edited. */
@@ -100,10 +113,10 @@ export function draw() {
   for (const n of here) {
     if (n.id[0] === 't') { drawNote(n); continue; } const kind = n.id[0] === 'g' ? 'outpost' : isSplitter(n) ? 'splitter' : 'node', R = results.nodes.get(n.id), cfg = R && R.cfg, p = cells(kind, n), sig = [app.mode, kind, n.recipe, cfg && cfg.mid, cfg && cfg.mods, ...p.ins.map(c => c.key + c.item), '>', ...p.outs.map(c => c.key + c.item)].join('|'); let v = views.get(n.id);
     if (!v || v.sig !== sig) { const nv = build(kind, n, p, cfg), had = v && v.el === document.activeElement; if (v) v.el.replaceWith(nv.el); else $('#nodes').append(nv.el); nv.sig = sig; views.set(n.id, v = nv); if (had) v.el.focus({ preventScroll: true }); }
-    v.p = p; v.x = n.x; v.y = n.y; place(v); const name = nameOf(n.id), box = seen.boxes.get(n.id), free = kind === 'node' && machineFree(n), flag = box ? box.unsized ? box.unsized + ' without a size' : '' : R.problem && (kind === 'node' || n.id && R.ins.length) ? WHY[R.problem] : '', shown = box ? power(box.kw) : kind === 'splitter' || free ? rate(R.crafts) : fmt(R.machines);
-    v.count.textContent = shown; v.el.title = kind === 'outpost' ? name + ' (double-click to open)' : name; v.el.classList.toggle('flag', !!flag); if (v.title) v.title.textContent = name;
-    if (v.input) { v.input.placeholder = flag; v.input.classList.toggle('under', n.limit !== null && (free ? R.crafts : R.machines) < n.limit * (1 - 1e-6)); if (document.activeElement !== v.input) v.input.value = limitText(n); }
-    v.el.setAttribute('aria-label', `${name}, ${box ? 'outpost, ' : ''}${shown}${kind === 'node' && !free ? ' machines' : ''}${flag ? ', ' + flag : ''}`);
+    v.p = p; v.x = n.x; v.y = n.y; place(v); const name = nameOf(n.id), box = seen.boxes.get(n.id), free = kind === 'node' && machineFree(n), flag = box ? box.unsized ? box.unsized + ' without a size' : '' : R.problem && (kind === 'node' || n.id && R.ins.length) ? WHY[R.problem] : '', shown = box ? power(box.kw) : kind === 'splitter' || free ? rate(R.crafts) : fmt(R.machines), under = kind === 'node' && R.cap !== null && !R.problem && (free ? R.crafts : R.machines) < R.cap * (1 - 1e-6), short = under && n.aim;
+    v.count.textContent = short && !free ? `${shown} of ${fmt(R.cap)}` : shown; v.el.title = kind === 'outpost' ? name + ' (double-click to open)' : name; v.el.classList.toggle('flag', !!flag); if (v.title) v.title.textContent = name;
+    if (v.input) { v.input.placeholder = flag; v.input.classList.toggle('under', under); showUnit(n, v, free); if (document.activeElement !== v.input) v.input.value = limitText(n); }
+    v.el.setAttribute('aria-label', `${name}, ${box ? 'outpost, ' : ''}${shown}${kind === 'node' && !free ? ' machines' : ''}${flag ? ', ' + flag : ''}${short ? `, held back from ${limitText(n)} ${itemName(n.aim).toLowerCase()} ${per()}` : ''}`);
     for (const [side, l] of [['in', p.ins], ['out', p.outs]]) for (const c of l) { const [b, tag] = v.tags[side + c.key], amount = c.open && c.amount > 0 ? rate(c.amount) : '', what = c.item ? itemName(c.item) : 'Nothing yet';
       b.classList.toggle('open', c.open); b.classList.toggle('faint', !c.open && !c.linked); tag.textContent = amount; b.title = what; b.setAttribute('aria-label', `${what}, ${side === 'in' ? 'input' : 'output'}${amount ? `, ${amount} ${side === 'in' ? 'missing' : 'spare'}` : ''}`);
       if (kind === 'splitter') b.classList.toggle('first', String(side === 'in' ? n.inFirst : n.filter ? n.outFirst || 0 : n.outFirst) === c.key); }
@@ -114,7 +127,7 @@ export function draw() {
     w.w = l; w.num.textContent = rate(l.rate); const belts = tier && l.rate > 0 && !D().items[l.item].f ? l.rate / tier[1] : 0, over = belts > 1 + 1e-6; w.belt.textContent = belts ? `${fmt(belts)} belt${belts === 1 ? '' : 's'}` : ''; w.belt.classList.toggle('over', over); w.tag.title = itemName(l.item) + (over ? `, more than one ${tier[0].toLowerCase()}` : ''); w.g.classList.toggle('first', l.first); w.tag.classList.toggle('first', l.first); w.g.classList.toggle('stub', !l.from || !l.to); route(w); }
   $('#empty').hidden = here.length > 0 || !!at; say(said, offer); showPicked(); showView();
 }
-function showPicked() { for (const [id, v] of views) { const on = picked.has(id); v.el.classList.toggle('on', on); const t = on && picked.size === 1 ? 0 : -1; if (v.input) v.input.tabIndex = t; for (const k in v.tags) v.tags[k][0].tabIndex = t; } for (const [id, w] of wires) { w.g.classList.toggle('on', id === picturedLink); w.tag.classList.toggle('on', id === picturedLink); } }
+function showPicked() { for (const [id, v] of views) { const on = picked.has(id); v.el.classList.toggle('on', on); const t = on && picked.size === 1 ? 0 : -1; if (v.input) v.input.tabIndex = v.how.tabIndex = t; for (const k in v.tags) v.tags[k][0].tabIndex = t; } for (const [id, w] of wires) { w.g.classList.toggle('on', id === picturedLink); w.tag.classList.toggle('on', id === picturedLink); } }
 export function pick(ids, link = null) { picked.clear(); ids.forEach(i => picked.add(i)); picturedLink = link; showPicked(); told(); }
 export const focusNode = id => { const v = views.get(id); if (v) v.el.focus({ preventScroll: true }); };
 export const typeLimit = first => { const v = views.get([...picked][0]); if (!v || !v.input) return; v.input.focus({ preventScroll: true }); v.input.value = first; v.input.dispatchEvent(new Event('input')); };
@@ -124,7 +137,7 @@ export const typeLimit = first => { const v = views.get([...picked][0]); if (!v 
 function newNode(d, r, x, y) {
   const s = d.settings, o = { ...settings(app.mode), ...s, machine: {}, rowModule: {}, module: '', fallback: '', beacon: '', beaconN: 0, fuel: 'coal' }, best = off => configure(D(), { ...o, off }, r), wanted = preferred(D(), s, r, app.last);
   let c = best(app.mode === 'sa' ? lockedFor(s.planet) : {}) || best({}); if (wanted) c = configure(D(), { ...o, off: {}, machine: { [r.id]: wanted } }, r);
-  const n = { id: freshId(d.nodes), recipe: r.id, machine: (c && c.mid) || '', module: '', beacon: '', beaconN: 0, fuel: 'coal', limit: null, x: snap(x), y: snap(y), in: level() }; d.nodes.push(n); return n;
+  const n = { id: freshId(d.nodes), recipe: r.id, machine: (c && c.mid) || '', module: '', beacon: '', beaconN: 0, fuel: 'coal', limit: null, ...(app.count === 'rate' ? { aim: r.o[0][0], rate: null } : {}), x: snap(x), y: snap(y), in: level() }; d.nodes.push(n); return n;
 }
 /* The real nodes behind one end of a link. For an outpost: those still open for this item, or else those it already crosses to. */
 function ends({ id, side, key, item }) {
@@ -224,7 +237,7 @@ function target(from, cx, cy) {
   return id !== from.id || (p && p.side === side) ? { id, side, key: c.key, item: from.item || c.item } : { blocked: '' };
 }
 stage.addEventListener('pointerdown', e => {
-  if (act || e.button > 1 || e.target.closest('.limit, #empty, #crumbs')) return; const start = { cx: e.clientX, cy: e.clientY, id: e.pointerId, moved: false }, from = e.button === 0 && portOf(e.target), node = e.target.closest('.node'), wire = e.target.closest('[data-link]');
+  if (act || e.button > 1 || e.target.closest('.strip, #empty, #crumbs')) return; const start = { cx: e.clientX, cy: e.clientY, id: e.pointerId, moved: false }, from = e.button === 0 && portOf(e.target), node = e.target.closest('.node'), wire = e.target.closest('[data-link]');
   if (e.target.closest('.writing')) return;
   if (e.target.closest('.grip') && e.button === 0) { const id = node.dataset.id; pick([id]); act = { ...start, kind: 'size', node: id, was: { ...views.get(id).s } }; }
   else if (from) act = { ...start, kind: 'link', from };
