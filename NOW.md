@@ -1,6 +1,8 @@
 # NOW
 
-The canvas rebuild (V1, V2), V3 (rate targets, movable links, stats sidebar), V4 (machine options and a customizable sidebar) and V9 (first impressions) are **finished**. The app can be published once the points under "Waiting on Charlie" are settled. Freebuild (V5 to V8) is next.
+The canvas rebuild (V1, V2), V3 (rate targets, movable links, stats sidebar), V4 (machine options and a customizable sidebar) and V9 (first impressions) are **finished**. The app can be published once the points under "Waiting on Charlie" are settled.
+
+**Freebuild is a quarter done.** V5 is finished: a blueprint can be opened, looked at and checked for placement mistakes. Nothing follows what belts and pipes carry yet (V6), a build cannot be changed (V7), and it is not compared with a plan (V8).
 
 ## Works
 - A first visit: dark theme, right-angle links, items per minute, stats open, and a start panel that says how to begin. The menu bar explains itself.
@@ -14,6 +16,8 @@ The canvas rebuild (V1, V2), V3 (rate targets, movable links, stats sidebar), V4
 - Undo and redo, both themes, keyboard-only use, narrow windows, and the offline page opened as a file.
 - Icons once `tools/build_icons.py` has been run; text tiles until then.
 - A build that works from any folder, with or without the icons.
+- Paste a Factorio blueprint, 1.1 or 2.x, or pick one from a book, and see it drawn to scale in its own tab, with recipes, modules, pole and beacon areas and pipe connections. 5,000 buildings pan at 60 fps.
+- Placement mistakes in a blueprint are listed, marked and one click away, along with what was not checked.
 - `npm test` runs everything side by side in 15 to 20 seconds.
 
 ## Known gaps
@@ -24,6 +28,8 @@ The canvas rebuild (V1, V2), V3 (rate targets, movable links, stats sidebar), V4
 - **Two windows editing the same factory:** the last edit wins. Different factories are safe.
 - Fit stops at 10% zoom, so a factory more than about 6,000 units tall does not fit on screen at once.
 - Beacons shared between machines are counted once per machine, so their number, power and cost come out too high. The sidebar says so.
+- **Builds:** 2.x curved rails, half-diagonals and ramps are drawn as plain blocks, and pipe connections of mirrored buildings are not shown. No 2.x factory blueprint made by a player has been tried, because none was at hand.
+- **The placement check stays quiet when it is unsure**: rails, trains, circuits and modded buildings are not checked.
 - Cost to build does not count the extra tries needed to get better quality parts.
 
 ## For whoever is next
@@ -31,6 +37,8 @@ The canvas rebuild (V1, V2), V3 (rate targets, movable links, stats sidebar), V4
 2. A new field on a document must be added in three places: `clean()` in `src/doc.js`, and `pack()` and `unpack()` in `src/share.js`. The round-trip test fails if one is missed, but only if `make()` in `tests/share.test.js` sets the field.
 3. Old share links are out in the world once this is used. Never change what formats 1, 2 and 3 mean; add a format 4. A factory is written in the lowest format that can hold it.
 4. The first script in `index.html` checks the preferences version from `src/prefs.js`. Change both together.
+5. For V6: `src/trace.js` already follows belts lane by lane (V6 stage 1, items 1 to 5) but the app uses it only to pair undergrounds. Highlighting (item 6) can use `choose(v, all)` in `src/buildview.js`, which outlines several buildings. `see()` in `src/builddoc.js` gives a build's buildings, and `check()` in `src/check.js` its problems. A new rule needs a line in `RULES`, and a test both ways or `tests/check.test.js` fails.
+6. For V7: a build is kept exactly as it was pasted. Undo keeps up to 200 whole copies, so large builds will need something lighter once they can be changed.
 
 ## Waiting on Charlie
 What publishing needs. Nothing is deployed, and the repository is private.

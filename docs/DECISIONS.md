@@ -93,6 +93,15 @@ Source: the developer's release notes: [1.3.1 summary panel](https://store.steam
 - **Its users asked for what we are building**, all still open: unpowered buildings ([#23](https://github.com/Teoxoy/factorio-blueprint-editor/issues/23)), lone undergrounds ([#20](https://github.com/Teoxoy/factorio-blueprint-editor/issues/20)), a throughput and bottleneck finder ([#21](https://github.com/Teoxoy/factorio-blueprint-editor/issues/21)), and Space Age ([#268](https://github.com/Teoxoy/factorio-blueprint-editor/issues/268)).
 - **How to describe it in public:** "picks up where FBE left off", crediting Teoxoy. Not "we maintain FBE" or "the new FBE": this is a separate app that borrows parts.
 
+## 2026-12-23: Reading blueprints and following belts
+
+- **No FBE code is used so far.** Renamed items come from the game's own `base/migrations` (tag 2.1.28). FBE renames without looking at the version, which turns a 2.x stack inserter into a bulk inserter.
+- **A blueprint is kept exactly as it came.** `modern()` makes a separate copy with 2.x names and directions for looking at. It leaves 1.1 wires, module requests, chest requests and circuit settings as they were, so it must not be exported.
+- **Belt lanes:** a single belt from the side makes a curve and keeps its lanes. With anything else feeding that belt, it lands on the near lane. Splitters keep lanes apart, and a filter counts only when an output side is chosen ([wiki](https://wiki.factorio.com/Belt_transport_system)).
+- **Undergrounds block half of a side belt.** From the side, an entrance takes only the lane at its back and an exit only the lane at its front ([wiki](https://wiki.factorio.com/Transport_belts/Physics), "sideloaded early" and "late").
+- **An entrance joins the first underground of its own kind on its line**, if that is an exit going the same way. Other tiers and crossing lines do not block it.
+- **Not settled by the sources:** whether an underground of the same kind facing the other way, in between, breaks a pair (we say it does), and how loaders are turned in a blueprint (we treat them like undergrounds).
+
 ## 2026-12-23: Targets, link paths and the stats sidebar
 
 - **A target is stored as the rate**, never converted to machines. The engine works out the cap from it each time, so changing modules or machine keeps the wanted rate.
@@ -142,3 +151,15 @@ Source: the developer's release notes: [1.3.1 summary panel](https://store.steam
 - **The share picture and the README's picture use text tiles** until the artwork is decided.
 - **Paths in the build are relative**, so the site works from any folder.
 - **Mod packs:** suggestions are collected with an issue form on GitHub and not mentioned in the app.
+
+## 2026-12-23: Checking a build
+
+- **A false alarm is worse than a missed mistake.** A rule that cannot be sure stays quiet, and the sidebar always lists what was not checked.
+- **Error or worth a look.** An error is wrong whatever surrounds the blueprint. Worth a look may be explained by what was left out: an inserter or an underground at the edge, separate pole networks, a machine with no recipe.
+- **A gap two tiles wide that runs out of the blueprint counts as an edge**, because train stations are often saved without their track. Without this, 34 inserters in 4 public station blueprints were called errors.
+- **Overlaps** use the game's own collision boxes and layers. Rails are left out: the game lets them cross each other, gates and signals, as `core/PositionGrid.ts` in Factorio Blueprint Editor lists, and a curve's exact ground is not in our data. No FBE code was used.
+- **Pole networks** follow the copper wires in the blueprint. With none, poles in reach count as joined, by the smaller of the two reaches. The half tile added to that reach keeps large poles from false alarms.
+- **Quality on poles** adds one tile to each side of the area and two to the wire for each level ([wiki](https://wiki.factorio.com/Quality)).
+- **No power check** on space platforms, which need no poles, or when an unknown building may be a pole.
+- **A recipe or module is refused only if both games refuse it.** A build does not say which game it is for.
+- **Marks differ by shape:** a solid outline and a triangle with "!" for errors, a dashed one and a disc with "?" for the rest. They are not in the saved picture.

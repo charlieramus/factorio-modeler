@@ -1,10 +1,11 @@
 /* The canvas: draws nodes and links, and turns pointer actions into edits. Nodes are DOM elements, links are SVG. */
-import { D, app, change, current, doc, itemName, level, saveSoon, seal, seeView, setLevel } from './store.js';
+import { D, OUT, app, building, change, current, doc, itemName, level, saveSoon, seal, seeView, setLevel } from './store.js';
 import { autobuild, preferred } from './autobuild.js';
 import { CELL, MID, layout, size } from './layout.js';
 import { BENDS, COLOURS, GRID, countBy, deep, drop, freshId, grab, group, newSplitter, ports, roundUp, setBends, slots, snap, survey, things, trail, ungroup } from './doc.js';
 import { configure, lockedFor } from './solver.js';
 import { nearest, roomy, trace } from './paths.js';
+import { fitted, wheelBy, zoomed } from './view.js';
 import { route as wayRound } from './route.js';
 import { evaluate, isSplitter, limitFor, nodeConfig, recipe, settings } from './flow.js';
 import { $, fmt, h, parseLimit, per, power, rate } from './format.js';
@@ -13,7 +14,7 @@ import { gem, icon } from './icons.js';
 import { closePicker, openPicker, pickerOpen } from './picker.js';
 
 const SVG = 'http://www.w3.org/2000/svg', SPLITTER = Symbol('splitter'), AUTO = Symbol('auto-build');
-const stage = $('#stage'), world = $('#world'), lines = $('#lines'), draft = $('#draft'), band = $('#band');
+const stage = $('#stage'), work = $('#work'), world = $('#world'), lines = $('#lines'), draft = $('#draft'), band = $('#band');
 const views = new Map(), wires = new Map();
 export const picked = new Set(), lit = new Set(); export let picturedLink = null, picturedBend = null, results = null, seen = { boxes: new Map(), wires: new Map() };
 const hears = []; export const onPick = f => hears.push(f); const told = () => hears.forEach(f => f());
@@ -24,15 +25,16 @@ const portAt = (v, side, key) => { const l = side === 'in' ? v.p.ins : v.p.outs,
 
 /* ---- view ---- */
 /* The sidebar lies over the left of the canvas, `inset` wide. A view is measured from its right edge, so opening it covers nothing. */
-let inset = 0; export function setInset(w) { if (w === inset) return; inset = w; document.documentElement.style.setProperty('--inset', w + 'px'); showView(); }
-export const stageBox = () => { const b = stage.getBoundingClientRect(); return new DOMRect(b.left + inset, b.top, b.width - inset, b.height); };
+export let inset = 0; export function setInset(w) { if (w === inset) return; inset = w; document.documentElement.style.setProperty('--inset', w + 'px'); showView(); }
+/* Measured on what holds both canvases, because the one for plans is hidden while a build is open. */
+export const stageBox = () => { const b = work.getBoundingClientRect(); return new DOMRect(b.left + inset, b.top, b.width - inset, b.height); };
 const showView = () => { const v = seeView(); world.style.transform = `translate(${v.x + inset}px,${v.y}px) scale(${v.k})`; stage.style.setProperty('--k', v.k); };
 const moveView = o => { Object.assign(seeView(), o); showView(); saveSoon(); };
 const toWorld = (cx, cy) => { const v = seeView(), b = stageBox(); return [(cx - b.left - v.x) / v.k, (cy - b.top - v.y) / v.k]; };
-export function zoom(by, cx = stageBox().left + stageBox().width / 2, cy = stageBox().top + stageBox().height / 2) { const v = seeView(), b = stageBox(), k = Math.min(2.5, Math.max(0.1, v.k * by)), px = cx - b.left, py = cy - b.top; moveView({ k, x: px - (px - v.x) * k / v.k, y: py - (py - v.y) * k / v.k }); }
+export function zoom(by, cx = stageBox().left + stageBox().width / 2, cy = stageBox().top + stageBox().height / 2) { const b = stageBox(); moveView(zoomed(seeView(), by, cx - b.left, cy - b.top, OUT.plan)); }
 export function fit(ids) {
   const vs = [...views].filter(([id]) => !ids || ids.includes(id)).map(v => v[1]); if (!vs.length) return moveView({ x: 0, y: 0, k: 1 }); let a = 1 / 0, b = 1 / 0, c = -1 / 0, d = -1 / 0; for (const v of vs) { a = Math.min(a, v.x); b = Math.min(b, v.y); c = Math.max(c, v.x + v.s.w); d = Math.max(d, v.y + v.s.h); } if (!ids) for (const w of wires.values()) for (const [x, y] of w.bends) { a = Math.min(a, x); b = Math.min(b, y); c = Math.max(c, x); d = Math.max(d, y); }
-  const wide = stageBox().width, W = wide - (picked.size && wide > 700 ? 316 : 0), H = stage.clientHeight - (picked.size && innerWidth <= 640 ? innerHeight * 0.42 + 8 : 0), m = Math.min(70, W * 0.1), k = Math.min(1.25, Math.max(0.1, Math.min((W - 2 * m) / (c - a), (H - 2 * m) / (d - b)))); moveView({ k, x: (W - (a + c) * k) / 2, y: (H - (b + d) * k) / 2 });
+  const wide = stageBox().width, W = wide - (picked.size && wide > 700 ? 316 : 0), H = stage.clientHeight - (picked.size && innerWidth <= 640 ? innerHeight * 0.42 + 8 : 0), box = [a, b, c, d]; moveView(fitted(box, W, H, OUT.plan));
 }
 function reveal(id) { const v = views.get(id), s = seeView(), wide = stageBox().width; if (!v) return; const l = v.x * s.k + s.x, t = v.y * s.k + s.y, r = l + v.s.w * s.k, b = t + v.s.h * s.k; const dx = l < 20 ? 20 - l : r > wide - 20 ? wide - 20 - r : 0, dy = t < 20 ? 20 - t : b > stage.clientHeight - 20 ? stage.clientHeight - 20 - b : 0; if (dx || dy) moveView({ x: s.x + dx, y: s.y + dy }); }
 
@@ -153,7 +155,7 @@ function showUnit(n, v, free) {
 const WHY = { 'needs-limit': 'needs a limit', unavailable: 'no machine here', unsettled: 'loop does not settle' };
 let solved = null, solvedFor = null, shownTab = null, said = '', offer = null;
 /* A line at the bottom. act: [label, function] adds a button; the line then stays until something else is said or edited. */
-export const say = (t, act = null) => { said = t; offer = act; $('#msg').replaceChildren(t || (results && results.errors[0]) || '', ...(act ? [h('button', { type: 'button', onclick: () => { say(''); act[1](); } }, act[0])] : [])); $('#msg').classList.toggle('bad', !t); };
+export const say = (t, act = null) => { said = t; offer = act; $('#msg').replaceChildren(t || (!building() && results && results.errors[0]) || '', ...(act ? [h('button', { type: 'button', onclick: () => { say(''); act[1](); } }, act[0])] : [])); $('#msg').classList.toggle('bad', !t); };
 function crumbs(d, at) { const go = (id, name, here) => h('button', { type: 'button', 'aria-current': here && 'page', onclick: () => enter(id) }, name), path = trail(d, at); $('#crumbs').hidden = !path.length; $('#crumbs').replaceChildren(...(path.length ? [go('', 'Factory'), ...path.flatMap(g => [h('i', {}, '›'), go(g.id, g.name, g.id === at)])] : [])); }
 export function draw() {
   const d = doc(), at = level(), moved = shownTab !== current(); if (solvedFor !== d) { solved = evaluate(D(), d, d.settings); solvedFor = d; if (!moved) { said = ''; offer = null; } } results = solved; if (moved) { shownTab = current(); picked.clear(); lit.clear(); picturedLink = null; } seen = survey(d, results, at);
@@ -259,7 +261,8 @@ export function remove(all) {
 }
 let clip = null, mouse = null, pastes = 0;
 const taken = () => ({ mode: app.mode, ...grab(doc(), picked) });
-export const copy = () => { if (picked.size) { clip = taken(); pastes = 0; } };
+/* The names go on the system clipboard, so that a blueprint string copied earlier is not what gets pasted next. */
+export const copy = () => { if (picked.size) { clip = taken(); pastes = 0; navigator.clipboard?.writeText([...picked].map(nameOf).join('\n')).catch(() => {}); } };
 function put(set, dx, dy) { if (!set || !set.top.length || set.mode !== app.mode) return; let ids; change(d => { ids = drop(d, set, dx, dy, level()); }); seal(); pick(ids); focusNode(ids[0]); }
 export const duplicate = () => put(taken(), 40, 40);
 export function paste() { if (!clip) return; if (!mouse) { pastes++; return put(clip, 40 * pastes, 40 * pastes); } const [x, y] = toWorld(...mouse), top = things(clip).filter(v => clip.top.includes(v.id)); put(clip, x - Math.min(...top.map(n => n.x)), y - Math.min(...top.map(n => n.y))); }
@@ -329,7 +332,7 @@ function finish(e) {
 addEventListener('contextmenu', e => { if (boxed || (stage.contains(e.target) && !e.target.closest('.limit, .writing textarea'))) e.preventDefault(); boxed = false; });
 stage.addEventListener('pointerup', finish); stage.addEventListener('pointercancel', finish);
 stage.addEventListener('dblclick', e => { if (e.target.closest('.tag')) return; const wire = e.target.closest('[data-link]'); if (wire) { pick([], wire.dataset.link); return addBend(toWorld(e.clientX, e.clientY)); } const box = e.target.closest('.node.outpost'); const note = e.target.closest('.node.note'); if (note) writeNote(note.dataset.id); else if (box && !e.target.closest('.port')) enter(box.dataset.id); else if (!e.target.closest('.node, #empty button, #empty a, #crumbs')) addAt(e.clientX, e.clientY); });
-stage.addEventListener('wheel', e => { if (e.target.closest('#empty')) return; e.preventDefault(); if (pickerOpen()) closePicker(false); zoom(Math.exp(-Math.max(-120, Math.min(120, e.deltaY * (e.deltaMode ? 30 : 1))) * 0.0016), e.clientX, e.clientY); }, { passive: false });
+stage.addEventListener('wheel', e => { if (e.target.closest('#empty')) return; e.preventDefault(); if (pickerOpen()) closePicker(false); zoom(wheelBy(e), e.clientX, e.clientY); }, { passive: false });
 stage.addEventListener('pointerleave', () => { if (!act) mouse = null; });
 stage.addEventListener('click', e => { if (e.detail === 0) { const p = portOf(e.target); if (p) { const b = e.target.closest('.port').getBoundingClientRect(), [px, py] = portAt(views.get(p.id), p.side, p.key); addFrom({ ...p, tidy: true }, b.right, b.top, px + (p.side === 'out' ? 110 : -110), py); } } });   // keyboard press on an icon
 stage.addEventListener('focusin', e => { const n = e.target.closest('.node'); if (n && !act && e.target.matches(':focus-visible')) { if (!picked.has(n.dataset.id)) pick([n.dataset.id]); reveal(n.dataset.id); } });

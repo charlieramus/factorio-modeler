@@ -1,6 +1,6 @@
 """Turn extract.py's prototype dumps into the compact JSON used by the app.
 usage: build.py base.json sa.json <base locale cfg> <version> <out dir>"""
-import sys, json, re, os
+import sys, json, re, os, math
 basef, saf, loc, version, out = sys.argv[1:6]
 names={}
 if os.path.isfile(loc):
@@ -99,6 +99,47 @@ def build(d,mode):
       'belts':sorted([[nm(n,'entity-name'),b['speed']*480] for n,b in d['transport-belt'].items()],key=lambda x:x[1]),
       'quality':sorted([[n.capitalize(),q['level']] for n,q in d['quality'].items() if n!='quality-unknown'],key=lambda x:x[1]),
       'research':{n:v for n,v in res.items() if v}}
-D={'version':version,'base':build(json.load(open(basef)),'base'),'sa':build(json.load(open(saf)),'sa')}
-for m in('base','sa'): json.dump({'version':version,**D[m]},open(os.path.join(out,m+'.json'),'w',encoding='utf8'),separators=(',',':'))
+# ---- layout: how big each building is and what it reaches. Tiles and 16 directions, 0 north and 4 east, for a building facing north ----
+# Which types turn is engine behaviour the prototypes do not state; the rest follows from pipes, a drop point or a shape that is not square
+TURNS={'transport-belt','underground-belt','splitter','lane-splitter','loader','linked-belt','inserter','arithmetic-combinator','decider-combinator','selector-combinator','constant-combinator','display-panel','power-switch','train-stop','gate','asteroid-collector','rail-ramp','ammo-turret','electric-turret','artillery-turret'}
+MOVES={'car','spider-vehicle','locomotive','cargo-wagon','infinity-cargo-wagon','fluid-wagon','artillery-wagon','construction-robot','logistic-robot'}
+FLOW={'input':'in','output':'out','input-output':'both','none':'both'}
+num=lambda v:int(v) if v==int(v) else v
+def pipe(c):
+    at=[[num(x) for x in p] for p in ([c['position']] if 'position' in c else c['positions'])]; x,y=at[0]
+    assert len(at)==1 or at==[[x,y],[-y,x],[-x,-y],[y,-x]], c   # four positions are one per facing, and so far always the first one turned
+    return {'at':at[0],'d':c['direction'],'f':FLOW[c.get('flow_direction','input-output')],**({'u':c['max_underground_distance']} if c.get('connection_type')=='underground' else {}),
+      **({'alt':[*map(num,c['alt_position']),c['alt_direction']]} if 'alt_position' in c else {}),**({'cat':sorted([c['connection_category']] if isinstance(c['connection_category'],str) else c['connection_category'])} if 'connection_category' in c else {})}
+def layout(d):
+    masks=[]; B={}
+    for n,p in sorted(d['layout'].items()):
+        t=p['type']; (x1,y1),(x2,y2)=p['collision_box'][:2]; w=p.get('tile_width') or max(1,math.ceil(round(x2-x1,6))); h=p.get('tile_height') or max(1,math.ceil(round(y2-y1,6)))
+        mask=sorted((p.get('collision_mask') or d['masks'].get(t) or {'layers':{}}).get('layers') or {}); mask in masks or masks.append(mask)
+        pipes=[]
+        for k,v in sorted(p.items()):
+            if k.endswith(('fluid_box','fluid_boxes')):
+                for b in v if isinstance(v,list) else [v]:
+                    if b.get('pipe_connections'): pipes.append({**({'k':FLOW[b['production_type']]} if b.get('production_type','none')!='none' else {}),**({'fl':b['filter']} if b.get('filter') else {}),'c':[pipe(c) for c in b['pipe_connections']]})
+        fl=p.get('flags') or []; es=p.get('energy_source') or p.get('burner') or {}; e=es.get('type','void')
+        turn=0 if t in MOVES else 1 if 'not-rotatable' in fl or t in('pipe','infinity-pipe') else 16 if 'building-direction-16-way' in fl else 8 if 'building-direction-8-way' in fl else 4 if t in TURNS or pipes or w!=h or p.get('has_direction') or p.get('vector_to_place_result') else 1
+        items=[] if p['items']==[n] else [n] if n in p['items'] and t!='straight-rail' else p['items'][:1]
+        B[n]={'n':nm(n,'entity-name','item-name'),'t':t,'w':w,'h':h,'b':[num(v) for v in (x1,y1,x2,y2)],'c':masks.index(mask),'d':turn,**({'i':items[0]} if items and items[0]!=n else {}),**({'x':1} if p.get('hidden') else {}),
+          **({'e':e} if e!='void' else {}),**({'g':1} if e=='electric' and ('output' in es.get('usage_priority','') or es.get('usage_priority')=='solar') else {}),**({'fuel':sorted(es.get('fuel_categories') or ['chemical'])} if e=='burner' else {}),
+          **({'m':p['module_slots']} if p.get('module_slots') else {}),**({'ae':sorted(p['allowed_effects'] if isinstance(p['allowed_effects'],list) else [p['allowed_effects']])} if p.get('module_slots') and p.get('allowed_effects') else {}),**({'mc':sorted(p['allowed_module_categories'])} if p.get('allowed_module_categories') else {}),
+          **({'pick':[num(v) for v in p['pickup_position']],'drop':[num(v) for v in p['insert_position']]} if t=='inserter' else {}),
+          **({'s':num(p['speed']*480)} if t in('transport-belt','underground-belt','splitter','lane-splitter','loader','linked-belt') else {}),**({'reach':p['max_distance']} if t=='underground-belt' else {}),
+          **({'wire':num(p['maximum_wire_distance'])} if t=='electric-pole' else {}),**({'area':num(p['supply_area_distance'])} if t in('electric-pole','beacon') else {}),
+          **({'area':num(p['resource_searching_radius'])} if t=='mining-drill' else {}),**({'area':num(p['radius'])} if t=='agricultural-tower' else {}),
+          **({'drop':[num(v) for v in p['vector_to_place_result']]} if any(p.get('vector_to_place_result') or []) else {}),
+          **({'pipes':pipes} if pipes else {}),**({'po':1} if p.get('fluid_boxes_off_when_no_fluid_recipe') else {})}
+    return {'masks':masks,'buildings':B}
+RAW={'base':json.load(open(basef)),'sa':json.load(open(saf))}
+D={m:build(RAW[m],m) for m in RAW}
+# The dumps list things in a new order every run. A recipe file that says the same is left as it is, so git shows only real changes
+def same(v): return {k:same(x) for k,x in sorted(v.items())} if isinstance(v,dict) else [same(x) for x in v] if isinstance(v,list) and any(isinstance(x,(int,float)) for x in v) else sorted((same(x) for x in v),key=lambda x:json.dumps(x)) if isinstance(v,list) else v
+for m in D:
+    f=os.path.join(out,m+'.json'); new={'version':version,**D[m]}
+    if os.path.isfile(f) and same(json.load(open(f,encoding='utf8')))==same(json.loads(json.dumps(new))): print(m,'recipes unchanged, file left alone')
+    else: json.dump(new,open(f,'w',encoding='utf8'),separators=(',',':'))
+    L=layout(RAW[m]); json.dump({'version':version,**L},open(os.path.join(out,'layout-'+m+'.json'),'w',encoding='utf8',newline='\n'),separators=(',',':')); print(m,'layout',len(L['buildings']),'buildings',len(L['masks']),'masks')
 for m in('base','sa'): print(m,{k:len(v) for k,v in D[m].items()},{k:sum(r['k']==k for r in D[m]['recipes']) for k in sorted({r['k'] for r in D[m]['recipes']})})

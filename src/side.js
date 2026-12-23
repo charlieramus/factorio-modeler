@@ -1,9 +1,11 @@
-/* The stats sidebar, for everything, one outpost or the selection. Its sections can be hidden and put in any order. */
-import { D, SECTIONS, app, doc, itemName, level, setApp } from './store.js';
+/* The stats sidebar, for everything, one outpost or the selection. On a build it shows buildside.js instead. Its sections can be hidden and put in any order. */
+import { D, SECTIONS, app, building, doc, itemName, level, setApp } from './store.js';
 import { deep } from './doc.js';
 import { light, lit, picked, results, roundAll, say, setInset } from './canvas.js';
 import { $, fmt, h, per, power, rate } from './format.js';
 import { gem, icon } from './icons.js';
+import { buildSections, summary } from './buildside.js';
+import { problemSection } from './problems.js';
 import { costOf, stats } from './stats.js';
 import { addUp, rawDrawn, rawItems, stillNeeded, workBack } from './raw.js';
 
@@ -83,13 +85,20 @@ function handle(k) {
 const usual = () => app.parts.join() === SECTIONS.join() && !SECTIONS.some(k => app.hide[k]);
 const arrange = () => h('div', { class: 'arrange' }, h('ul', {}, app.parts.map(k => h('li', {}, h('label', {}, h('input', { type: 'checkbox', 'aria-label': 'Show ' + titleOf(k), ...(app.hide[k] ? {} : { checked: true }), onchange: e => setApp({ hide: { ...app.hide, [k]: !e.target.checked } }) }), titleOf(k)), handle(k)))), h('div', { class: 'acts' }, h('button', { type: 'button', disabled: usual(), onclick: () => setApp({ parts: [...SECTIONS], hide: {} }) }, 'Reset'), h('button', { type: 'button', onclick: () => { arranging = false; showSide(); } }, 'Done')));
 
+/* Redraw without losing the place in the list or the focus. */
+function put(...kids) {
+  const name = e => e.getAttribute('aria-label') || e.textContent, at = document.activeElement, label = at && side.contains(at) && at !== side && name(at), top = side.firstChild ? side.firstChild.scrollTop : 0;
+  side.replaceChildren(h('div', { class: 'roll' }, kids)); side.firstChild.scrollTop = top; if (label) { const e = [...side.querySelectorAll('button, input')].find(b => name(b) === label); if (e) e.focus({ preventScroll: true }); }
+}
+const closer = what => h('button', { type: 'button', 'aria-label': 'Close ' + what, title: 'Close (I)', onclick: () => toggleSide(false) }, '×');
 export function showSide() {
   clearTimeout(timer); waiting.clear();
-  const open = sideOpen(), d = doc(), R = results; side.hidden = !open; setInset(open && !narrow.matches ? side.offsetLeft + side.offsetWidth : 0); opener.hidden = open || !d.nodes.length; if (!opener.hidden) { const t = stats(D(), d, R); opener.replaceChildren(h('span', {}, '▸ Stats'), h('b', {}, `${fmt(t.count)} machine${t.count === 1 ? '' : 's'}, ${power(t.kw)}`)); } if (!open) return side.replaceChildren();
-  const name = e => e.getAttribute('aria-label') || e.textContent, at = document.activeElement, label = at && side.contains(at) && at !== side && name(at), top = side.firstChild ? side.firstChild.scrollTop : 0, ids = scoped(), t = stats(D(), d, R, ids), scope = app.scope === 'here' && !level() ? 'all' : app.scope, shown = app.parts.filter(k => !app.hide[k]);
+  const open = sideOpen(), build = building(), d = doc(), R = results; side.hidden = !open; side.setAttribute('aria-label', build ? 'Build' : 'Stats'); setInset(open && !narrow.matches ? side.offsetLeft + side.offsetWidth : 0); opener.hidden = open || (!build && !d.nodes.length); opener.title = `Open the ${build ? 'build' : 'stats'} (I)`;
+  if (!opener.hidden) { let l; if (build) l = summary(); else { const t = stats(D(), d, R); l = ['▸ Stats', `${fmt(t.count)} machine${t.count === 1 ? '' : 's'}, ${power(t.kw)}`]; } opener.replaceChildren(h('span', {}, l[0]), h('b', {}, l[1])); } if (!open) return side.replaceChildren();
+  if (build) return put(h('div', { class: 'top' }, h('h2', {}, 'Build'), closer('the build')), buildSections(problemSection(showSide, () => { if (narrow.matches) { over = false; setApp({}); } })));
+  const ids = scoped(), t = stats(D(), d, R, ids), scope = app.scope === 'here' && !level() ? 'all' : app.scope, shown = app.parts.filter(k => !app.hide[k]);
   const body = !t.nodes ? [why(scope === 'picked' ? 'Select some machines to see their numbers.' : 'Nothing here yet.')] : [t.unsized > 0 && h('p', { class: 'warn' }, `${t.unsized} here ${t.unsized > 1 ? 'have' : 'has'} no size yet and count${t.unsized > 1 ? '' : 's'} as nothing. Type a number under a machine to set how many.`),
     ...shown.map(k => section(k, t, ids, { all: '', here: ', this outpost', picked: ', selection' }[scope])), !shown.length && why('Every section is hidden. Customize brings them back.')];
-  side.replaceChildren(h('div', { class: 'roll' }, h('div', { class: 'top' }, h('h2', {}, 'Stats'), h('button', { type: 'button', class: 'plain', 'aria-expanded': String(arranging), onclick: () => { arranging = !arranging; showSide(); } }, 'Customize'), h('button', { type: 'button', 'aria-label': 'Close stats', title: 'Close (I)', onclick: () => toggleSide(false) }, '×')), ...(arranging ? [arrange()] : []), seg('Count', scope, [['all', 'Everything'], ['here', 'This outpost', !level()], ['picked', 'Selection']], v => setApp({ scope: v })), ...body.filter(Boolean)));
-  side.firstChild.scrollTop = top; if (label) { const e = [...side.querySelectorAll('button, input')].find(b => name(b) === label); if (e) e.focus({ preventScroll: true }); }
+  put(h('div', { class: 'top' }, h('h2', {}, 'Stats'), h('button', { type: 'button', class: 'plain', 'aria-expanded': String(arranging), onclick: () => { arranging = !arranging; showSide(); } }, 'Customize'), closer('stats')), ...(arranging ? [arrange()] : []), seg('Count', scope, [['all', 'Everything'], ['here', 'This outpost', !level()], ['picked', 'Selection']], v => setApp({ scope: v })), body);
   if (waiting.size) timer = setTimeout(catchUp, WAIT);
 }

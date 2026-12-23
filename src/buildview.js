@@ -1,0 +1,129 @@
+/* Draws the open build on one canvas, and handles looking around it. Nothing here changes a build. */
+import { DATA, OUT, app, building, current, doc, saveLater, seeView } from './store.js';
+import { bounds } from './builddoc.js';
+import { poleReach } from './check.js';
+import { faceOf, nameOf, problems, recipeOf, seen } from './buildside.js';
+import { inset, say, stageBox } from './canvas.js';
+import { paintIcon, sheetReady } from './icons.js';
+import { $, h } from './format.js';
+import { rail, turn } from './tiles.js';
+import { fitted, wheelBy, zoomed } from './view.js';
+
+export const TILE = 32;
+const site = $('#site'), ground = $('#ground'), hover = h('div', { id: 'hover', hidden: true }); site.append(hover);
+const PEN = ground.getContext('2d');
+
+/* ---- what things look like ---- */
+/* What a building does decides its colour. The colours are in style.css, as --b-<kind>. */
+const KIND = {}; for (const [k, l] of Object.entries({ belt: 'transport-belt underground-belt splitter lane-splitter loader linked-belt', hand: 'inserter', make: 'assembling-machine furnace lab rocket-silo agricultural-tower beacon', dig: 'mining-drill offshore-pump asteroid-collector', pipe: 'pipe pipe-to-ground infinity-pipe pump valve storage-tank', power: 'electric-pole power-switch generator burner-generator solar-panel accumulator boiler reactor heat-pipe heat-interface fusion-generator fusion-reactor lightning-attractor electric-energy-interface',
+  store: 'container logistic-container infinity-container linked-container proxy-container cargo-landing-pad cargo-bay space-platform-hub roboport', wire: 'arithmetic-combinator decider-combinator selector-combinator constant-combinator display-panel programmable-speaker lamp', war: 'ammo-turret electric-turret fluid-turret artillery-turret wall gate land-mine radar' })) for (const t of l.split(' ')) KIND[t] = k;
+const kindOf = v => !v.b ? 'odd' : KIND[v.b.t] || (/rail|train|wagon|locomotive/.test(v.b.t) ? 'rail' : 'other');
+/* What lies on the ground is drawn first, then buildings, then what reaches over them. */
+const LAYER = { rail: 0, belt: 1, pipe: 1, hand: 3 }, layer = v => v.b && v.b.t === 'electric-pole' ? 4 : LAYER[kindOf(v)] ?? 2;
+const TIER = s => s >= 60 ? 'tier4' : s >= 45 ? 'tier3' : s >= 30 ? 'tier2' : 'tier1';
+let inks = null, inkOf = ''; function ink(k) { const now = document.documentElement.dataset.theme; if (inkOf !== now) { inkOf = now; inks = {}; } return inks[k] ??= getComputedStyle(document.documentElement).getPropertyValue('--' + k).trim(); }
+/* Icons are kept at a few sizes, because cutting them from the sheet, or writing text tiles, is too slow to do thousands of times a frame. */
+const stamps = new Map(); sheetReady().then(() => { stamps.clear(); ask(); });
+function stamp(id, name, px) { const s = px > 64 ? 128 : px > 32 ? 64 : px > 16 ? 32 : 16, key = id + s; let e = stamps.get(key); if (!e) { e = document.createElement('canvas'); e.width = e.height = s; const c = e.getContext('2d'); c.imageSmoothingQuality = 'high'; c.textBaseline = 'middle'; paintIcon(c, id, name, 0, 0, s); stamps.set(key, e); } return e; }
+
+/* Everything about a build that drawing needs and that does not change with the view. */
+const plans = new WeakMap();
+function plan(s) { let p = plans.get(s); if (!p) plans.set(s, p = s.list.map(v => ({ v, kind: kindOf(v), at: layer(v), way: v.b && /rail/.test(v.b.t) ? rail(v.name, v.d) : null, face: v.recipe ? recipeOf(v.recipe).icon : '' })).sort((a, b) => a.at - b.at)); return p; }
+
+/* ---- drawing ---- */
+/* Draw a build on `c`, whose units are tiles moved by `x`, `y` and scaled so that a tile is `t` wide. */
+function paint(c, s, { x, y, t, w, h: high, dpr = 1, lines = true, marks = null }) {
+  const X = v => x + v * t, Y = v => y + v * t, l = -x / t, u = -y / t, r = (w - x) / t, b = (high - y) / t, some = plan(s).filter(({ v }) => v.box[2] > l - 1 && v.box[0] < r + 1 && v.box[3] > u - 1 && v.box[1] < b + 1);
+  c.fillStyle = ink('ground'); c.fillRect(0, 0, w, high); c.lineCap = 'butt'; c.lineJoin = 'miter'; c.imageSmoothingQuality = 'medium';
+  if (lines && t >= 7) { c.strokeStyle = ink('grid'); c.lineWidth = 1; c.beginPath(); for (let k = Math.ceil(l); k <= r; k++) { const p = Math.round(X(k)) + 0.5; c.moveTo(p, 0); c.lineTo(p, high); } for (let k = Math.ceil(u); k <= b; k++) { const p = Math.round(Y(k)) + 0.5; c.moveTo(0, p); c.lineTo(w, p); } c.stroke(); }
+  const gap = t >= 9 ? Math.max(0.5, t * 0.03) : 0, near = t >= 7, face = (id, name, cx, cy, size) => c.drawImage(stamp(id, name, size * dpr), cx - size / 2, cy - size / 2, size, size);
+  /* Rails are lines from end to end. The rest are blocks. */
+  const ways = some.filter(p => p.way); for (const [width, k] of [[1.3, 'b-rail'], [0.86, 'ground'], [0.62, 'b-rail'], [0.3, 'ground']]) if (ways.length && (t >= 5 || width === 1.3)) { c.strokeStyle = ink(k); c.lineWidth = width * t; c.beginPath(); for (const { v, way: [p, q, z] } of ways) { c.moveTo(X(v.x + p[0]), Y(v.y + p[1])); c.quadraticCurveTo(X(v.x + q[0]), Y(v.y + q[1]), X(v.x + z[0]), Y(v.y + z[1])); } c.stroke(); }
+  for (const { v, kind, way, at } of some) { if (way || at === 3) continue; const q = v.box, a = X(q[0]) + gap, d = Y(q[1]) + gap, ww = (q[2] - q[0]) * t - 2 * gap, hh = (q[3] - q[1]) * t - 2 * gap; c.fillStyle = ink('b-' + kind); c.fillRect(a, d, ww, hh); if (kind === 'odd' && near) { c.strokeStyle = ink('ink'); c.lineWidth = 1; c.setLineDash([3, 3]); c.strokeRect(a + 0.5, d + 0.5, ww - 1, hh - 1); c.setLineDash([]); } }
+  if (near) {
+    /* An arrow for each belt, in the colour of its speed. A splitter has one on each half, and an underground one side closed: the one it goes under. */
+    const arrows = {}, bars = {}; for (const { v, kind } of some) if (kind === 'belt') { const k = TIER(v.b.s), l = v.b.t === 'splitter' ? [-0.5, 0.5] : [0]; for (const o of l) (arrows[k] ||= []).push([v, o]); if (v.b.t === 'underground-belt') (bars[k] ||= []).push([v, v.out ? 1 : -1]); }
+    const line = (v, pts) => pts.forEach((p, k) => { const [px, py] = turn(p, v.d); c[k ? 'lineTo' : 'moveTo'](X(v.x + px), Y(v.y + py)); });
+    c.lineWidth = Math.max(1, t * 0.13); for (const k in arrows) { c.strokeStyle = ink(k); c.beginPath(); for (const [v, o] of arrows[k]) line(v, [[o - 0.24, 0.12], [o, -0.14], [o + 0.24, 0.12]]); c.stroke(); }
+    for (const k in bars) { c.strokeStyle = ink(k); c.lineWidth = t * 0.2; c.beginPath(); for (const [v, s] of bars[k]) line(v, [[-0.42, 0.36 * s], [0.42, 0.36 * s]]); c.stroke(); }
+    c.strokeStyle = ink('ground'); c.lineWidth = Math.max(1, t * 0.06); c.beginPath(); for (const { v, kind } of some) if (kind === 'belt' && v.b.t === 'splitter') line(v, [[0, -0.45], [0, 0.45]]); c.stroke();
+    c.strokeStyle = ink('ink'); c.lineWidth = t * 0.16; c.beginPath(); for (const { v } of some) if (v.b && v.b.t === 'pipe-to-ground') { line(v, [[-0.3, 0.3], [0.3, 0.3]]); line(v, [[0, 0.3], [0, -0.45]]); } c.stroke();
+  }
+  /* Faces: what a machine makes with the machine itself small in the corner, or else its own icon. */
+  for (const { v, kind, way, face: made } of some) {
+    if (way || kind === 'belt' || kind === 'hand' || kind === 'rail' && !v.b.t.match(/signal|stop|support/) || v.b && v.b.t === 'pipe-to-ground') continue; const wide = Math.min(v.box[2] - v.box[0], v.box[3] - v.box[1]) * t, cx = X((v.box[0] + v.box[2]) / 2), cy = Y((v.box[1] + v.box[3]) / 2); if (wide < 13) continue;
+    if (!made) { face(faceOf(v.name), nameOf(v.name), cx, cy, Math.min(wide * 0.8, 96)); } else { face(made, recipeOf(v.recipe).made, cx, cy, wide * 0.52); if (wide >= 40) face(faceOf(v.name), nameOf(v.name), X(v.box[0]) + wide * 0.17, Y(v.box[1]) + wide * 0.17, wide * 0.28); }
+    if (wide >= 52 && v.items.length) { const l = v.items.filter(m => Object.hasOwn(DATA.sa.modules, m.name)).flatMap(m => Array.from({ length: Math.min(m.n, 8) }, () => m)).slice(0, 5), z = Math.min(wide * 0.2, 26); l.forEach((m, k) => face(m.name, DATA.sa.modules[m.name].n, cx + (k - (l.length - 1) / 2) * z, Y(v.box[3]) - z * 0.65, z)); }
+  }
+  /* A drill's way out, then inserters: a round hand where they pick up, and an arrow where they drop. */
+  const tip = (v, p, o, size) => { const [px, py] = turn(p, v.d), [qx, qy] = turn(o, v.d), a = Math.atan2(py - qy, px - qx), z = size * t; c.moveTo(X(v.x + px), Y(v.y + py)); for (const s of [2.5, -2.5]) c.lineTo(X(v.x + px) + Math.cos(a + s) * z, Y(v.y + py) + Math.sin(a + s) * z); c.closePath(); };
+  if (near) { c.fillStyle = ink('ink'); c.beginPath(); for (const { v, at } of some) if (at !== 3 && v.b && v.b.drop) { const [dx, dy] = v.b.drop; tip(v, [dx, dy], [dx * 0.5, dy > 0 ? dy - 1 : dy + 1], 0.4); } c.fill(); }
+  const hands = some.filter(p => p.at === 3); if (hands.length && t >= 4) {
+    c.strokeStyle = ink('b-hand'); c.lineWidth = Math.max(1, t * 0.14); c.beginPath(); for (const { v } of hands) { const p = turn(v.b.pick, v.d), q = turn(v.b.drop, v.d); c.moveTo(X(v.x + p[0]), Y(v.y + p[1])); c.lineTo(X(v.x + q[0] * 0.8), Y(v.y + q[1] * 0.8)); } c.stroke();
+    c.fillStyle = ink('b-hand'); c.beginPath(); for (const { v } of hands) { const [px, py] = turn(v.b.pick, v.d); c.moveTo(X(v.x + px) + t * 0.17, Y(v.y + py)); c.arc(X(v.x + px), Y(v.y + py), t * 0.17, 0, 7); tip(v, v.b.drop, v.b.pick, 0.42); c.rect(X(v.x) - t * 0.24, Y(v.y) - t * 0.24, t * 0.48, t * 0.48); } c.fill();
+    if (t >= 26) for (const { v } of hands) face(faceOf(v.name), nameOf(v.name), X(v.x), Y(v.y), t * 0.62);
+  } else for (const { v } of hands) { c.fillStyle = ink('b-hand'); c.fillRect(X(v.box[0]), Y(v.box[1]), t, t); }
+  const area = (list, k) => { c.fillStyle = c.strokeStyle = ink(k); c.lineWidth = 1.5; for (const [p, q, z, o] of list) { c.globalAlpha = 0.13; c.fillRect(X(p), Y(q), (z - p) * t, (o - q) * t); c.globalAlpha = 0.8; c.strokeRect(X(p), Y(q), (z - p) * t, (o - q) * t); } c.globalAlpha = 1; };
+  if (app.over.poles) area(s.list.filter(v => v.b && v.b.t === 'electric-pole').map(v => { const a = poleReach(DATA, v).area; return [v.x - a, v.y - a, v.x + a, v.y + a]; }), 'b-power');
+  if (app.over.beacons) area(s.list.filter(v => v.b && v.b.t === 'beacon').map(v => { const a = v.b.area; return [v.box[0] - a, v.box[1] - a, v.box[2] + a, v.box[3] + a]; }), 'sel');
+  if (app.over.pipes && t >= 5) { c.fillStyle = ink('first'); c.strokeStyle = ink('ground'); c.lineWidth = 1; c.beginPath(); for (const { v } of some) for (const e of pipeEnds(v)) { const [dx, dy] = turn([0, -1], e.d), cx = e.x + dx * 0.5, cy = e.y + dy * 0.5, s = e.f === 'in' ? -1 : 1, z = 0.24; if (e.f === 'both') { c.rect(X(cx) - z * 0.7 * t, Y(cy) - z * 0.7 * t, z * 1.4 * t, z * 1.4 * t); continue; } c.moveTo(X(cx + dx * z * s), Y(cy + dy * z * s)); c.lineTo(X(cx - dx * z * s + dy * z), Y(cy - dy * z * s + dx * z)); c.lineTo(X(cx - dx * z * s - dy * z), Y(cy - dy * z * s - dx * z)); c.closePath(); } c.fill(); c.stroke(); }
+  if (marks) marks(c, X, Y, t);
+}
+/* Where a building joins pipes, on the ground, as { x, y, d, f }. Not for mirrored ones, whose ends we cannot place yet, and only the ends its recipe uses where the others go away. */
+export function pipeEnds(v) {
+  if (!v.b || !v.b.pipes || v.e.mirror) return []; const uses = v.b.po ? recipeOf(v.recipe).fluids : null;
+  return v.b.pipes.filter(p => !uses || uses[p.k]).flatMap(p => p.c.filter(c => !c.u).map(c => { const [x, y] = turn(c.at, v.d); return { x: v.x + x, y: v.y + y, d: (c.d + v.d) % 16, f: c.f }; }));
+}
+
+/* ---- the open build ---- */
+let chosen = null, group = [], asked = false; const hears = []; export const onChoose = f => hears.push(f);
+/* The selected building, or null. */
+export const picked = () => chosen && building() && chosen.doc === doc() ? seen().list.find(v => v.i === chosen.i) || null : null;
+/* Select a building. `all` are the ones outlined with it, such as the others in a problem. */
+export function choose(v, all = v ? [v] : []) { chosen = v ? { doc: doc(), i: v.i } : null; group = all; ask(); hears.forEach(f => f()); }
+export const flagged = () => picked() ? group : [];
+/* What to mark: each building with a problem once, by the worst it has. */
+const worst = new WeakMap(); function marked() { const l = problems(); let m = worst.get(l); if (!m) { m = new Map(); for (const p of l) for (const v of p.of) if (m.get(v) !== 'error') m.set(v, p.level); worst.set(l, m); } return m; }
+/* An error has a solid outline and a triangle with "!", something worth a look a dashed one and a disc with "?", so that neither the colour nor the sign is needed to tell them apart. */
+function signs(c, X, Y, t, w, high) {
+  const s = Math.max(7, Math.min(18, t * 0.62)), by = { look: [], error: [] }; for (const [v, k] of marked()) if (X(v.box[2]) > -s && X(v.box[0]) < w + s && Y(v.box[3]) > -s && Y(v.box[1]) < high + s) by[k].push(v);
+  c.font = `700 ${s * 0.72}px Verdana,sans-serif`; c.textAlign = 'center'; c.textBaseline = 'middle';
+  for (const k in by) { const l = by[k]; if (!l.length) continue; c.fillStyle = c.strokeStyle = ink(k === 'error' ? 'warn' : 'first'); c.lineWidth = 2; if (t >= 7) { c.setLineDash(k === 'look' ? [4, 3] : []); c.beginPath(); for (const v of l) c.rect(X(v.box[0]) + 1, Y(v.box[1]) + 1, (v.box[2] - v.box[0]) * t - 2, (v.box[3] - v.box[1]) * t - 2); c.stroke(); c.setLineDash([]); }
+    const at = l.map(v => [X(v.box[2]) - s * 0.2, Y(v.box[1]) + s * 0.2]); c.beginPath(); for (const [x, y] of at) if (k === 'look') { c.moveTo(x + s / 2, y); c.arc(x, y, s / 2, 0, 7); } else { c.moveTo(x, y - s * 0.62); c.lineTo(x + s * 0.68, y + s * 0.5); c.lineTo(x - s * 0.68, y + s * 0.5); c.closePath(); }
+    c.strokeStyle = ink('ground'); c.stroke(); c.fill(); if (s >= 11) { c.fillStyle = ink('ground'); for (const [x, y] of at) c.fillText(k === 'look' ? '?' : '!', x, y + s * (k === 'look' ? 0.04 : 0.08)); } }
+}
+export function ask() { if (!asked && building()) { asked = true; requestAnimationFrame(show); } }
+function show() {
+  asked = false; if (!building()) return; const w = site.clientWidth, high = site.clientHeight, dpr = devicePixelRatio || 1, v = seeView(); if (!w || !high) return;
+  if (ground.width !== Math.round(w * dpr) || ground.height !== Math.round(high * dpr)) { ground.width = Math.round(w * dpr); ground.height = Math.round(high * dpr); }
+  PEN.setTransform(dpr, 0, 0, dpr, 0, 0); const p = picked(); paint(PEN, seen(), { x: v.x + inset, y: v.y, t: TILE * v.k, w, h: high, dpr, marks: (c, X, Y, t) => { if (p) for (const { box: [a, b, z, o] } of group) for (const [k, wide] of [['ground', 6], ['sel', 3]]) { c.strokeStyle = ink(k); c.lineWidth = wide; c.strokeRect(X(a) - 2, Y(b) - 2, (z - a) * t + 4, (o - b) * t + 4); } if (app.over.marks) signs(c, X, Y, t, w, high); } });
+}
+let shown = null; export function drawBuild() { if (shown !== current()) { shown = current(); chosen = null; group = []; hover.hidden = true; } ask(); }
+const look = o => { Object.assign(seeView(), o); hover.hidden = true; ask(); saveLater(); };
+export function zoomBuild(by, cx, cy) { const b = stageBox(); look(zoomed(seeView(), by, cx === undefined ? b.width / 2 : cx - b.left, cy === undefined ? b.height / 2 : cy - b.top, OUT.build)); }
+export const panBuild = (dx, dy) => { const v = seeView(); look({ x: v.x + dx, y: v.y + dy }); };
+/* Show these buildings, or all of them, with some tiles to spare around them. */
+export function fitBuild(list = seen().list, spare = 0) { const b = stageBox(); if (!list.length) return look({ x: b.width / 2, y: b.height / 2, k: 1 }); const wide = b.width - (picked() && b.width > 700 ? 316 : 0); look(fitted(bounds(list).map((v, k) => (v + (k < 2 ? -spare : spare)) * TILE), wide, b.height - (picked() && innerWidth <= 640 ? innerHeight * 0.42 + 8 : 0), OUT.build)); }
+/* Where a building is on screen, so the panel can keep out of its way. */
+export const boxOf = v => { const s = seeView(), b = stageBox(), t = TILE * s.k; return new DOMRect(b.left + s.x + v.box[0] * t, b.top + s.y + v.box[1] * t, (v.box[2] - v.box[0]) * t, (v.box[3] - v.box[1]) * t); };
+
+/* The building under a point, the one drawn last if there are several. */
+function under(cx, cy) { const v = seeView(), b = stageBox(), t = TILE * v.k, x = (cx - b.left - v.x) / t, y = (cy - b.top - v.y) / t, l = plan(seen()); for (let k = l.length - 1; k >= 0; k--) { const q = l[k].v.box; if (x >= q[0] && x < q[2] && y >= q[1] && y < q[3]) return l[k].v; } return null; }
+let drag = null; export const panning = () => !!drag;
+site.addEventListener('pointerdown', e => { if (drag || e.button > 1 || e.target !== ground) return; const v = seeView(); drag = { id: e.pointerId, cx: e.clientX, cy: e.clientY, x: v.x, y: v.y, moved: false, button: e.button }; site.focus({ preventScroll: true }); site.setPointerCapture(e.pointerId); e.preventDefault(); say(''); });
+site.addEventListener('pointermove', e => {
+  if (drag) { if (e.pointerId !== drag.id) return; const dx = e.clientX - drag.cx, dy = e.clientY - drag.cy; if (!drag.moved && Math.hypot(dx, dy) < 4) return; drag.moved = true; site.classList.add('pan'); return look({ x: drag.x + dx, y: drag.y + dy }); }
+  const v = e.target === ground && e.pointerType !== 'touch' ? under(e.clientX, e.clientY) : null; hover.hidden = !v; if (!v) return; const b = site.getBoundingClientRect(); hover.textContent = nameOf(v.name) + (v.recipe ? ', ' + recipeOf(v.recipe).name : ''); hover.style.left = Math.min(e.clientX - b.left + 14, b.width - hover.offsetWidth - 8) + 'px'; hover.style.top = Math.min(e.clientY - b.top + 16, b.height - hover.offsetHeight - 8) + 'px';
+});
+const end = e => { if (!drag || e.pointerId !== drag.id) return; const d = drag; drag = null; site.classList.remove('pan'); if (e.type === 'pointerup' && !d.moved && d.button === 0) choose(under(e.clientX, e.clientY)); };
+site.addEventListener('pointerup', end); site.addEventListener('pointercancel', end); site.addEventListener('pointerleave', () => { hover.hidden = true; });
+site.addEventListener('wheel', e => { e.preventDefault(); zoomBuild(wheelBy(e), e.clientX, e.clientY); }, { passive: false });
+new ResizeObserver(ask).observe(site); matchMedia('(resolution: 1dppx)').addEventListener('change', ask);
+
+/* ---- the picture ---- */
+/* The whole build as a drawing for a PNG, at a size browsers can make. */
+export async function buildPicture() {
+  await sheetReady(); const s = seen(), [a, b, c, d] = bounds(s.list), EDGE = 2, FOOT = 34, MOST = 8000, t = Math.max(1, Math.min(TILE, MOST / (c - a + 2 * EDGE), (MOST - FOOT) / (d - b + 2 * EDGE))), w = Math.max(560, Math.ceil((c - a + 2 * EDGE) * t)), high = Math.ceil((d - b + 2 * EDGE) * t);
+  const e = document.createElement('canvas'); e.width = w; e.height = high + FOOT; const p = e.getContext('2d'); if (!p) return null; paint(p, s, { x: (EDGE - a) * t + (w - (c - a + 2 * EDGE) * t) / 2, y: (EDGE - b) * t, t, w, h: high + FOOT });
+  p.fillStyle = ink('ground'); p.fillRect(0, high, w, FOOT); p.fillStyle = ink('dim'); p.font = '400 10px Verdana,"DejaVu Sans",sans-serif'; p.textAlign = 'left'; p.textBaseline = 'middle'; p.fillText('Made with Factorio Modeler, an unofficial fan project. Factorio art © Wube Software Ltd.', 12, high + FOOT / 2); return new Promise(done => e.toBlob(done, 'image/png'));
+}

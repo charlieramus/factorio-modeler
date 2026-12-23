@@ -5,7 +5,8 @@ import { STYLES } from './paths.js';
 
 const APP = 'factorio-modeler', VERSION = 3, MOST = 5000, LINK = 400000, FILE = 8e6;
 const list = v => Array.isArray(v) ? v : [];
-const BAD = 'This is not a factory from this app, or part of it is missing.', BIG = 'This factory is too large to open.', NEW = 'This factory was made with a newer version of the app. Reload the page and try again.';
+export const BIG = 'This factory is too large to open.';
+const BAD = 'This is not a factory from this app, or part of it is missing.', NEW = 'This factory was made with a newer version of the app. Reload the page and try again.';
 
 /* Version 2 added targets, link styles and waypoints, version 3 full loadouts. A factory is written as the lowest version that can hold it, which older copies of the app can open. */
 const full = n => !!(n.mods || n.beacons || n.quality !== undefined);
@@ -27,7 +28,7 @@ export function unpack(p) {
 
 /* Reads a stream, giving up once it passes a size, so a tiny link cannot unfold into something huge. */
 async function all(stream, most) { const got = [], r = stream.getReader(); let n = 0; for (;;) { const { done, value } = await r.read(); if (done) break; n += value.length; if (n > most) { r.cancel().catch(() => {}); throw new Error(BIG); } got.push(value); } const out = new Uint8Array(n); let at = 0; for (const g of got) { out.set(g, at); at += g.length; } return out; }
-const through = (bytes, t, most) => all(new Blob([bytes]).stream().pipeThrough(t), most);
+export const through = (bytes, t, most) => all(new Blob([bytes]).stream().pipeThrough(t), most);
 
 /* Check the counts, rebuild, and say how much this version did not recognise. */
 function rebuild(DATA, name, mode, raw) {

@@ -1,9 +1,11 @@
 /* The row of factories, the menus, and everything that moves a factory in or out of the app. */
-import { DATA, allTabs, current, deleteTab, doc, duplicateTab, newTab, openTab, renameTab } from './store.js';
+import { DATA, allTabs, building, current, deleteTab, doc, duplicateTab, newTab, openTab, renameTab } from './store.js';
 import { NAME } from './doc.js';
 import { fit, say } from './canvas.js';
 import { fromFile, fromLink, toFile, toLink } from './share.js';
 import { picture } from './picture.js';
+import { buildPicture } from './buildview.js';
+import { seen } from './buildside.js';
 import { $, h } from './format.js';
 import { icon } from './icons.js';
 
@@ -27,16 +29,16 @@ export function remove(t) { const back = deleteTab(t.id); say(`Deleted “${t.na
 export function showTabs() {
   if (naming && row.contains(document.activeElement) && row.querySelector('input') === document.activeElement) return;
   const field = t => { const done = keep => { if (naming !== t.id) return; naming = null; const v = i.value; i.blur(); if (keep) renameTab(t.id, v); showTabs(); }, i = h('input', { type: 'text', value: t.name, maxlength: NAME, 'aria-label': 'Factory name', onblur: () => done(true), onkeydown: e => { e.stopPropagation(); if (e.key === 'Enter') done(true); else if (e.key === 'Escape') done(false); } }); return i; };
-  row.replaceChildren(...allTabs().map(t => { const on = t === current(); if (naming === t.id) return field(t); const b = h('button', { type: 'button', 'aria-current': on && 'page', class: 'tab', title: `${t.name} (${t.mode === 'sa' ? 'Space Age' : 'base game'})`, onclick: () => openTab(t.id), ondblclick: () => rename(t) }, t.name);
+  row.replaceChildren(...allTabs().map(t => { const on = t === current(); if (naming === t.id) return field(t); const b = h('button', { type: 'button', 'aria-current': on && 'page', class: 'tab', title: `${t.name} (${t.kind === 'build' ? 'build, ' : ''}${t.mode === 'sa' ? 'Space Age' : 'base game'})`, onclick: () => openTab(t.id), ondblclick: () => rename(t) }, t.kind === 'build' && h('i', { 'aria-label': 'Build: ' }, '▦'), t.name);
     return on ? h('span', { class: 'on' }, b, h('button', { type: 'button', class: 'dots', 'aria-label': 'Factory menu', 'aria-haspopup': 'menu', onclick: e => openMenu(e.currentTarget, [['Rename', () => rename(t)], ['Duplicate', () => duplicateTab(t.id)], ['Delete', () => remove(t)]]) }, '⋯')) : b; }), h('button', { type: 'button', class: 'tab', title: 'New factory', 'aria-label': 'New factory', onclick: () => { newTab(); fit(); } }, '+'));
 }
 
 /* ---- in and out ---- */
 const save = (blob, name) => { const a = h('a', { href: URL.createObjectURL(blob), download: name }); a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 10000); };
 const fileName = ext => (current().name.replace(/[^\p{L}\p{N} _-]/gu, '').trim() || 'factory') + ext;
-const some = () => doc().nodes.length > 0 || (say('There is nothing here yet.'), false);
+const some = () => (building() ? seen().list : doc().nodes).length > 0 || (say('There is nothing here yet.'), false);
 export const saveFile = () => { if (some()) { save(new Blob([toFile(current())], { type: 'application/json' }), fileName('.json')); say('Saved to your downloads.'); } };
-export async function savePicture() { if (!some()) return; const blob = await picture(); if (blob) { save(blob, fileName('.png')); say('Picture saved to your downloads.'); } else say('This browser could not make the picture.'); }
+export async function savePicture() { if (!some()) return; const blob = await (building() ? buildPicture() : picture()); if (blob) { save(blob, fileName('.png')); say('Picture saved to your downloads.'); } else say('This browser could not make the picture.'); }
 export async function shareLink() {
   if (!some()) return; let url; try { url = location.href.split('#')[0] + '#f=' + await toLink(current()); } catch (e) { return say('This browser cannot make a link. Save a file instead.'); }
   const size = url.length.toLocaleString('en-US'), more = location.protocol === 'file:' ? ' It only works on this computer, because this page is a file.' : url.length > 8000 ? ' Some chat apps cut links this long. A file is safer.' : '';

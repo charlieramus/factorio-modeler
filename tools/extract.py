@@ -101,6 +101,21 @@ def small(p): return {k:conv(p[k]) for k in p.keys() if k not in skip and not st
 o={}
 for ty in types:
     if raw[ty] is not None: o[ty]={n:small(raw[ty][n]) for n in raw[ty].keys()}
+# Every building a player can place, for the build view: anything an item places, the rails a rail item lays, and the old rails that blueprints from 1.1 hold
+keep=['collision_box','collision_mask','tile_width','tile_height','flags','has_direction','hidden','energy_source','burner','module_slots','allowed_effects','allowed_module_categories','pickup_position','insert_position','speed','max_distance','maximum_wire_distance','supply_area_distance','resource_searching_radius','vector_to_place_result','radius','fluid_boxes_off_when_no_fluid_recipe']
+def bare(v): return {k:bare(x) for k,x in v.items() if not re.search('picture|light|smoke|sound|visuali|sprite|pipe_covers',k)} if isinstance(v,dict) else [bare(x) for x in v] if isinstance(v,list) else v
+placed={}
+for ty in raw.keys():
+    for n in raw[ty].keys():
+        p=raw[ty][n]
+        for e in ([p['place_result']] if p['place_result'] else [])+(conv(p['rails']) if ty=='rail-planner' and p['rails'] else []): placed.setdefault(e,set()).add(n)
+for n in ('legacy-straight-rail','legacy-curved-rail'): placed.setdefault(n,set()).add('rail')
+o['layout']={}
+for ty in raw.keys():
+    for n in raw[ty].keys():
+        p=raw[ty][n]
+        if n in placed and p['collision_box'] is not None: o['layout'][n]={'type':ty,'items':sorted(placed[n]),**{k:bare(conv(p[k])) for k in p.keys() if k in keep or 'fluid_box' in k}}
+o['masks']=conv(raw['utility-constants']['default']['default_collision_masks'])
 json.dump(o,open(out,'w'),indent=0)
 print({k:len(v) for k,v in o.items()}); ng=sorted(set(x for x in missing if not re.search(r"graphics[/.]|menu-simulation|/sound/",x) and not any(x.endswith('/'+s) for s in ('data','data-updates','data-final-fixes')))); print('graphics stubs',sum(bool(re.search(r"graphics[/.]|menu-simulation|/sound/",x)) for x in missing),'other missing',ng)
 print('secs',round(time.time()-t,1))
