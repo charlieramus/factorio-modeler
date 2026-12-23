@@ -17,7 +17,7 @@ function smooth(pts, from, to) {
 const WAY = [[1, 0], [0, 1], [-1, 0], [0, -1]], STEP = 20, ROUND = 40, TURN = 40;
 const heading = (a, b) => a[1] === b[1] ? b[0] > a[0] ? 0 : 2 : a[0] === b[0] ? b[1] > a[1] ? 1 : 3 : -1;
 /* Drop repeated points and join runs. Null when it is not square or turns back on itself. */
-function square(pts) {
+export function square(pts) {
   const out = [pts[0]], dirs = []; for (const p of pts.slice(1)) { const a = out[out.length - 1]; if (a[0] === p[0] && a[1] === p[1]) continue; const d = heading(a, p), was = dirs[dirs.length - 1]; if (d < 0 || (dirs.length && d === (was ^ 2))) return null; if (d === was) out[out.length - 1] = p; else { out.push(p); dirs.push(d); } }
   return { pts: out, dirs };
 }
@@ -53,5 +53,21 @@ export function trace(style, from, to, via = [], under) {
   if (style === 'angle') { const legs = angles(round ? [from, low, to] : pts, !!from, !!to); return { d: line(legs), legs, mids: round ? [low] : legs.map(halfway) }; }
   if (style === 'direct' && !round) { const legs = pts.slice(1).map((p, i) => [pts[i], p]); return { d: line(legs), legs, mids: legs.map(l => between(...l)) }; }
   const legs = round ? [[from, [from[0] + 60, from[1]], [from[0] + 60, low[1]], low], [low, [2 * low[0] - from[0] - 60, low[1]], [to[0] - 60, to[1]], to]] : via.length ? smooth(pts, !!from, !!to) : [plain(from, to)];
-  return { d: 'M' + legs[0][0] + legs.map(l => 'C' + l.slice(1).join(' ')).join(''), legs, mids: round ? [low] : legs.map(middle) };
+  return { d: 'M' + legs[0][0] + legs.map(l => 'C' + l.slice(1).join(' ')).join(''), legs, mids: round ? [low] : legs.map(middle), cubic: true };
+}
+
+/* ---- finding a place on a link ---- */
+/* Points along a traced link, close together: { leg, at, far }, far being how far along the whole link it is. */
+function along({ legs, cubic }, every) {
+  const out = []; let far = 0, was = null; const put = (leg, at) => { if (was) far += away(was, at); was = at; out.push({ leg, at, far }); };
+  legs.forEach((l, leg) => { if (cubic) { const [a, b, c, d] = l, n = Math.max(8, Math.ceil((away(a, b) + away(b, c) + away(c, d)) / every)); for (let i = 0; i <= n; i++) { const t = i / n, u = 1 - t; put(leg, [0, 1].map(k => u * u * u * a[k] + 3 * u * u * t * b[k] + 3 * u * t * t * c[k] + t * t * t * d[k])); } return; }
+    l.forEach((p, i) => { if (!i) return put(leg, p); const a = l[i - 1], n = Math.max(1, Math.ceil(away(a, p) / every)); for (let j = 1; j <= n; j++) put(leg, [0, 1].map(k => a[k] + (p[k] - a[k]) * j / n)); }); });
+  return out;
+}
+/* The point of a link nearest to p. */
+export const nearest = (shape, p) => along(shape, 2).reduce((a, b) => away(b.at, p) < away(a.at, p) ? b : a);
+/* A place on a link for one more label, as far as it can be from the ones `taken` and from the ends. `clear(at)` says whether a label fits there. Null when none does. */
+export function roomy(shape, taken, clear) {
+  const l = along(shape, 6), last = l[l.length - 1].far; let best = null, most = 0;
+  for (const q of l) { const room = Math.min(...taken.map(t => away(t, q.at)), 2 * q.far + 1, 2 * (last - q.far) + 1); if (room > most && clear(q.at)) { most = room; best = q; } } return best;
 }

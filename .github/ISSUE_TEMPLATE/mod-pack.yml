@@ -1,0 +1,54 @@
+name: Suggest a mod pack
+description: Name a mod pack you would like to plan factories for.
+title: "Mod pack: "
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for the idea. Before you write it up:
+
+        - **Search first.** If someone has already suggested the pack, give that issue a thumbs-up instead of opening another.
+        - Popular, well-documented packs come first.
+        - Packs would be added to the flow chart planner, not to blueprints.
+        - A suggestion is not a promise. No mod pack is supported yet.
+  - type: input
+    id: name
+    attributes:
+      label: Name of the pack
+    validations:
+      required: true
+  - type: input
+    id: portal
+    attributes:
+      label: Mod portal link
+      placeholder: https://mods.factorio.com/mod/...
+    validations:
+      required: true
+  - type: input
+    id: docs
+    attributes:
+      label: Documentation or wiki
+      description: A link to wherever its recipes and machines are explained.
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Factorio version
+      placeholder: "2.1"
+    validations:
+      required: true
+  - type: textarea
+    id: why
+    attributes:
+      label: Why do people play it?
+    validations:
+      required: true
+  - type: checkboxes
+    id: searched
+    attributes:
+      label: Before you send it
+      options:
+        - label: I searched, and nobody has suggested this pack yet.
+          required: true

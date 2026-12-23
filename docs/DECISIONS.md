@@ -114,3 +114,31 @@ Source: the developer's release notes: [1.3.1 summary panel](https://store.steam
 - **Cost in raw items** is worked out for one of each machine, module and beacon, then multiplied, so opened rows always add up to the total. This replaces "one step deep" only when Raw items is chosen.
 - **Quality in the cost:** the extra tries needed to get better parts are not counted, and the sidebar says so.
 - **Sidebar order, hidden sections and ticks** belong to the device, not to the factory or its links.
+
+## 2026-12-23: Rounded panels
+
+- **Charlie's rule, from now on:** panels, cards, dialogs and messages have rounded corners and a small gap from the window edge, all using one shared corner size. This includes the new panels in Freebuild.
+- **Not covered:** the menu bar and tab strip across the top, which stay flat and full width, and the machines on the canvas.
+- **How:** `--round` in `src/style.css`, 10px, and a gap of 12px, or 8px in narrow windows.
+
+## 2026-12-23: Defaults
+
+- **Dark, right angles, per minute, stats open.** The computer's light or dark setting is ignored. Preferences from before version 3 get these once; the first script in `index.html` checks the same version number, so change both together.
+- **The stats lie over the canvas**, and a view is measured from their right edge. Opening them moves the drawing along, as it did when they were a column.
+- **Right-angle links without waypoints are placed together**, round machines and in lanes of their own, because the way each one goes depends on the rest. Links that share a port carry one item and may share a line. Where they go is worked out from the drawing each time and never saved.
+
+## 2026-12-23: Adding waypoints
+
+- **Double-clicking a link's line adds one there.** Labels are only for selecting and dragging, unlike in Satisfactory Modeler.
+- **The first add gives two**, one of them where the label already is, because a single point can only pull the link one way.
+- **Waypoints are kept in whole units**, not on the 10-unit grid, so one placed on a right-angle line does not put a small kink in it. They still move in steps of 10. Files and links keep their format.
+
+## 2026-12-23: First visit and publishing
+
+- **The start panel is not a pop-up.** It lies on the empty canvas and lets double-clicks through.
+- **Greyed-out menu buttons use `aria-disabled`**, not `disabled`, so they can be pointed at and say what they need.
+- **The ordinary recipe comes first** in the picker when several match equally well. "gear" used to offer the foundry's version first.
+- **The strip asks "how many?"** when nothing sets a machine's size, because newcomers have not met the word "limit".
+- **The share picture and the README's picture use text tiles** until the artwork is decided.
+- **Paths in the build are relative**, so the site works from any folder.
+- **Mod packs:** suggestions are collected with an issue form on GitHub and not mentioned in the app.

@@ -15,7 +15,7 @@ export function search(query, ask) {
     const name = r.n.toLowerCase(), makes = r.o.flatMap(([i]) => names(i)), uses = r.i.flatMap(([i]) => names(i)), all = [name, ...makes, ...uses].join('\n');
     if (!words.every(w => all.includes(w))) continue;
     const q = words.join(' '); let score = !q ? 3 : name === q ? 0 : name.startsWith(q) ? 1 : makes.some(n => n.startsWith(q)) ? 2 : words.every(w => name.includes(w)) ? 3 : words.every(w => makes.some(n => n.includes(w))) ? 4 : 5;
-    if (ask && ask.side === 'out' && r.id === ask.item) score -= 0.5; /* the ordinary recipe before foundry and other late ones */
+    if (r.o.length === 1 && r.id === r.o[0][0]) score -= 0.5; /* the ordinary recipe before foundry and other late ones */
     if (r.k === 'recycle' && !name.startsWith(q || '-')) score += 20; else if (r.k === 'barrel' || r.k === 'spoil' || r.k === 'burn') score += 10; if (r.k === 'recycle') score += 5;
     found.push([score, r]);
   }

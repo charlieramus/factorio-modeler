@@ -4,6 +4,7 @@ import base from './data/base.json';
 import sa from './data/sa.json';
 import { NAME, clean, object, prune, trail } from './doc.js';
 import { STYLES } from './paths.js';
+import { DEFAULTS, VERSION, upgrade } from './prefs.js';
 
 const PRE = 'factorio-canvas/', PREFS = 'factorio-canvas-2', OLD = 'factorio-canvas', KEEP = 200;   // OLD held one document per game; it is read once and left alone
 export const DATA = { base, sa };
@@ -19,7 +20,7 @@ const freshTab = () => Array.from(crypto.getRandomValues(new Uint8Array(6)), b =
 const make = (id, t) => { t = object(t); const mode = t.mode === 'base' ? 'base' : 'sa'; return { id, name: typeof t.name === 'string' && t.name.trim() ? t.name.slice(0, NAME) : 'Factory', mode, order: num(t.order, -1e9, 1e9, 0), at: String(t.at || ''), view: view(t.view), doc: clean(DATA[mode], mode, t.doc), past: [], future: [], dirty: false }; };
 const byOrder = (a, b) => a.order - b.order || (a.id < b.id ? -1 : 1);
 let tabs = []; try { tabs = Object.keys(localStorage).filter(k => k.startsWith(PRE)).map(k => make(k.slice(PRE.length), read(k))).sort(byOrder); } catch (e) {}
-const prefs = localStorageHas(PREFS) ? read(PREFS) : read(OLD); let opened = ''; try { opened = sessionStorage.getItem(PREFS) || ''; } catch (e) {}
+const prefs = upgrade(localStorageHas(PREFS) ? read(PREFS) : read(OLD)); let opened = ''; try { opened = sessionStorage.getItem(PREFS) || ''; } catch (e) {}
 function localStorageHas(k) { try { return localStorage.getItem(k) !== null; } catch (e) { return false; } }
 if (!tabs.length && !localStorageHas(PREFS)) { const docs = object(prefs.docs); for (const [m, name] of [['base', 'Base game'], ['sa', 'Space Age']]) if (docs[m] && Array.isArray(docs[m].nodes) && docs[m].nodes.length) { const t = make(freshTab(), { name, mode: m, order: tabs.length, doc: docs[m], view: object(prefs.views)[m] }); t.dirty = true; tabs.push(t); if (m === prefs.mode) opened = t.id; } }
 const blankTab = (mode, name) => ({ ...make(freshTab(), { name, mode, order: tabs.length ? Math.max(...tabs.map(t => t.order)) + 1 : 0 }) });
@@ -27,7 +28,7 @@ const newName = () => { for (let k = 1; ; k++) if (!tabs.some(t => t.name === 'F
 if (!tabs.length) tabs.push(blankTab(prefs.mode === 'base' ? 'base' : 'sa', 'Factory 1'));
 let tab = tabs.find(t => t.id === opened) || tabs.find(t => t.id === prefs.open) || tabs[0];
 
-export const app = { get mode() { return tab.mode; }, unit: prefs.unit === 1 ? 1 : 60, theme: prefs.theme === 'dark' ? 'dark' : 'light', last: object(prefs.last), side: (prefs.side ?? prefs.totals) === true, scope: ['here', 'picked'].includes(prefs.scope) ? prefs.scope : 'all', out: prefs.out === 'net' ? 'net' : 'all', shut: object(prefs.shut), parts: sections(prefs.parts), hide: object(prefs.hide), show: Object.fromEntries(['spare', 'sent', 'missing', 'brought', 'mined'].map(k => [k, object(prefs.show)[k] !== false])), raw: prefs.raw === 'deep' ? 'deep' : 'drawn', cost: prefs.cost === 'raw' ? 'raw' : 'direct', count: prefs.count === 'rate' ? 'rate' : 'machines', lines: STYLES.some(s => s[0] === prefs.lines) ? prefs.lines : 'curve', belt: { base: num(object(prefs.belt).base, -1, base.belts.length - 1, 0), sa: num(object(prefs.belt).sa, -1, sa.belts.length - 1, 0) } };
+export const app = { get mode() { return tab.mode; }, unit: prefs.unit === 1 ? 1 : 60, theme: prefs.theme === 'light' ? 'light' : 'dark', last: object(prefs.last), side: prefs.side !== false, scope: ['here', 'picked'].includes(prefs.scope) ? prefs.scope : 'all', out: prefs.out === 'net' ? 'net' : 'all', shut: object(prefs.shut), parts: sections(prefs.parts), hide: object(prefs.hide), show: Object.fromEntries(['spare', 'sent', 'missing', 'brought', 'mined'].map(k => [k, object(prefs.show)[k] !== false])), raw: prefs.raw === 'deep' ? 'deep' : 'drawn', cost: prefs.cost === 'raw' ? 'raw' : 'direct', count: prefs.count === 'rate' ? 'rate' : 'machines', lines: STYLES.some(s => s[0] === prefs.lines) ? prefs.lines : DEFAULTS.lines, belt: { base: num(object(prefs.belt).base, -1, base.belts.length - 1, 0), sa: num(object(prefs.belt).sa, -1, sa.belts.length - 1, 0) } };
 /* What players call things. Only used for searching. */
 const NICK = { 'automation-science-pack': 'red science', 'logistic-science-pack': 'green science', 'military-science-pack': 'black science', 'chemical-science-pack': 'blue science', 'production-science-pack': 'purple science', 'utility-science-pack': 'yellow science', 'space-science-pack': 'white science', 'electronic-circuit': 'green circuit', 'advanced-circuit': 'red circuit', 'processing-unit': 'blue circuit' };
 export const names = i => [itemName(i).toLowerCase(), ...(NICK[i] ? [NICK[i]] : [])];
@@ -43,7 +44,7 @@ let trouble = null; export const onTrouble = f => { trouble = f; };
 let timer = 0; function flush() {
   clearTimeout(timer); timer = 0;
   try { for (const t of tabs) if (t.dirty) { localStorage.setItem(PRE + t.id, JSON.stringify({ name: t.name, mode: t.mode, order: t.order, at: t.at, view: t.view, doc: t.doc })); t.dirty = false; }
-    const { mode, ...rest } = app; localStorage.setItem(PREFS, JSON.stringify({ v: 2, open: tab.id, ...rest })); } catch (e) { if (trouble) trouble(); }
+    const { mode, ...rest } = app; localStorage.setItem(PREFS, JSON.stringify({ v: VERSION, open: tab.id, ...rest })); } catch (e) { if (trouble) trouble(); }
   try { sessionStorage.setItem(PREFS, tab.id); } catch (e) {}
 }
 export const saveSoon = () => { tab.dirty = true; if (!timer) timer = setTimeout(flush, 250); };
