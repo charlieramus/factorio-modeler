@@ -73,13 +73,10 @@ The canvas rebuild (V1, V2), V3 (rate targets, movable links, stats sidebar), V4
 10. Mod packs: `src/games.js` names the games and `src/packs.js` loads a pack. A saved tab whose pack is not here yet is held (`held()` in `src/store.js`) and must be saved back untouched. Never edit `src/data/aai.json` or `kr2.json`: run `tools/build_packs.js`, which also fills `late`, what Auto-build leaves out while there is another way. Read it only through `offFor()` and `avoidFor()` in `src/solver.js`. A pack never shows an icon.
 
 ## Waiting on Charlie
-What publishing needs. Nothing is deployed, and the repository is private.
+The site is live at https://factoriomodeler.com, and pushing `main` updates it. The code is under MIT. The repository is still private.
 - **Three exported blueprints to paste into the game:** does each import, look the same and run? The strings and a short checklist are in `docs/TRY-IN-GAME.md`. The same file has **four builds to time**: do they make what we say? Until you say so, nothing may claim that exports work in Factorio.
 - **Two or three Space Age players to try it first.** Best is one who has been to every planet, one who is on their second, and one who has only played the base game. Ask each to plan a science pack they have not made yet, and watch where they stop. The split between planets is the part most in need of a real player's eye.
 - **One or two Krastorio 2 players** to plan something they have already built, and compare. Where to look first is in the Stage 3 report of `updatelogs/archive/UPDATELOGV13.md`. The same for AAI Industry, if you know one. Until then the app says the packs are unchecked.
-- **The artwork:** whether the icons may go into a public build. Until then the icon sheet and the screenshots with icons stay out of git. The app looks finished without them, with text tiles.
+- **The artwork:** the public site goes without Wube's icons and shows text tiles. To change that, ask Wube first. The icon sheet and screenshots with icons stay out of git.
 - **Making the repository public**, so that the app's "Code on GitHub" link and the note's "open an issue" work. Until then visitors get "not found".
-- **Your email address** is on every commit and becomes public with the repository. Decide before opening it. GitHub can hide it on new commits; removing it from old ones means rewriting history.
-- **A licence.** There is none, so by default nobody may reuse the code.
 - **The post for r/factorio** is drafted in `docs/REDDIT-POST.md`, with what to do before it goes up.
-- **Where to host it.** Any static host works. Then build with `SITE_URL` set to the address, so that posted links show the picture.

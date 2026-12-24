@@ -133,7 +133,7 @@ Two packs can be planned on the canvas, AAI Industry 0.7.5 and Krastorio 2 2.1.3
 
 ## Putting it online
 
-The site is at https://factoriomodeler.com, on Cloudflare. Pushing `main` tests, builds and uploads it from your computer, because the icons are not in this repository. Turn that on once per copy, after `npx wrangler login`:
+The site is at https://factoriomodeler.com, on Cloudflare. Pushing `main` tests, builds and uploads it from your computer. The site always shows text tiles, even if you have built the icons, because the art is Wube's. Turn that on once per copy, after `npx wrangler login`:
 
     git config core.hooksPath tools/hooks
 
@@ -161,5 +161,9 @@ This writes `src/generated/`, which git ignores. Factorio's item and machine art
 - In a build: circuits, robots, trains, spoiling and the limits of pipes and pumps. It works out steady running, not a simulation tick by tick
 - Agricultural tower crane speed (towers are assumed to have all 48 plots planted)
 - Space Age item names are derived from internal ids, so a few differ from the in-game name
+
+## License
+
+The code is under the [MIT License](LICENSE). That does not cover what belongs to others: the mod pack data comes from FactorioLab under its own MIT notice, in [THIRD_PARTY.md](THIRD_PARTY.md), and Factorio, its name, art and game data belong to Wube Software Ltd.
 
 Unofficial fan project, not affiliated with or endorsed by Wube Software. Factorio item and machine art © Wube Software Ltd.
