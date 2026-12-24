@@ -4,7 +4,7 @@ import { readdirSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
 const cwd = fileURLToPath(new URL('..', import.meta.url));
-const env = { ...process.env, SITE_URL: 'https://factoriomodeler.com/', NO_ICONS: '1', WRANGLER_HIDE_BANNER: 'true' };
+const env = { ...process.env, SITE_URL: 'https://factoriomodeler.com/', WRANGLER_HIDE_BANNER: 'true' };
 const run = command => new Promise((done, fail) => {
   let said = '';
   const child = spawn(command, { cwd, env, shell: true, stdio: ['ignore', 'pipe', 'pipe'] });
@@ -17,7 +17,9 @@ try {
   console.log('Testing and building...');
   await Promise.all([run('npm test'), run('npm run build')]);
   const art = readdirSync(new URL('../dist', import.meta.url), { recursive: true }).filter(f => /\.webp$/.test(f));
-  if (art.length) throw new Error(`The build holds Wube's art (${art.join(', ')}), which stays off the public site.`);
+  const want = process.env.NO_ICONS ? 0 : 1;   // the sheet of game icons and nothing else
+  if (art.length !== want) throw new Error(`The build should hold ${want} icon sheet(s) and has ${art.length}. Without one, run tools/build_icons.py first, or set NO_ICONS=1 for text tiles.`);
+  if (await run('git ls-files src/generated')) throw new Error('src/generated is in git. The icons must stay out of the public repository.');
   console.log('Uploading...');
   await run('npx --yes wrangler@4 deploy');
   console.log('Live at https://factoriomodeler.com');

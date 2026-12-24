@@ -133,7 +133,7 @@ Two packs can be planned on the canvas, AAI Industry 0.7.5 and Krastorio 2 2.1.3
 
 ## Putting it online
 
-The site is at https://factoriomodeler.com, on Cloudflare. Pushing `main` tests, builds and uploads it from your computer. The site always shows text tiles, even if you have built the icons, because the art is Wube's. Turn that on once per copy, after `npx wrangler login`:
+The site is at https://factoriomodeler.com, on Cloudflare. Pushing `main` tests, builds and uploads it from your computer. The site shows the icons of the base game and Space Age, so build them first (see below), or set `NO_ICONS=1` to deploy with text tiles. Mod packs always show text tiles. Turn deploying on push on once per copy, after `npx wrangler login`:
 
     git config core.hooksPath tools/hooks
 
