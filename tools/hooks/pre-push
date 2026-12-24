@@ -1,0 +1,12 @@
+#!/bin/sh
+# Pushing main to GitHub also puts the website online. Turn on once per copy: git config core.hooksPath tools/hooks
+# It never stops the push. To push without deploying: git push --no-verify
+while read -r _ sha ref _; do
+  [ "$ref" = refs/heads/main ] || continue
+  if [ "$sha" != "$(git rev-parse HEAD)" ] || [ -n "$(git status --porcelain)" ]; then
+    echo "Site not deployed: the files here are not exactly what is being pushed. Commit or stash, then: npm run deploy" >&2
+  else
+    npm run --silent deploy </dev/null >&2 || echo "The push goes on, but the site was not updated. Fix it, then: npm run deploy" >&2
+  fi
+done
+exit 0

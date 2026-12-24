@@ -131,6 +131,14 @@ The tool also works out from the tech tree which recipes and machines come late,
 
 Two packs can be planned on the canvas, AAI Industry 0.7.5 and Krastorio 2 2.1.3, both for Factorio 2.1. They are new, and nobody who plays them has checked the numbers yet, so please [report a wrong one](https://github.com/charlieramus/factorio-modeler/issues/new). To suggest another, open an issue on GitHub and choose **Suggest a mod pack**. Search first, and give an existing suggestion a thumbs-up instead of repeating it. Bugs and other ideas can go in a blank issue.
 
+## Putting it online
+
+The site is at https://factoriomodeler.com, on Cloudflare. Pushing `main` tests, builds and uploads it from your computer, because the icons are not in this repository. Turn that on once per copy, after `npx wrangler login`:
+
+    git config core.hooksPath tools/hooks
+
+`npm run deploy` does the same without a push, and `git push --no-verify` pushes without it. If a test fails, the push goes through and the site stays as it was.
+
 ## Icons
 
 The icons are not in this repository. Without them the app shows text tiles. To build them from your own copy of the game (needs uv; anything your copy lacks, such as Space Age items, comes from the Factorio wiki):

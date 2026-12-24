@@ -8,6 +8,7 @@
     "build": "vite build",
     "offline": "vite build --mode offline",
     "preview": "vite preview",
+    "deploy": "node tools/deploy.js",
     "test": "node tests/run.js"
   },
   "devDependencies": {

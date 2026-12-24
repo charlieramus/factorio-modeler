@@ -1,0 +1,7 @@
+{
+  // The website: the files in dist/, with no server code. "npm run deploy" puts it online.
+  "name": "factorio-modeler",
+  "compatibility_date": "2026-12-01",
+  "assets": { "directory": "./dist" },
+  "routes": [{ "pattern": "factoriomodeler.com", "custom_domain": true }]
+}

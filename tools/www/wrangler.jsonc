@@ -1,0 +1,7 @@
+{
+  // Sends www.factoriomodeler.com to factoriomodeler.com. Deployed once, by hand: npx wrangler deploy -c tools/www/wrangler.jsonc
+  "name": "factorio-modeler-www",
+  "main": "redirect.js",
+  "compatibility_date": "2026-12-01",
+  "routes": [{ "pattern": "www.factoriomodeler.com", "custom_domain": true }]
+}
